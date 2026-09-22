@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:tailscale": "sh scripts/dev-tailscale.sh",
+    "dev:api": ".venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload",
+    "docker:up": "sh scripts/compose-tailscale.sh up -d --build",
+    "docker:down": "sh scripts/compose-tailscale.sh down",
     "build": "vite build",
     "preview": "vite preview"
   },

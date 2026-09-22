@@ -3,7 +3,7 @@ services:
     build: .
     container_name: spotify-curator
     ports:
-      - "${CURATOR_PORT:-8080}:8000"
+      - "${TAILSCALE_IP:?Set TAILSCALE_IP to this host's Tailscale IPv4}:${CURATOR_PORT:-8080}:8000"
     volumes:
       - curator-data:/app/data
     restart: unless-stopped
