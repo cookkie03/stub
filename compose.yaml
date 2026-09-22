@@ -1,0 +1,12 @@
+services:
+  curator:
+    build: .
+    container_name: spotify-curator
+    ports:
+      - "${CURATOR_PORT:-8080}:8000"
+    volumes:
+      - curator-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  curator-data:

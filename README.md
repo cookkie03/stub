@@ -88,13 +88,49 @@ La web app puo iniziare come applicazione locale. Un deploy pubblico non e un
 requisito dell'MVP: prima servono OAuth, persistenza e un ciclo di revisione
 affidabile.
 
+## Esecuzione locale e Docker
+
+L'app è Docker-first: il container serve sia API sia interfaccia compilata. I
+dati non sono nel layer dell'immagine: il Compose monta il volume nominato
+`curator-data` in `/app/data`, che contiene `curator.db` e `audio/`.
+
+```bash
+git clone https://github.com/cookkie03/spotify-curator.git
+cd spotify-curator
+cp .env.example .env
+docker compose up -d --build
+```
+
+L'app sarà disponibile su `http://localhost:8080`. Il volume persiste fra
+`restart`, `up --build` e `docker compose down`; viene eliminato soltanto da
+`docker compose down -v` oppure con un comando esplicito di rimozione volume.
+
+Per sviluppo Mac senza Docker:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
+.venv/bin/uvicorn backend.app.main:app --reload --port 8000
+npm install
+npm run dev
+```
+
+## Audio locale di prova
+
+`backend/scripts/generate_demo_audio.py` crea tre clip WAV originali, senza
+cataloghi o download esterni: una sunset/ambient, una club-groove e una
+slow/emotive. Sono esclusi dal Git ma servono per testare upload, volume
+persistente e creazione di proposte. L'euristica attuale è intenzionalmente
+trasparente e sostituibile da un modello locale dopo una valutazione.
+
 ## Stato
 
 - [x] Repository GitHub personale `cookkie03/spotify-curator` confermato.
 - [x] Perimetro funzionale iniziale documentato.
 - [ ] Inventario live delle playlist e della libreria.
-- [ ] Schema dati e sync incrementale.
-- [ ] Interfaccia di revisione delle proposte.
+- [x] SQLite persistente, API locale e interfaccia di revisione.
+- [x] Docker Compose con volume persistente per database e file audio.
+- [x] Import locale di file audio con proposta classificata di test.
 - [ ] Implementazione client Spotify sulle API 2026.
 - [ ] Recupero e valutazione dei modelli di classificazione audio discussi in
       precedenza.
