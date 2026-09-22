@@ -36,8 +36,9 @@ IPv4 Tailscale dell'host. Nessuna esposizione su LAN o Internet pubblico.
 ## D007 — Identita' tramite Spotify OAuth
 
 Non esistono username o password dell'app. Ogni profilo locale corrisponde a
-un account Spotify che ha completato OAuth. Il database locale conserva il
-profilo e i token necessari al refresh; la sessione seleziona il profilo attivo.
+un account Spotify che ha completato OAuth PKCE. Il database locale conserva
+il profilo e i token necessari al refresh; la sessione seleziona il profilo
+attivo. Il Client ID può essere riusato da Hermes; un Client Secret non serve.
 
 ## D008 — Documentazione interna prima degli issue
 

@@ -5,6 +5,7 @@ import sqlite3
 import uuid
 import wave
 import base64
+import hashlib
 import json
 import os
 import secrets
@@ -141,7 +142,6 @@ SPOTIFY_SCOPES = " ".join([
     "playlist-modify-private", "playlist-modify-public",
 ])
 SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "")
-SPOTIFY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET", "")
 SPOTIFY_REDIRECT_URI = os.getenv("SPOTIFY_REDIRECT_URI", "")
 
 app = FastAPI(title="Spotify Curator", version="0.3.0")
@@ -165,10 +165,10 @@ def health() -> dict:
 
 
 def spotify_ready() -> bool:
-    return bool(SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET and SPOTIFY_REDIRECT_URI)
+    return bool(SPOTIFY_CLIENT_ID and SPOTIFY_REDIRECT_URI)
 
 
-def spotify_request(url: str, token: str | None = None, form: dict | None = None, basic: bool = False) -> dict:
+def spotify_request(url: str, token: str | None = None, form: dict | None = None) -> dict:
     headers = {"Accept": "application/json"}
     body = None
     if token:
@@ -176,9 +176,6 @@ def spotify_request(url: str, token: str | None = None, form: dict | None = None
     if form is not None:
         body = urlencode(form).encode()
         headers["Content-Type"] = "application/x-www-form-urlencoded"
-    if basic:
-        credentials = base64.b64encode(f"{SPOTIFY_CLIENT_ID}:{SPOTIFY_CLIENT_SECRET}".encode()).decode()
-        headers["Authorization"] = f"Basic {credentials}"
     try:
         with urlopen(Request(url, data=body, headers=headers), timeout=15) as response:
             return json.loads(response.read())
@@ -209,7 +206,7 @@ def user_token(user: sqlite3.Row) -> str:
         return user["access_token"]
     if not user["refresh_token"] or not spotify_ready():
         raise HTTPException(401, "Token Spotify scaduto: accedi di nuovo")
-    refreshed = spotify_request("https://accounts.spotify.com/api/token", form={"grant_type": "refresh_token", "refresh_token": user["refresh_token"]}, basic=True)
+    refreshed = spotify_request("https://accounts.spotify.com/api/token", form={"grant_type": "refresh_token", "refresh_token": user["refresh_token"], "client_id": SPOTIFY_CLIENT_ID})
     next_expiry = datetime.fromtimestamp(datetime.now().timestamp() + refreshed.get("expires_in", 3600), timezone.utc).isoformat()
     with closing(connection()) as db:
         db.execute("UPDATE spotify_users SET access_token=?, refresh_token=?, expires_at=?, updated_at=? WHERE spotify_id=?", (refreshed["access_token"], refreshed.get("refresh_token", user["refresh_token"]), next_expiry, now(), user["spotify_id"]))
@@ -268,10 +265,13 @@ def activate_profile(spotify_id: str, request: FastAPIRequest) -> dict:
 @app.get("/auth/login")
 def spotify_login(request: FastAPIRequest):
     if not spotify_ready():
-        raise HTTPException(503, "Configura SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET e SPOTIFY_REDIRECT_URI")
+        raise HTTPException(503, "Configura SPOTIFY_CLIENT_ID e SPOTIFY_REDIRECT_URI")
     state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     request.session["spotify_oauth_state"] = state
-    query = urlencode({"client_id": SPOTIFY_CLIENT_ID, "response_type": "code", "redirect_uri": SPOTIFY_REDIRECT_URI, "scope": SPOTIFY_SCOPES, "state": state, "show_dialog": "true"})
+    request.session["spotify_oauth_verifier"] = verifier
+    query = urlencode({"client_id": SPOTIFY_CLIENT_ID, "response_type": "code", "redirect_uri": SPOTIFY_REDIRECT_URI, "scope": SPOTIFY_SCOPES, "state": state, "code_challenge_method": "S256", "code_challenge": challenge, "show_dialog": "true"})
     return RedirectResponse(f"https://accounts.spotify.com/authorize?{query}")
 
 
@@ -279,9 +279,10 @@ def spotify_login(request: FastAPIRequest):
 def spotify_callback(request: FastAPIRequest, code: str | None = None, state: str | None = None, error: str | None = None):
     if error:
         return RedirectResponse("/?spotify_error=access_denied")
-    if not code or not state or state != request.session.pop("spotify_oauth_state", None):
+    verifier = request.session.pop("spotify_oauth_verifier", None)
+    if not code or not verifier or not state or state != request.session.pop("spotify_oauth_state", None):
         raise HTTPException(400, "Stato OAuth non valido")
-    token = spotify_request("https://accounts.spotify.com/api/token", form={"grant_type": "authorization_code", "code": code, "redirect_uri": SPOTIFY_REDIRECT_URI}, basic=True)
+    token = spotify_request("https://accounts.spotify.com/api/token", form={"grant_type": "authorization_code", "code": code, "redirect_uri": SPOTIFY_REDIRECT_URI, "client_id": SPOTIFY_CLIENT_ID, "code_verifier": verifier})
     profile = spotify_request("https://api.spotify.com/v1/me", token=token["access_token"])
     image = next((item.get("url") for item in profile.get("images", []) if item.get("url")), None)
     expires_at = datetime.fromtimestamp(datetime.now().timestamp() + token.get("expires_in", 3600), timezone.utc).isoformat()
