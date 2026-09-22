@@ -117,8 +117,8 @@ npm install
 npm run dev:tailscale
 ```
 
-In sviluppo il backend resta su `127.0.0.1:8000`; soltanto Vite è pubblicato
-sulla rete Tailscale. In produzione Docker pubblica l'app direttamente e solo
+In sviluppo backend e Vite restano su loopback; Tailscale Serve e' l'unico
+ingresso sulla rete Tailscale. In produzione Docker pubblica l'app direttamente e solo
 sull'IP Tailscale dichiarato in `.env`. Questo è il contratto di rete su Mac,
 Debian, npm e Docker: Tailscale già connesso sull'host; nessuna porta esposta
 su Wi-Fi/LAN pubblica o `0.0.0.0`.

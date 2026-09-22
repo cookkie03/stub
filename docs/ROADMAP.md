@@ -3,7 +3,8 @@
 ## In corso — accesso e inventario Spotify
 
 - [x] Sessioni locali e schema per profili Spotify OAuth.
-- [ ] Configurare una Spotify Developer App e una Redirect URI HTTPS Tailscale.
+- [ ] Registrare nella Spotify Developer Dashboard una Redirect URI HTTPS per
+  il callback remoto; l'app usa PKCE e non richiede Client Secret.
 - [ ] Login Spotify reale e persistenza del profilo attivo.
 - [ ] Sync manuale: playlist, Brani piaciuti e relative tracce.
 - [ ] Snapshot/cursori per mostrare cosa e' cambiato dall'ultimo sync.
