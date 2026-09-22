@@ -1,82 +1,70 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
 
-const initialDestinations = [
-  ['mākę mɜ fēəl', true, 'Festival mainstage · Golden Era'],
-  ['mainstage 2.0', true, 'Festival moderno'],
-  ['groove club', true, 'Club, house e groove'],
-  ['slow burn', true, 'Elettronica emotiva'],
-  ['golden hour', true, 'Atmosferica · sunset'],
-  ['archivio', false, 'Playlist temporanea'],
-]
-
-const seedTracks = [
-  { id: 1, title: 'Velvet Moon', artist: 'Lena Rivers', source: 'Chill Vibes', tags: ['dreamy', 'indie', 'notte'], suggestion: 'slow burn', confidence: 92 },
-  { id: 2, title: 'Echoes in Motion', artist: 'Kai Stone', source: 'Discover Weekly', tags: ['electronic', 'uplifting', 'club'], suggestion: 'mainstage 2.0', confidence: 88 },
-  { id: 3, title: 'Better Days', artist: 'Nora Fields', source: 'Release Radar', tags: ['pop', 'feel good', 'mattina'], suggestion: 'golden hour', confidence: 76 },
-  { id: 4, title: 'Midnight Again', artist: 'The Polar Lights', source: 'On Repeat', tags: ['indie', 'melancholic', 'notte'], suggestion: 'mākę mɜ fēəl', confidence: 90 },
-  { id: 5, title: 'City Rhythm', artist: 'Jules Carter', source: 'Daily Mix 1', tags: ['house', 'groove', 'strumentale'], suggestion: 'groove club', confidence: 82 },
-  { id: 6, title: 'Falling Further', artist: 'Elise Mono', source: 'Chill Vibes', tags: ['ambient', 'chill', 'notte'], suggestion: 'slow burn', confidence: 71 },
-]
+async function request(path, options) {
+  const response = await fetch(path, options)
+  if (!response.ok) throw new Error(await response.text())
+  return response.json()
+}
 
 function App() {
-  const [destinations, setDestinations] = useState(initialDestinations)
-  const [tracks, setTracks] = useState(seedTracks)
+  const [playlists, setPlaylists] = useState([])
+  const [proposals, setProposals] = useState([])
   const [filter, setFilter] = useState('Tutte')
-  const [notice, setNotice] = useState('')
-  const activeDestinations = destinations.filter(([, enabled]) => enabled).map(([name]) => name)
-  const visibleTracks = useMemo(() => filter === 'Tutte' ? tracks : tracks.filter(track => track.source === filter), [filter, tracks])
-  const approved = tracks.filter(track => track.status === 'approved').length
+  const [query, setQuery] = useState('')
+  const [notice, setNotice] = useState('Caricamento della coda locale…')
+  const upload = useRef()
 
-  function toggleDestination(name) {
-    setDestinations(items => items.map(item => item[0] === name ? [item[0], !item[1], item[2]] : item))
+  async function refresh(clearNotice = true) {
+    try {
+      const data = await request('/api/bootstrap')
+      setPlaylists(data.playlists)
+      setProposals(data.proposals.map(item => ({ ...item, tags: item.tags.split(',') })))
+      if (clearNotice) setNotice('')
+    } catch {
+      setNotice('Backend non disponibile: avvia il servizio Python o Docker Compose.')
+    }
   }
+  useEffect(() => { refresh() }, [])
 
-  function decide(id, status) {
-    setTracks(items => items.map(track => track.id === id ? { ...track, status } : track))
+  const activeDestinations = playlists.filter(item => item.enabled).map(item => item.name)
+  const visible = useMemo(() => proposals.filter(item =>
+    (filter === 'Tutte' || item.source === filter) &&
+    `${item.title} ${item.artist} ${item.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase()),
+  ), [filter, proposals, query])
+  const approved = proposals.filter(item => item.status === 'approved' && !item.applied_at).length
+
+  async function togglePlaylist(item) {
+    await request(`/api/playlists/${item.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: !item.enabled }) })
+    refresh()
   }
-
-  function changeSuggestion(id, suggestion) {
-    setTracks(items => items.map(track => track.id === id ? { ...track, suggestion } : track))
+  async function patchProposal(id, patch) {
+    await request(`/api/proposals/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) })
+    refresh()
   }
-
-  function applyApproved() {
-    setNotice(approved ? `${approved} proposte pronte: il connettore Spotify verrà eseguito solo dopo OAuth.` : 'Seleziona almeno una proposta da approvare.')
+  async function applyApproved() {
+    const result = await request('/api/proposals/apply', { method: 'POST' })
+    setNotice(result.applied ? `${result.applied} modifiche registrate nella coda locale. Spotify sarà chiamato dopo OAuth.` : 'Non ci sono nuove proposte approvate.')
+    refresh(false)
+  }
+  async function uploadAudio(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    const body = new FormData(); body.append('file', file)
+    const result = await request('/api/audio', { method: 'POST', body })
+    setNotice(`File analizzato: proposta ${result.classification} (${result.confidence}%).`)
+    event.target.value = ''
+    refresh(false)
   }
 
   return <main className="app-shell">
-    <aside className="rail">
-      <div><div className="brand">Curation</div><p>La tua musica, meglio.</p></div>
-      <nav><button>▥ <span>Libreria</span></button><button>▤ <span>Playlist</span></button><button className="active">▣ <span>Coda di revisione</span><b>{tracks.length}</b></button><button>⚙ <span>Regole</span></button></nav>
-      <em>“Musica in ordine.<br/>Più spazio a ciò che conta.”</em>
-    </aside>
-
-    <section className="destinations">
-      <header><h2>Playlist di destinazione</h2><button className="icon">＋</button></header>
-      <p className="helper">Spunta quelle che vuoi mantenere e riempire.</p>
-      <div className="destination-list">{destinations.map(([name, enabled, detail], index) => <label className="destination" key={name}>
-        <input type="checkbox" checked={enabled} onChange={() => toggleDestination(name)} />
-        <div className={`cover cover-${index}`}>{name.slice(0, 1)}</div>
-        <span><strong>{name}</strong><small>{detail}</small></span>
-      </label>)}</div>
-    </section>
-
-    <section className="workspace">
-      <header className="workspace-header"><div><h1>Coda di revisione</h1><p>Rivedi i brani proposti e scegli dove aggiungerli.</p></div><button className="apply" onClick={applyApproved}>Applica le modifiche approvate ({approved})</button></header>
-      <div className="toolbar"><label>Playlist di origine<select value={filter} onChange={event => setFilter(event.target.value)}><option>Tutte</option>{[...new Set(tracks.map(track => track.source))].map(source => <option key={source}>{source}</option>)}</select></label><label>Confidenza<select><option>Tutti i livelli</option><option>Alta · ≥ 85%</option><option>Media · 70–84%</option></select></label><label>Cerca<input placeholder="Cerca brani..." /></label></div>
+    <aside className="rail"><div><div className="brand">Curation</div><p>La tua musica, meglio.</p></div><nav><button>▥ <span>Libreria</span></button><button>▤ <span>Playlist</span></button><button className="active">▣ <span>Coda di revisione</span><b>{proposals.length}</b></button><button>⚙ <span>Regole</span></button></nav><em>“Musica in ordine.<br/>Più spazio a ciò che conta.”</em></aside>
+    <section className="destinations"><header><h2>Playlist di destinazione</h2><button className="icon" title="Prossimamente: crea playlist">＋</button></header><p className="helper">Spunta quelle che vuoi mantenere e riempire.</p><div className="destination-list">{playlists.map((item, index) => <label className="destination" key={item.id}><input type="checkbox" checked={Boolean(item.enabled)} onChange={() => togglePlaylist(item)} /><div className={`cover cover-${index}`}>{item.name.slice(0, 1)}</div><span><strong>{item.name}</strong><small>{item.detail}</small></span></label>)}</div></section>
+    <section className="workspace"><header className="workspace-header"><div><h1>Coda di revisione</h1><p>Rivedi i brani proposti e scegli dove aggiungerli.</p></div><div className="header-actions"><button className="secondary" onClick={() => upload.current.click()}>Importa audio locale</button><input ref={upload} className="file-input" type="file" accept="audio/*,.wav,.flac,.m4a,.ogg" onChange={uploadAudio} /><button className="apply" onClick={applyApproved}>Applica le modifiche approvate ({approved})</button></div></header>
+      <div className="toolbar"><label>Playlist di origine<select value={filter} onChange={event => setFilter(event.target.value)}><option>Tutte</option>{[...new Set(proposals.map(item => item.source))].map(source => <option key={source}>{source}</option>)}</select></label><label>Cerca<input value={query} onChange={event => setQuery(event.target.value)} placeholder="Cerca brani..." /></label></div>
       {notice && <div className="notice">{notice}</div>}
-      <div className="table"><div className="table-head"><span>Brano</span><span>Origine</span><span>Tag</span><span>Playlist proposta</span><span>Confidenza</span><span>Decisione</span></div>
-        {visibleTracks.map((track, index) => <article className={`track ${track.status || ''}`} key={track.id}>
-          <div className="track-info"><div className={`art art-${index}`}></div><span><strong>{track.title}</strong><small>{track.artist}</small></span></div>
-          <span className="source">{track.source}</span>
-          <div className="tags">{track.tags.map(tag => <i key={tag}>{tag}</i>)}</div>
-          <select value={activeDestinations.includes(track.suggestion) ? track.suggestion : ''} onChange={event => changeSuggestion(track.id, event.target.value)}><option value="">Nessuna destinazione</option>{activeDestinations.map(name => <option key={name}>{name}</option>)}</select>
-          <strong className="confidence">{track.confidence}%</strong>
-          <div className="actions"><label className={track.status === 'approved' ? 'chosen' : ''}><input type="radio" name={`decision-${track.id}`} aria-label={`Approva ${track.title}`} checked={track.status === 'approved'} onChange={() => decide(track.id, 'approved')} />✓</label><label className={track.status === 'rejected' ? 'rejected' : ''}><input type="radio" name={`decision-${track.id}`} aria-label={`Rifiuta ${track.title}`} checked={track.status === 'rejected'} onChange={() => decide(track.id, 'rejected')} />×</label></div>
-        </article>)}</div>
-    </section>
+      <div className="table"><div className="table-head"><span>Brano</span><span>Origine</span><span>Tag</span><span>Playlist proposta</span><span>Confidenza</span><span>Decisione</span></div>{visible.map((item, index) => <article className={`track ${item.status}`} key={item.id}><div className="track-info"><div className={`art art-${index % 6}`}></div><span><strong>{item.title}</strong><small>{item.artist}</small></span></div><span className="source">{item.source}</span><div className="tags">{item.tags.map(tag => <i key={tag}>{tag}</i>)}</div><select value={activeDestinations.includes(item.destination) ? item.destination : ''} onChange={event => patchProposal(item.id, { destination: event.target.value })}><option value="">Nessuna destinazione</option>{activeDestinations.map(name => <option key={name}>{name}</option>)}</select><strong className="confidence">{item.confidence}%</strong><div className="actions"><label className={item.status === 'approved' ? 'chosen' : ''}><input type="radio" name={`decision-${item.id}`} aria-label={`Approva ${item.title}`} checked={item.status === 'approved'} onChange={() => patchProposal(item.id, { status: 'approved' })} />✓</label><label className={item.status === 'rejected' ? 'rejected' : ''}><input type="radio" name={`decision-${item.id}`} aria-label={`Rifiuta ${item.title}`} checked={item.status === 'rejected'} onChange={() => patchProposal(item.id, { status: 'rejected' })} />×</label></div></article>)}</div></section>
   </main>
 }
-
 createRoot(document.getElementById('root')).render(<App />)
