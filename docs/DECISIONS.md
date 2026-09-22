@@ -26,8 +26,21 @@ Il nucleo usa dati Spotify e preferenze dell'utente. Qualunque classificazione
 da audio locale sara opzionale e lavorera esclusivamente su file legittimamente
 forniti dall'utente, senza acquisizione automatica da servizi di streaming.
 
-## D006 — Deploy rimandato
+## D006 — Accesso privato su Tailscale
 
-L'MVP va eseguito localmente o su infrastruttura privata. Un provider di deploy
-si sceglie solo quando l'app ha un backend stabile, OAuth robusto e una chiara
-esigenza di accesso remoto.
+In sviluppo l'app gira nativamente sul Mac con npm e Python; in produzione
+gira in Docker su Debian. Entrambi i percorsi sono accessibili soltanto dalla
+tailnet: sviluppo via Tailscale Serve HTTPS, produzione con bind Docker al solo
+IPv4 Tailscale dell'host. Nessuna esposizione su LAN o Internet pubblico.
+
+## D007 — Identita' tramite Spotify OAuth
+
+Non esistono username o password dell'app. Ogni profilo locale corrisponde a
+un account Spotify che ha completato OAuth. Il database locale conserva il
+profilo e i token necessari al refresh; la sessione seleziona il profilo attivo.
+
+## D008 — Documentazione interna prima degli issue
+
+Fino a quando il nucleo personale non e' funzionante, roadmap, decisioni e
+stato vengono mantenuti in `docs/` nel repository. GitHub Issues resta
+un'opzione futura, non il sistema operativo del lavoro corrente.
