@@ -1,1 +1,106 @@
-# spotify-curator
+# Spotify Curator
+
+Gestore personale di playlist Spotify: sincronizza libreria e playlist, mantiene
+una tassonomia liberamente modificabile e propone una ricollocazione delle tracce.
+
+## Obiettivo del primo rilascio
+
+Il prodotto non e un generatore di playlist "Composer". Il suo nucleo e la
+gestione continua della libreria:
+
+1. legge playlist, Brani piaciuti e nuove tracce dell'account Spotify;
+2. mostra quali playlist sono **destinazioni** e quali sono **temporanee**;
+3. assegna o propone tag e playlist di destinazione;
+4. presenta le modifiche come una coda revisionabile;
+5. applica solo le modifiche che l'utente conferma.
+
+La tassonomia non e codificata nel prodotto. E' una lista modificabile di tag e
+playlist-destinazione. Il set iniziale e soltanto un punto di partenza:
+
+- `mākę mɜ fēəl`: festival mainstage / Golden Era, circa 2013-2019;
+- `mainstage 2.0`: mainstage moderno, dal 2022 in poi;
+- `groove club`: tech house, bass house, deep house e club groove;
+- `slow burn`: elettronica emotiva, vocale o a ritmo piu basso;
+- `golden hour`: elettronica atmosferica, dreamy, da tramonto o aperitivo.
+
+## Principi operativi
+
+- **Nessuna mutazione invisibile**: aggiunte, rimozioni e spostamenti restano
+  proposte finche non vengono approvati.
+- **Sincronizzazione incrementale**: si memorizzano snapshot e cursori per
+  elaborare solo playlist e brani cambiati dall'ultima esecuzione.
+- **Tracciabilita**: per ogni proposta vengono conservati motivazione, tag,
+  sorgente e decisione dell'utente.
+- **Personal first**: una sola installazione, un solo account Spotify, nessun
+  requisito multiutente nel primo rilascio.
+
+## Integrazione Spotify
+
+La base tecnica prevista e Python + `spotipy`, come client della Spotify Web
+API. Hermes non diventa una dipendenza dell'app: la sua precedente integrazione
+serve solo come riferimento per gli scope OAuth gia dimostrati necessari.
+
+Scope iniziali:
+
+- `playlist-read-private`, `playlist-read-collaborative`;
+- `playlist-modify-private`, `playlist-modify-public`;
+- `user-library-read`, `user-library-modify`;
+- `user-read-recently-played` solo se utile alla classificazione personale.
+
+Il codice deve usare le API Spotify post-migrazione 2026:
+
+- `GET/POST/PUT/DELETE /playlists/{id}/items`, non i precedenti endpoint
+  `/tracks`;
+- gestione della paginazione e del limite di ricerca ridotto;
+- nessuna dipendenza da campi rimossi, come `popularity`;
+- nessuna dipendenza da batch fetch rimossi.
+
+## Classificazione
+
+La prima versione deve funzionare anche senza audio:
+
+1. regole e tag manuali;
+2. metadati disponibili tramite Spotify;
+3. segnali editoriali: playlist sorgente, artista, anno e decisioni precedenti;
+4. feedback dell'utente sulle proposte.
+
+Un'eventuale fase audio e separata dall'import Spotify. Accetta solo file audio
+che l'utente possiede o e autorizzato a elaborare localmente. Non include un
+meccanismo per trovare o scaricare automaticamente registrazioni protette da
+servizi terzi.
+
+La ricerca delle precedenti conversazioni Hermes sui modelli audio e ancora da
+recuperare con certezza: non viene fissato alcun modello in questa repository
+finche non esiste una fonte verificata e una piccola valutazione sul catalogo
+reale dell'utente.
+
+## Architettura proposta
+
+```text
+Spotify Web API -> sync service -> database locale
+                                  |-> motore di classificazione
+                                  |-> coda proposte
+web app <-------------------------|-> revisione e conferma utente
+                                      -> applicatore modifiche Spotify
+```
+
+La web app puo iniziare come applicazione locale. Un deploy pubblico non e un
+requisito dell'MVP: prima servono OAuth, persistenza e un ciclo di revisione
+affidabile.
+
+## Stato
+
+- [x] Repository GitHub personale `cookkie03/spotify-curator` confermato.
+- [x] Perimetro funzionale iniziale documentato.
+- [ ] Inventario live delle playlist e della libreria.
+- [ ] Schema dati e sync incrementale.
+- [ ] Interfaccia di revisione delle proposte.
+- [ ] Implementazione client Spotify sulle API 2026.
+- [ ] Recupero e valutazione dei modelli di classificazione audio discussi in
+      precedenza.
+
+## Riferimenti
+
+- [Spotify Web API](https://developer.spotify.com/documentation/web-api)
+- [Spotify: playlist](https://developer.spotify.com/documentation/web-api/concepts/playlists)
+- [Migrazione Development Mode febbraio 2026](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
