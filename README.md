@@ -98,10 +98,12 @@ dati non sono nel layer dell'immagine: il Compose monta il volume nominato
 git clone https://github.com/cookkie03/spotify-curator.git
 cd spotify-curator
 cp .env.example .env
-docker compose up -d --build
+npm run docker:up
 ```
 
-L'app sarà disponibile su `http://localhost:8080`. Il volume persiste fra
+Gli script rilevano l'IPv4 Tailscale dell'host automaticamente: l'app sarà
+disponibile esclusivamente su `http://<IP-Tailscale>:8080`, mai sulla rete
+pubblica o su tutte le interfacce. Il volume persiste fra
 `restart`, `up --build` e `docker compose down`; viene eliminato soltanto da
 `docker compose down -v` oppure con un comando esplicito di rimozione volume.
 
@@ -112,8 +114,14 @@ python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements.txt
 .venv/bin/uvicorn backend.app.main:app --reload --port 8000
 npm install
-npm run dev
+npm run dev:tailscale
 ```
+
+In sviluppo il backend resta su `127.0.0.1:8000`; soltanto Vite è pubblicato
+sulla rete Tailscale. In produzione Docker pubblica l'app direttamente e solo
+sull'IP Tailscale dichiarato in `.env`. Questo è il contratto di rete su Mac,
+Debian, npm e Docker: Tailscale già connesso sull'host; nessuna porta esposta
+su Wi-Fi/LAN pubblica o `0.0.0.0`.
 
 ## Audio locale di prova
 
