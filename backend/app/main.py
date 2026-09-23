@@ -75,7 +75,7 @@ def initialize() -> None:
               source TEXT NOT NULL, tags TEXT NOT NULL, destination TEXT,
               confidence INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
               reason TEXT NOT NULL DEFAULT 'seed', created_at TEXT NOT NULL,
-              applied_at TEXT
+              applied_at TEXT, spotify_user_id TEXT, spotify_track_id TEXT
             );
             CREATE TABLE IF NOT EXISTS audio_assets (
               id INTEGER PRIMARY KEY, filename TEXT NOT NULL, stored_path TEXT NOT NULL,
@@ -113,6 +113,11 @@ def initialize() -> None:
             );
             """
         )
+        proposal_columns = {row[1] for row in db.execute("PRAGMA table_info(proposals)")}
+        if "spotify_user_id" not in proposal_columns:
+            db.execute("ALTER TABLE proposals ADD COLUMN spotify_user_id TEXT")
+        if "spotify_track_id" not in proposal_columns:
+            db.execute("ALTER TABLE proposals ADD COLUMN spotify_track_id TEXT")
         if not db.execute("SELECT 1 FROM playlists LIMIT 1").fetchone():
             db.executemany(
                 "INSERT INTO playlists(name, enabled, detail, created_at) VALUES (?, ?, ?, ?)",
@@ -129,6 +134,11 @@ def initialize() -> None:
 
 class PlaylistPatch(BaseModel):
     enabled: bool
+
+
+class PlaylistCreate(BaseModel):
+    name: str
+    detail: str = "Categoria personale"
 
 
 class ProposalPatch(BaseModel):
@@ -160,15 +170,27 @@ def startup() -> None:
 
 
 @app.get("/api/health")
-def health() -> dict:
-    return {"status": "ok", "storage": str(DB_PATH), "spotify": "configured" if spotify_ready() else "not_configured"}
+def health(request: FastAPIRequest) -> dict:
+    return {"status": "ok", "storage": str(DB_PATH), "spotify": "configured" if spotify_ready(request) else "not_configured"}
 
 
-def spotify_ready() -> bool:
-    return bool(SPOTIFY_CLIENT_ID and SPOTIFY_REDIRECT_URI)
+def spotify_redirect_uri(request: FastAPIRequest | None = None) -> str:
+    """Prefer an explicit production setting; derive the paired HTTPS callback in Mac dev."""
+    if SPOTIFY_REDIRECT_URI:
+        return SPOTIFY_REDIRECT_URI
+    if not request:
+        return ""
+    host = request.headers.get("host", "").split(":", 1)[0]
+    if host.endswith(".ts.net"):
+        return f"https://{host}:8443/auth/callback"
+    return ""
 
 
-def spotify_request(url: str, token: str | None = None, form: dict | None = None) -> dict:
+def spotify_ready(request: FastAPIRequest | None = None) -> bool:
+    return bool(SPOTIFY_CLIENT_ID and spotify_redirect_uri(request))
+
+
+def spotify_request(url: str, token: str | None = None, form: dict | None = None, json_body: dict | None = None) -> dict:
     headers = {"Accept": "application/json"}
     body = None
     if token:
@@ -176,6 +198,9 @@ def spotify_request(url: str, token: str | None = None, form: dict | None = None
     if form is not None:
         body = urlencode(form).encode()
         headers["Content-Type"] = "application/x-www-form-urlencoded"
+    if json_body is not None:
+        body = json.dumps(json_body).encode()
+        headers["Content-Type"] = "application/json"
     try:
         with urlopen(Request(url, data=body, headers=headers), timeout=15) as response:
             return json.loads(response.read())
@@ -204,7 +229,7 @@ def user_token(user: sqlite3.Row) -> str:
     expires_at = datetime.fromisoformat(user["expires_at"])
     if expires_at > datetime.now(timezone.utc).replace(microsecond=0):
         return user["access_token"]
-    if not user["refresh_token"] or not spotify_ready():
+    if not user["refresh_token"] or not SPOTIFY_CLIENT_ID:
         raise HTTPException(401, "Token Spotify scaduto: accedi di nuovo")
     refreshed = spotify_request("https://accounts.spotify.com/api/token", form={"grant_type": "refresh_token", "refresh_token": user["refresh_token"], "client_id": SPOTIFY_CLIENT_ID})
     next_expiry = datetime.fromtimestamp(datetime.now().timestamp() + refreshed.get("expires_in", 3600), timezone.utc).isoformat()
@@ -237,12 +262,31 @@ def upsert_track(db: sqlite3.Connection, spotify_user_id: str, track: dict, adde
     return track["id"]
 
 
+def add_synced_proposal(db: sqlite3.Connection, spotify_user_id: str, track: dict, source: str) -> None:
+    """Put each real saved track in review exactly once; classification comes later."""
+    track_id = track.get("id")
+    if not track_id:
+        return
+    exists = db.execute(
+        "SELECT 1 FROM proposals WHERE spotify_user_id=? AND spotify_track_id=? LIMIT 1",
+        (spotify_user_id, track_id),
+    ).fetchone()
+    if exists:
+        return
+    artists = ", ".join(artist.get("name", "") for artist in track.get("artists", []))
+    db.execute(
+        """INSERT INTO proposals(title, artist, source, tags, destination, confidence, reason, created_at, spotify_user_id, spotify_track_id)
+           VALUES (?, ?, ?, 'da classificare', NULL, 0, 'spotify-sync', ?, ?, ?)""",
+        (track.get("name") or "Senza titolo", artists, source, now(), spotify_user_id, track_id),
+    )
+
+
 @app.get("/api/session")
 def session(request: FastAPIRequest) -> dict:
     spotify_id = request.session.get("spotify_id")
     with closing(connection()) as db:
         user = db.execute("SELECT spotify_id, display_name, email, image_url, updated_at FROM spotify_users WHERE spotify_id = ?", (spotify_id,)).fetchone() if spotify_id else None
-    return {"configured": spotify_ready(), "user": dict(user) if user else None}
+    return {"configured": spotify_ready(request), "user": dict(user) if user else None}
 
 
 @app.get("/api/profiles")
@@ -264,14 +308,15 @@ def activate_profile(spotify_id: str, request: FastAPIRequest) -> dict:
 
 @app.get("/auth/login")
 def spotify_login(request: FastAPIRequest):
-    if not spotify_ready():
+    redirect_uri = spotify_redirect_uri(request)
+    if not SPOTIFY_CLIENT_ID or not redirect_uri:
         raise HTTPException(503, "Configura SPOTIFY_CLIENT_ID e SPOTIFY_REDIRECT_URI")
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     request.session["spotify_oauth_state"] = state
     request.session["spotify_oauth_verifier"] = verifier
-    query = urlencode({"client_id": SPOTIFY_CLIENT_ID, "response_type": "code", "redirect_uri": SPOTIFY_REDIRECT_URI, "scope": SPOTIFY_SCOPES, "state": state, "code_challenge_method": "S256", "code_challenge": challenge, "show_dialog": "true"})
+    query = urlencode({"client_id": SPOTIFY_CLIENT_ID, "response_type": "code", "redirect_uri": redirect_uri, "scope": SPOTIFY_SCOPES, "state": state, "code_challenge_method": "S256", "code_challenge": challenge, "show_dialog": "true"})
     return RedirectResponse(f"https://accounts.spotify.com/authorize?{query}")
 
 
@@ -282,7 +327,10 @@ def spotify_callback(request: FastAPIRequest, code: str | None = None, state: st
     verifier = request.session.pop("spotify_oauth_verifier", None)
     if not code or not verifier or not state or state != request.session.pop("spotify_oauth_state", None):
         raise HTTPException(400, "Stato OAuth non valido")
-    token = spotify_request("https://accounts.spotify.com/api/token", form={"grant_type": "authorization_code", "code": code, "redirect_uri": SPOTIFY_REDIRECT_URI, "client_id": SPOTIFY_CLIENT_ID, "code_verifier": verifier})
+    redirect_uri = spotify_redirect_uri(request)
+    if not redirect_uri:
+        raise HTTPException(503, "Redirect URI Spotify non configurata")
+    token = spotify_request("https://accounts.spotify.com/api/token", form={"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri, "client_id": SPOTIFY_CLIENT_ID, "code_verifier": verifier})
     profile = spotify_request("https://api.spotify.com/v1/me", token=token["access_token"])
     image = next((item.get("url") for item in profile.get("images", []) if item.get("url")), None)
     expires_at = datetime.fromtimestamp(datetime.now().timestamp() + token.get("expires_in", 3600), timezone.utc).isoformat()
@@ -302,11 +350,15 @@ def spotify_logout(request: FastAPIRequest) -> dict:
 
 
 @app.get("/api/bootstrap")
-def bootstrap() -> dict:
+def bootstrap(request: FastAPIRequest) -> dict:
+    spotify_id = request.session.get("spotify_id")
     with closing(connection()) as db:
         playlists = [dict(row) for row in db.execute("SELECT id, name, enabled, detail FROM playlists ORDER BY id")]
-        proposals = [dict(row) for row in db.execute("SELECT * FROM proposals ORDER BY id")]
-        return {"playlists": playlists, "proposals": proposals}
+        if spotify_id:
+            proposals = [dict(row) for row in db.execute("SELECT * FROM proposals WHERE spotify_user_id=? ORDER BY created_at DESC", (spotify_id,))]
+        else:
+            proposals = [dict(row) for row in db.execute("SELECT * FROM proposals WHERE reason='seed' ORDER BY id")]
+        return {"playlists": playlists, "proposals": proposals, "mode": "spotify" if spotify_id else "demo"}
 
 
 @app.get("/api/inventory")
@@ -327,15 +379,20 @@ def sync_spotify(request: FastAPIRequest) -> dict:
     user = active_spotify_user(request)
     token = user_token(user)
     sync_id = uuid.uuid4().hex
-    stats = {"saved_tracks": 0, "playlists": 0, "playlist_items": 0}
+    stats = {"saved_tracks": 0, "playlists": 0, "playlist_items": 0, "review_candidates": 0}
     with closing(connection()) as db:
         db.execute("INSERT INTO sync_runs(id, spotify_user_id, started_at, status) VALUES (?, ?, ?, 'running')", (sync_id, user["spotify_id"], now()))
         db.commit()
     try:
         with closing(connection()) as db:
             for entry in spotify_pages("/me/tracks", token):
-                if upsert_track(db, user["spotify_id"], entry.get("item") or entry.get("track"), entry.get("added_at"), sync_id):
+                track = entry.get("item") or entry.get("track")
+                if upsert_track(db, user["spotify_id"], track, entry.get("added_at"), sync_id):
                     stats["saved_tracks"] += 1
+                    before = db.total_changes
+                    add_synced_proposal(db, user["spotify_id"], track or {}, "Libreria Spotify")
+                    if db.total_changes > before:
+                        stats["review_candidates"] += 1
             for playlist in spotify_pages("/me/playlists", token):
                 playlist_id = playlist.get("id")
                 if not playlist_id:
@@ -377,6 +434,23 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch) -> dict:
     return {"ok": True}
 
 
+@app.post("/api/playlists")
+def create_playlist(body: PlaylistCreate) -> dict:
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "Il nome della categoria è obbligatorio")
+    with closing(connection()) as db:
+        try:
+            cursor = db.execute(
+                "INSERT INTO playlists(name, enabled, detail, created_at) VALUES (?, 1, ?, ?)",
+                (name, body.detail.strip() or "Categoria personale", now()),
+            )
+            db.commit()
+        except sqlite3.IntegrityError as error:
+            raise HTTPException(409, "Questa categoria esiste già") from error
+    return {"id": cursor.lastrowid, "name": name}
+
+
 @app.patch("/api/proposals/{proposal_id}")
 def patch_proposal(proposal_id: int, body: ProposalPatch) -> dict:
     if body.status and body.status not in {"pending", "approved", "rejected"}:
@@ -393,16 +467,57 @@ def patch_proposal(proposal_id: int, body: ProposalPatch) -> dict:
     return {"ok": True}
 
 
+def destination_playlist_id(db: sqlite3.Connection, user: sqlite3.Row, token: str, name: str) -> str:
+    existing = db.execute(
+        "SELECT spotify_playlist_id FROM spotify_playlists WHERE spotify_user_id=? AND name=? ORDER BY last_seen_sync DESC LIMIT 1",
+        (user["spotify_id"], name),
+    ).fetchone()
+    if existing:
+        return existing["spotify_playlist_id"]
+    created = spotify_request(
+        "https://api.spotify.com/v1/me/playlists",
+        token=token,
+        json_body={"name": name, "public": False, "description": "Gestita da Spotify Curator"},
+    )
+    playlist_id = created.get("id")
+    if not playlist_id:
+        raise HTTPException(502, "Spotify non ha restituito la playlist creata")
+    db.execute(
+        """INSERT INTO spotify_playlists(spotify_user_id, spotify_playlist_id, name, owner_name, snapshot_id, item_total, last_seen_sync)
+           VALUES (?, ?, ?, ?, ?, 0, ?)""",
+        (user["spotify_id"], playlist_id, created.get("name") or name, user["display_name"], created.get("snapshot_id"), now()),
+    )
+    return playlist_id
+
+
 @app.post("/api/proposals/apply")
-def apply_proposals() -> dict:
-    """Registra l'approvazione locale. Spotify sarà chiamato solo con OAuth configurato."""
+def apply_proposals(request: FastAPIRequest) -> dict:
+    """Append approved, Spotify-backed tracks; never replaces or removes remote items."""
+    user = active_spotify_user(request)
+    token = user_token(user)
     with closing(connection()) as db:
-        cursor = db.execute(
-            "UPDATE proposals SET applied_at = ? WHERE status = 'approved' AND applied_at IS NULL",
-            (now(),),
-        )
+        rows = db.execute(
+            """SELECT * FROM proposals WHERE spotify_user_id=? AND status='approved'
+               AND applied_at IS NULL AND spotify_track_id IS NOT NULL AND destination IS NOT NULL""",
+            (user["spotify_id"],),
+        ).fetchall()
+        by_destination: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            by_destination.setdefault(row["destination"], []).append(row)
+        applied = 0
+        for destination, candidates in by_destination.items():
+            playlist_id = destination_playlist_id(db, user, token, destination)
+            uris = [f"spotify:track:{candidate['spotify_track_id']}" for candidate in candidates]
+            for start in range(0, len(uris), 100):
+                spotify_request(
+                    f"https://api.spotify.com/v1/playlists/{playlist_id}/items",
+                    token=token,
+                    json_body={"uris": uris[start:start + 100]},
+                )
+            db.executemany("UPDATE proposals SET applied_at=? WHERE id=?", [(now(), candidate["id"]) for candidate in candidates])
+            applied += len(candidates)
         db.commit()
-    return {"applied": cursor.rowcount, "mode": "local-review"}
+    return {"applied": applied, "mode": "spotify-append", "destinations": len(by_destination)}
 
 
 def classify_audio(filename: str, duration: float | None) -> tuple[str, int]:

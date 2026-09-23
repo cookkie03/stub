@@ -36,8 +36,8 @@ playlist-destinazione. Il set iniziale e soltanto un punto di partenza:
 
 ## Integrazione Spotify
 
-La base tecnica prevista e Python + `spotipy`, come client della Spotify Web
-API. Hermes non diventa una dipendenza dell'app: la sua precedente integrazione
+La base tecnica e Python con chiamate dirette alla Spotify Web API post-migrazione.
+Hermes non diventa una dipendenza dell'app: la sua precedente integrazione
 serve solo come riferimento per gli scope OAuth gia dimostrati necessari.
 
 Scope iniziali:
@@ -135,11 +135,13 @@ trasparente e sostituibile da un modello locale dopo una valutazione.
 
 - [x] Repository GitHub personale `cookkie03/spotify-curator` confermato.
 - [x] Perimetro funzionale iniziale documentato.
-- [ ] Inventario live delle playlist e della libreria.
+- [x] Sync manuale live: inventario di Brani piaciuti e playlist, memorizzato
+      localmente e trasformato in una coda revisionabile.
 - [x] SQLite persistente, API locale e interfaccia di revisione.
 - [x] Docker Compose con volume persistente per database e file audio.
 - [x] Import locale di file audio con proposta classificata di test.
-- [ ] Implementazione client Spotify sulle API 2026.
+- [x] Client Spotify sulle API 2026: OAuth PKCE, sync e aggiunta append-only
+      alle playlist, dopo il collegamento iniziale dell'account.
 - [ ] Recupero e valutazione dei modelli di classificazione audio discussi in
       precedenza.
 
