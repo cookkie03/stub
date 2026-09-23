@@ -7,11 +7,10 @@ Backend e Vite restano rispettivamente su `127.0.0.1:8000` e
 Curator su HTTP alla porta 8080. L'endpoint attuale e'
 `http://lucas-macbook-air.tail234659.ts.net:8080/`.
 
-Per il solo callback OAuth, Spotify richiede HTTPS: Tailscale Serve espone
-inoltre, soltanto nella tailnet, `https://lucas-macbook-air.tail234659.ts.net:8443/`.
-Registra esattamente `https://lucas-macbook-air.tail234659.ts.net:8443/auth/callback`
-nella dashboard Spotify e imposta lo stesso valore in `SPOTIFY_REDIRECT_URI`.
-Non e' Funnel e non rende Curator pubblico.
+Il callback OAuth richiede un URL HTTPS registrato nella dashboard Spotify.
+Non si usa la porta o il dominio gia' riservato al Funnel: prima di attivare
+OAuth va scelto un endpoint HTTPS dedicato (ad esempio un hostname Tailscale
+separato o un reverse proxy dell'host) e impostato in `SPOTIFY_REDIRECT_URI`.
 
 ## Produzione Debian
 
