@@ -175,15 +175,8 @@ def health(request: FastAPIRequest) -> dict:
 
 
 def spotify_redirect_uri(request: FastAPIRequest | None = None) -> str:
-    """Prefer an explicit production setting; derive the paired HTTPS callback in Mac dev."""
-    if SPOTIFY_REDIRECT_URI:
-        return SPOTIFY_REDIRECT_URI
-    if not request:
-        return ""
-    host = request.headers.get("host", "").split(":", 1)[0]
-    if host.endswith(".ts.net"):
-        return f"https://{host}:8443/auth/callback"
-    return ""
+    """OAuth callback is explicit: this app never claims a shared Funnel port."""
+    return SPOTIFY_REDIRECT_URI
 
 
 def spotify_ready(request: FastAPIRequest | None = None) -> bool:
