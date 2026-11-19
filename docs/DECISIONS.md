@@ -61,3 +61,16 @@ L'architettura, le decisioni e le specifiche precedono il codice e sono versiona
   2. `intake`: Playlist temporanee di cattura brani; le loro tracce vengono analizzate e proposte per lo smistamento nelle Target.
   3. `archive`: Playlist dismesse o escluse dalla scansione attiva.
   Tassonomia dei tag ortogonale: Tecnici, Generi, Mood emotivo, Sensazione/Contesto d'uso.
+
+## D014 — Schemi SQL in Bozza Evolutiva guidata dai Metadati Reali
+- **Contesto**: Fissare colonne statiche prima di aver visto l'intera estensione dei payload remoti porta a continue migrazioni distruttive.
+- **Decisione**: `docs/SCHEMA.md` resta in stato di **bozza architetturale (WIP)** finché non verranno campionati e documentati sul campo:
+  1. Tutti i metadati disponibili da Spotify Web API;
+  2. Tutti i metadati estratti da `yt-dlp` (inclusi testo brano/lyrics se presenti, descrizioni, capitoli e tag video);
+  3. L'esatto dizionario di output della pipeline multi-modello (Essentia, CLAP, MERT, PENN).
+
+## D015 — Qualità della UI/UX: Standard Impeccable & Taste (Co-Design a 4 Mani)
+- **Contesto**: Un tool di curation musicale richiede un'esperienza visiva e tattile impeccabile; le interfacce generiche "AI-scaffolded" falliscono sul piano del piacere d'uso e dell'efficienza.
+- **Decisione**: Per il frontend si applicano le skill e linee guida di **Taste** e **Impeccable**:
+  1. Nessuna UI frettolosa o generica; design curato nei dettagli (spaziature, tipografia ad alto contrasto, feedback tattile, palette elegante scura coerente con l'ascolto musicale).
+  2. Progettazione e iterazione del prodotto a 4 mani insieme all'utente prima dell'implementazione definitiva.

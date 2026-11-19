@@ -1,6 +1,10 @@
 # Schema Relazionale del Database (SQLite) — Spotify Curator
 
-Specifiche complete della struttura dati relazionale per **Spotify Curator**, implementata su SQLite 3 (con supporto a transazioni ACID, chiavi esterne e indici ad alte prestazioni).
+> **STATO: BOZZA ARCHITETTURALE (WIP)**  
+> Questo schema definisce la struttura concettuale di partenza. Verrà **raffinato ed esteso ex-post** solo dopo aver mappato sul campo i payload reali:
+> 1. Tutti i metadati estratti da Spotify Web API (credits, release dates, market availability, audio descriptors);
+> 2. Tutti i metadati estratti con `yt-dlp` (descrizioni complete, tag del video, sottotitoli/testo dei brani/lyrics, capitoli, view count);
+> 3. La forma esatta degli output estratti dalla pipeline multi-modello (Essentia, CLAP, MERT, PENN).
 
 ---
 
