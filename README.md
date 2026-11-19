@@ -55,24 +55,26 @@ Il codice deve usare le API Spotify post-migrazione 2026:
 - nessuna dipendenza da campi rimossi, come `popularity`;
 - nessuna dipendenza da batch fetch rimossi.
 
-## Classificazione
+## Classificazione e Zero-Storage Audio
 
-La prima versione deve funzionare anche senza audio:
+La classificazione musicale opera secondo il principio **Zero-Storage**:
+1. L'audio viene trasmesso in streaming effimero in memoria (pipe da `yt-dlp` a `ffmpeg` in RAM);
+2. L'analisi multi-modello estrae feature e tag:
+   - **Essentia Core**: BPM preciso, chiave Camelot (es. 8A), LUFS loudness, danceability, dinamica;
+   - **CLAP (Zero-Shot)**: tagging semantico aperto per mood, generi e sensazioni via affinità testo-audio;
+   - **MERT**: embeddings densi per clustering e similarità timbrica;
+   - **PENN**: stima neurale del pitch e profilo vocale.
+3. Il buffer audio viene deallocato istantaneamente. Nessuna registrazione musicale viene salvata su disco permanente.
+4. I dettagli analitici e i benchmark sono documentati in `docs/AUDIO_MODELS_STUDY.md`.
 
-1. regole e tag manuali;
-2. metadati disponibili tramite Spotify;
-3. segnali editoriali: playlist sorgente, artista, anno e decisioni precedenti;
-4. feedback dell'utente sulle proposte.
-
-Un'eventuale fase audio e separata dall'import Spotify. Accetta solo file audio
-che l'utente possiede o e autorizzato a elaborare localmente. Non include un
-meccanismo per trovare o scaricare automaticamente registrazioni protette da
-servizi terzi.
-
-La ricerca delle precedenti conversazioni Hermes sui modelli audio e ancora da
-recuperare con certezza: non viene fissato alcun modello in questa repository
-finche non esiste una fonte verificata e una piccola valutazione sul catalogo
-reale dell'utente.
+## Documentazione e Specifiche
+- `docs/ARCHITECTURE.md`: Architettura complessiva e specifiche dettagliate delle 3 pipeline.
+- `docs/AUTH.md`: Specifiche di autenticazione Spotify PKCE unificate (web flow e headless manual flow).
+- `docs/AUDIO_MODELS_STUDY.md`: Studio comparativo sui modelli di classificazione audio (Essentia, CLAP, MERT, PENN).
+- `docs/SCHEMA.md`: Schema relazionale del database SQLite.
+- `docs/DECISIONS.md`: Registro delle decisioni architetturali (ADR).
+- `docs/ROADMAP.md`: Roadmap di sviluppo a vertical slices.
+- `CONTEXT.md`: Glossario del dominio e linguaggio comune (*Ubiquitous Language*).
 
 ## Architettura proposta
 

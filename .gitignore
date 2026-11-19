@@ -8,3 +8,5 @@ data/
 fixtures/audio/
 __pycache__/
 *.py[cod]
+.serena/
+.scratch/
