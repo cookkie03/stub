@@ -32,3 +32,5 @@ Prima di apportare modifiche o implementare nuove feature, consulta i seguenti d
 2. **Minimalismo e Stdlib**: Preferire la libreria standard e moduli consolidati (FastAPI, SQLite, urllib, numpy). Evitare boilerplate e astrazioni premature.
 3. **Audit Trail e Sicurezza delle Mutazioni**: Nessuna mutazione remota su Spotify avviene senza esplicita approvazione o log di riconciliazione.
 4. **Tailscale Native**: L'app si lega all'interfaccia Tailscale (`100.x.y.z`), non esponendo mai porte non protette su reti pubbliche.
+5. **Schemi Evolutivi (Data-First)**: Gli schemi SQLite in `docs/SCHEMA.md` sono una bozza architetturale; la DDL definitiva viene congelata solo dopo aver campionato i payload reali di Spotify, i metadati estratti da `yt-dlp` (compreso eventuale testo/lyrics) e gli output effettivi dei modelli.
+6. **Frontend Impeccable & Taste (Co-Design a 4 Mani)**: Rifiuto categorico di UI brutte, banali o generate con boilerplate generico. La UX del DB browser e della Curation board viene studiata ed elaborata insieme con standard estetici e interattivi elevati.
