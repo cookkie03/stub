@@ -69,10 +69,11 @@ che l'utente possiede o e autorizzato a elaborare localmente. Non include un
 meccanismo per trovare o scaricare automaticamente registrazioni protette da
 servizi terzi.
 
-La ricerca delle precedenti conversazioni Hermes sui modelli audio e ancora da
-recuperare con certezza: non viene fissato alcun modello in questa repository
-finche non esiste una fonte verificata e una piccola valutazione sul catalogo
-reale dell'utente.
+La selezione dei modelli e' demandata a una valutazione sul catalogo reale.
+La roadmap sperimentale per MERT-v2-FullSong, MuQ, il possibile ensemble,
+l'analisi temporale e la modellazione del carattere emotivo e' documentata in
+[Audio intelligence roadmap](docs/audio-intelligence-roadmap.md). Nessuno di
+questi componenti e' considerato gia' implementato o requisito dell'MVP.
 
 ## Architettura proposta
 
@@ -142,8 +143,8 @@ trasparente e sostituibile da un modello locale dopo una valutazione.
 - [x] Import locale di file audio con proposta classificata di test.
 - [x] Client Spotify sulle API 2026: OAuth PKCE, sync e aggiunta append-only
       alle playlist, dopo il collegamento iniziale dell'account.
-- [ ] Recupero e valutazione dei modelli di classificazione audio discussi in
-      precedenza.
+- [ ] Valutazione dei modelli audio e delle fusioni descritte nella roadmap.
+- [ ] Analisi temporale e profilo emotivo multi-dimensionale (fasi successive).
 
 ## Riferimenti
 
