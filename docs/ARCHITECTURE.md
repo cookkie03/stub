@@ -55,25 +55,13 @@ Il sistema supera il paradigma del "playlist generator casuale": il suo nucleo �
 
 ## 2. Autenticazione Spotify (Pattern unificato da `syncer`)
 
-Ispirandosi al modulo `auth_helper.py` e `backup.py` del progetto `cookkie03/syncer`, l'autenticazione adotta **OAuth 2.0 con PKCE (Proof Key for Code Exchange)** senza dipendere da `CLIENT_SECRET` (riservatezza lato client pura):
-
-### Meccanismo Tecnico
-1. **Generazione crittografica PKCE**:
-   - `code_verifier`: stringa pseudocasuale sicura a 128 caratteri (`secrets.token_urlsafe(128)`).
-   - `code_challenge`: SHA-256 del verifier codificato in `base64url` senza padding `=`.
-   - `state`: token anti-CSRF random a 32 caratteri.
-2. **Duplice Modalità di Flusso (Web Flow + Headless Manual Flow)**:
-   - **Modalità Automatica (Web Browser)**: l'utente accede a `/auth/login` dalla web app su Tailscale, viene reindirizzato a Spotify, e Spotify richiama `/auth/callback` con `code` e `state`.
-   - **Modalità Headless / Manual Paste (Terminal / CLI / Fallback UI)**: per installazioni su server headless senza browser locale o in assenza di tunnel HTTPS attivo, il backend o CLI genera l'URL di autorizzazione Spotify. L'utente apre il link su qualsiasi dispositivo (telefono, desktop), autorizza l'app, e copia l'URL di reindirizzamento finale (anche se il browser mostra "Impossibile connettersi"). Incollando tale URL o parametro `code` nel campo di input, il sistema estrae il codice ed effettua l'exchange del token.
-3. **Persistenza e Permessi**:
-   - Il token cache viene memorizzato nel database SQLite (`spotify_users`) e in un file token cache serializzato portabile con permessi restrittivi `0600`.
-   - Campi memorizzati: `access_token`, `refresh_token`, `token_type`, `expires_in`, `expires_at`, `scopes`.
-4. **Token Refresh Trasparente**:
-   - Ad ogni chiamata alle API Spotify, un middleware/client wrapper verifica la scadenza: se `expires_at <= now() + 120s`, viene eseguita una richiesta `POST https://accounts.spotify.com/api/token` con `grant_type=refresh_token`, aggiornando atomicamente token e scadenza nel DB senza interrompere l'utente.
+Fonte unica: [`docs/AUTH.md`](AUTH.md), con le precisazioni di D019/D020 in `docs/DECISIONS.md`: token solo in SQLite (nessun file cache), scope minimi, redirect `https://curator.your-tailnet.ts.net/auth/callback` (web) e `http://127.0.0.1:8090/auth/callback` (flusso manuale).
 
 ---
 
 ## 3. Pipeline 1: Sincronizzazione Bidirezionale Spotify <-> Database Locale
+
+> **Modificata da D016**: pull incrementale da Spotify; push solo di proposte approvate, con rilettura dello snapshot prima di scrivere. Il 3-way merge e il riordino descritti sotto sono fuori dalla v1 e restano come riferimento.
 
 ### Obiettivo
 Permettere modifiche sia da Spotify (app desktop, smartphone) sia dalla dashboard di Curation locale, sincronizzando lo stato in entrambi i sensi senza perdita di dati e risolvendo i conflitti concorrenti.
@@ -124,32 +112,9 @@ A ogni ciclo di sincronizzazione (avviato manualmente o da cron):
 
 ## 4. Pipeline 2: Metadati Estesi, Audio Effimero yt-dlp & Classificazione Multi-Modello
 
-### Requisito Fondamentale: Zero Storage Audio su Disco
-Non viene salvato alcun file audio su disco a lungo termine. L'audio viene trattato unicamente come flusso effimero di calcolo:
-1. `yt-dlp` individua e trasmette lo stream audio tramite standard output (`-o -`).
-2. Lo stream viene convogliato direttamente via pipe in-memory o memorizzato transitoriamente su un tmpfs in RAM (`/dev/shm` su Linux / ramfs temporaneo) con rimozione garantita nel blocco `try...finally`.
-3. Il buffer PCM viene normalizzato (16kHz / 22.05kHz mono float32) e passato ai modelli di inferenza.
-4. I vettori di feature, gli embeddings e i tag classificati vengono persistiti nel database SQLite.
-5. Il buffer audio viene deallocato istantaneamente.
+Requisito: zero storage. L'audio passa da `yt-dlp` a `ffmpeg` via pipe e resta solo in RAM; si persistono feature, tag ed embedding, mai file audio (D005, D011, D018).
 
-### Architettura Multi-Modello di Analisi Audio
-La suite di classificazione impiega un approccio layered:
-
-1. **Essentia & Essentia-TensorFlow**:
-   - Estrazione di attributi acustici e fisici standardizzati: BPM preciso, chiave e scala musicale (Camelot Wheel / Circle of Fifths), Loudness integrata (LUFS EBU R128), danceability, energy, acousticness, valence.
-   - Modelli pre-addestrati (*discogs-effnet*, *music_genre*, *mood_happy*, *mood_sad*, *mood_party*, *mood_relaxed*, *mood_aggressive*).
-2. **CLAP (Contrastive Language-Audio Pretraining / LAION)**:
-   - Modello di embedding multimodale testo-audio.
-   - Consente il **Zero-Shot Audio Tagging**: proietta l'audio nello stesso spazio vettoriale delle descrizioni testuali.
-   - Permette di interrogare la traccia con tag arbitrari e stilistici ("golden era progressive house 2014", "dark industrial techno", "dreamy sunset chillout") calcolando la *cosine similarity* tra l'embedding audio e i tag testuali.
-3. **MERT (Music Understanding and Representation with Transformers)**:
-   - Modello acustico autoregressivo/transformer pre-addestrato specificamente su musica.
-   - Fornisce un embedding denso (768 o 1024 dimensioni) che cattura relazioni timbriche, armoniche e strutturali ad alto livello, ideale per clustering e similarity search tra brani.
-4. **PENN (Pitch Estimating Neural Networks)**:
-   - Rete neurale ad alta risoluzione per la stima accurata del pitch ($f_0$) e della periodicità.
-   - Utilizzata per estrarre il profilo melodico/vocale del brano (presenza voce, tessitura, vocal range, stabilità melodica).
-
-*(I dettagli tecnici, i benchmark e la strategia di adozione ex-ante sono approfonditi in `docs/AUDIO_MODELS_STUDY.md`)*.
+Modelli e strategia: fonte unica [`docs/AUDIO_MODELS_STUDY.md`](AUDIO_MODELS_STUDY.md). La v1 usa Essentia + CLAP; MERT e PENN restano dietro feature flag finché il benchmark non li giustifica (D021).
 
 ---
 
