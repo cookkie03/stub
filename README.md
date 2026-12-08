@@ -92,46 +92,7 @@ affidabile.
 
 ## Esecuzione locale e Docker
 
-L'app è Docker-first: il container serve sia API sia interfaccia compilata. I
-dati non sono nel layer dell'immagine: il Compose monta il volume nominato
-`curator-data` in `/app/data`, che contiene `curator.db` e `audio/`.
-
-```bash
-git clone https://github.com/cookkie03/spotify-curator.git
-cd spotify-curator
-cp .env.example .env
-npm run docker:up
-```
-
-Gli script rilevano l'IPv4 Tailscale dell'host automaticamente: l'app sarà
-disponibile esclusivamente su `http://<IP-Tailscale>:8080`, mai sulla rete
-pubblica o su tutte le interfacce. Il volume persiste fra
-`restart`, `up --build` e `docker compose down`; viene eliminato soltanto da
-`docker compose down -v` oppure con un comando esplicito di rimozione volume.
-
-Per sviluppo Mac senza Docker:
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r backend/requirements.txt
-.venv/bin/uvicorn backend.app.main:app --reload --port 8000
-npm install
-npm run dev:tailscale
-```
-
-In sviluppo backend e Vite restano su loopback; Tailscale Serve e' l'unico
-ingresso sulla rete Tailscale. In produzione Docker pubblica l'app direttamente e solo
-sull'IP Tailscale dichiarato in `.env`. Questo è il contratto di rete su Mac,
-Debian, npm e Docker: Tailscale già connesso sull'host; nessuna porta esposta
-su Wi-Fi/LAN pubblica o `0.0.0.0`.
-
-## Audio locale di prova
-
-`backend/scripts/generate_demo_audio.py` crea tre clip WAV originali, senza
-cataloghi o download esterni: una sunset/ambient, una club-groove e una
-slow/emotive. Sono esclusi dal Git ma servono per testare upload, volume
-persistente e creazione di proposte. L'euristica attuale è intenzionalmente
-trasparente e sostituibile da un modello locale dopo una valutazione.
+Vedi [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) per deploy, rete e sviluppo locale.
 
 ## Stato
 

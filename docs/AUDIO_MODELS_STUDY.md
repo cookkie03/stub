@@ -1,5 +1,7 @@
 # Studio Ex-Ante: Classificazione Audio Multi-Modello & Pipeline Effimera
 
+> **Decisione v1: D021** (Essentia + CLAP; MERT e PENN solo dopo il benchmark di matching).
+
 Documento di ricerca, analisi comparativa e progettazione architetturale per la **Pipeline 2** di **Spotify Curator**: arricchimento acustico e semantico senza memorizzazione dei file audio su disco.
 
 ---
@@ -134,12 +136,7 @@ Per garantire reattività dell'interfaccia e scalabilità dell'elaborazione in b
 
 ## 5. Schema di Persistenza delle Feature (Zero Audio Files)
 
-Nel database locale SQLite vengono persistiti unicamente:
-- **`track_audio_features`**: `bpm` (float), `musical_key` (text, es. 'Am'), `camelot` (text, es. '8A'), `loudness_lufs` (float), `energy` (float), `danceability` (float), `valence` (float), `acousticness` (float), `vocal_ratio` (float).
-- **`track_tags`**: associazione `(track_id, tag_name, category, confidence, source)`.
-- **`track_audio_embeddings`**: `(track_id, model_name, embedding_dim, embedding_blob)`.
-
-Nessun file `.mp3`, `.wav` o `.m4a` rimane sul filesystem al termine dell'operazione.
+Fonte unica: [`docs/SCHEMA.md`](SCHEMA.md). Le feature vanno in `track_audio_features` (colonna `camelot_key`), i tag in `track_tags`, gli embedding in `track_embeddings`. Nessun file `.mp3`, `.wav` o `.m4a` resta sul filesystem.
 
 ---
 
