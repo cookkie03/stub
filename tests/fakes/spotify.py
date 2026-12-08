@@ -97,6 +97,7 @@ class FakeSpotify:
         self.calls: list[tuple[str, str]] = []
         self.writes: list[tuple[str, str, object]] = []
         self.page_limit_cap = 50
+        self.after_write = None  # callable(method, path, payload) run after a successful write
         self._clock = 0
 
     # ----- scenario helpers -------------------------------------------------
@@ -234,6 +235,10 @@ class FakeSpotify:
                                    "product": "premium", "images": [{"url": "https://img.example/me.jpg"}]})
         if path == "/me/tracks" and method == "GET":
             return _Response(200, self._page(self.saved, query, "/v1/me/tracks"))
+        if path == "/me/library/contains" and method == "GET":
+            ids = [u.rsplit(":", 1)[-1] for u in query.get("uris", "").split(",") if u]
+            saved = {e["track"]["id"] for e in self.saved}
+            return _Response(200, [i in saved for i in ids])
         if path == "/me/library" and method in {"PUT", "DELETE"}:
             uris = query.get("uris", "").split(",")
             ids = {u.rsplit(":", 1)[-1] for u in uris if u}
@@ -272,7 +277,10 @@ class FakeSpotify:
                         playlist.items.append({"added_at": self.tick(), "track": make_track(track_id)})
                     playlist.version += 1
                     self.writes.append((method, path, uris))
-                    return _Response(201, {"snapshot_id": playlist.snapshot_id})
+                    snapshot = playlist.snapshot_id
+                    if self.after_write:
+                        self.after_write(method, path, uris)
+                    return _Response(201, {"snapshot_id": snapshot})
                 if method == "DELETE":
                     uris = {entry["uri"] for entry in payload.get("items", [])}
                     if len(uris) > 100:

@@ -1,0 +1,184 @@
+"""Pipeline 1 push (D016/D017): apply approved proposals safely and idempotently."""
+from __future__ import annotations
+
+from tests.fakes.spotify import make_track
+
+
+def setup_library(fake, inbox_size=3, target_artist="T"):
+    fake.add_playlist("tgt", "big target", [make_track(f"t{i}", artists=[target_artist]) for i in range(35)])
+    fake.add_playlist("inbox", "Inbox", [make_track(f"in{i}", artists=[target_artist]) for i in range(inbox_size)])
+
+
+def make_intake(client, name="Inbox"):
+    pl = next(p for p in client.get("/api/playlists").json()["playlists"] if p["name"] == name)
+    assert client.patch(f"/api/playlists/{pl['id']}", json={"role": "intake"}).status_code == 200
+
+
+def approve_all(client) -> list[dict]:
+    pending = client.get("/api/proposals").json()["proposals"]
+    for p in pending:
+        assert client.patch(f"/api/proposals/{p['id']}", json={"status": "approved"}).status_code == 200
+    return pending
+
+
+def statuses(client) -> dict[str, str]:
+    return {p["track_id"]: (p["status"], p["apply_note"]) for p in client.get("/api/proposals?status=all").json()["proposals"]}
+
+
+def conflicts(client) -> list[str]:
+    return [c["conflict_type"] for c in client.get("/api/conflicts").json()["conflicts"]]
+
+
+def test_sync_generates_proposals_toward_target(logged_in, fake):
+    setup_library(fake)
+    logged_in.post("/api/sync")
+    proposals = logged_in.get("/api/proposals").json()["proposals"]
+    assert {p["track_id"] for p in proposals} == {"in0", "in1", "in2"}
+    assert all(p["target_playlist_id"] and p["confidence"] > 0 and p["match_reasons"] for p in proposals)
+
+
+def test_apply_appends_and_is_idempotent(logged_in, fake):
+    setup_library(fake)
+    logged_in.post("/api/sync")
+    approve_all(logged_in)
+    preview = logged_in.get("/api/proposals/apply/preview").json()
+    assert preview["total"] == 3 and preview["groups"][0]["target"] == "big target"
+    result = logged_in.post("/api/proposals/apply").json()
+    assert result["applied"] == 3 and result["skipped"] == 0
+    assert fake.playlist_track_ids("tgt")[-3:] == ["in0", "in1", "in2"]
+    assert fake.playlist_track_ids("inbox") == ["in0", "in1", "in2"]  # remove_after_move off by default
+    writes = len(fake.writes)
+    again = logged_in.post("/api/proposals/apply").json()
+    assert again["applied"] == 0 and len(fake.writes) == writes
+    assert len(fake.playlist_track_ids("tgt")) == 38
+
+
+def test_track_already_in_target_is_skipped(logged_in, fake):
+    setup_library(fake)
+    logged_in.post("/api/sync")
+    approve_all(logged_in)
+    fake.remote_add("tgt", make_track("in1"))  # user added it from the phone meanwhile
+    result = logged_in.post("/api/proposals/apply").json()
+    assert result["applied"] == 2 and result["skipped"] == 1
+    assert fake.playlist_track_ids("tgt").count("in1") == 1
+    assert statuses(logged_in)["in1"] == ("skipped", "ALREADY_IN_TARGET")
+    assert "SNAPSHOT_CHANGED" in conflicts(logged_in)
+
+
+def test_track_removed_from_source_is_skipped(logged_in, fake):
+    setup_library(fake)
+    logged_in.post("/api/sync")
+    approve_all(logged_in)
+    fake.remote_remove("inbox", "in0")
+    result = logged_in.post("/api/proposals/apply").json()
+    assert result["applied"] == 2
+    assert "in0" not in fake.playlist_track_ids("tgt")
+    assert statuses(logged_in)["in0"] == ("skipped", "REMOVED_FROM_SOURCE")
+
+
+def test_snapshot_changed_midway_rereads_and_dedupes(logged_in, fake):
+    setup_library(fake, inbox_size=150)
+    logged_in.post("/api/sync")
+    make_intake(logged_in)
+    approve_all(logged_in)
+
+    def sneak(method, path, uris):  # after batch 1 the user adds a batch-2 track from the app
+        if fake.after_write and len(uris) == 100:
+            fake.after_write = None
+            fake.remote_add("tgt", make_track("in120"))
+    fake.after_write = sneak
+    result = logged_in.post("/api/proposals/apply").json()
+    ids = fake.playlist_track_ids("tgt")
+    assert result["applied"] == 149 and ids.count("in120") == 1
+    assert len(ids) == 35 + 150
+    assert "SNAPSHOT_CHANGED" in conflicts(logged_in)
+
+
+def test_429_midway_resumes_without_duplicates(logged_in, fake):
+    setup_library(fake, inbox_size=150)
+    logged_in.post("/api/sync")
+    make_intake(logged_in)
+    approve_all(logged_in)
+    fake.fail(429, "/playlists/tgt/items", method="POST", retry_after=3600, after=1)
+    assert logged_in.post("/api/proposals/apply").status_code == 429
+    assert len(fake.playlist_track_ids("tgt")) == 135  # first batch landed
+    applied_now = [s for s, _ in statuses(logged_in).values() if s == "applied"]
+    assert len(applied_now) == 100
+    fake.faults.clear()
+    result = logged_in.post("/api/proposals/apply").json()
+    assert result["applied"] == 50
+    ids = fake.playlist_track_ids("tgt")
+    assert len(ids) == 185 and len(set(ids)) == 185
+
+
+def test_remove_after_move_for_owned_intake(logged_in, fake):
+    setup_library(fake)
+    logged_in.post("/api/sync")
+    inbox = next(p for p in logged_in.get("/api/playlists").json()["playlists"] if p["name"] == "Inbox")
+    assert logged_in.patch(f"/api/playlists/{inbox['id']}", json={"remove_after_move": True}).status_code == 200
+    approve_all(logged_in)
+    result = logged_in.post("/api/proposals/apply").json()
+    assert result["removed_from_source"] == 3
+    assert fake.playlist_track_ids("inbox") == []
+
+
+def test_remove_after_move_for_liked_songs_uses_library_delete(logged_in, fake):
+    fake.add_playlist("tgt", "big target", [make_track(f"t{i}", artists=["T"]) for i in range(35)])
+    fake.add_saved(make_track("liked1", artists=["T"]))
+    logged_in.post("/api/sync")
+    liked = next(p for p in logged_in.get("/api/playlists").json()["playlists"] if p["kind"] == "liked")
+    logged_in.patch(f"/api/playlists/{liked['id']}", json={"remove_after_move": True})
+    approve_all(logged_in)
+    result = logged_in.post("/api/proposals/apply").json()
+    assert result["applied"] == 1 and result["removed_from_source"] == 1
+    assert ("DELETE", "/me/library", ["liked1"]) in fake.writes
+    assert fake.saved == []
+
+
+def test_third_party_playlists_are_never_modified(logged_in, fake):
+    fake.add_playlist("tgt", "big target", [make_track(f"t{i}", artists=["T"]) for i in range(35)])
+    fake.add_playlist("rr", "Release Radar", [make_track("r1", artists=["T"])], owner_id="spotify")
+    logged_in.post("/api/sync")
+    radar = next(p for p in logged_in.get("/api/playlists").json()["playlists"] if p["name"] == "Release Radar")
+    assert logged_in.patch(f"/api/playlists/{radar['id']}", json={"remove_after_move": True}).status_code == 422
+    approve_all(logged_in)
+    logged_in.post("/api/proposals/apply")
+    assert fake.playlist_track_ids("rr") == ["r1"]
+    assert not any("/playlists/rr/" in path for _, path, _ in fake.writes)
+
+
+def test_not_owned_target_is_skipped(logged_in, fake):
+    fake.add_playlist("theirs", "Someone's mix", [make_track(f"x{i}", artists=["T"]) for i in range(10)], owner_id="friend")
+    fake.add_playlist("inbox", "Inbox", [make_track("in0", artists=["T"])])
+    logged_in.post("/api/sync")
+    theirs = next(p for p in logged_in.get("/api/playlists").json()["playlists"] if p["name"] == "Someone's mix")
+    logged_in.patch(f"/api/playlists/{theirs['id']}", json={"role": "target"})
+    approve_all(logged_in)
+    result = logged_in.post("/api/proposals/apply").json()
+    assert result["applied"] == 0 and result["skipped"] == 1
+    assert statuses(logged_in)["in0"] == ("skipped", "NOT_OWNED")
+    assert fake.writes == []
+
+
+def test_rejected_pair_is_not_proposed_again(logged_in, fake):
+    setup_library(fake, inbox_size=1)
+    logged_in.post("/api/sync")
+    pid = logged_in.get("/api/proposals").json()["proposals"][0]["id"]
+    logged_in.patch(f"/api/proposals/{pid}", json={"status": "rejected"})
+    fake.remote_add("inbox", make_track("in-new", artists=["T"]))
+    logged_in.post("/api/sync")
+    pending = logged_in.get("/api/proposals").json()["proposals"]
+    assert [p["track_id"] for p in pending] == ["in-new"]
+    assert statuses(logged_in)["in0"][0] == "rejected"
+
+
+def test_approve_requires_target_and_applied_is_final(logged_in, fake):
+    setup_library(fake, inbox_size=1)
+    logged_in.post("/api/sync")
+    p = logged_in.get("/api/proposals").json()["proposals"][0]
+    inbox = next(x for x in logged_in.get("/api/playlists").json()["playlists"] if x["name"] == "Inbox")
+    assert logged_in.patch(f"/api/proposals/{p['id']}", json={"target_playlist_id": inbox["id"]}).status_code == 422
+    logged_in.patch(f"/api/proposals/{p['id']}", json={"status": "approved"})
+    logged_in.post("/api/proposals/apply")
+    assert logged_in.patch(f"/api/proposals/{p['id']}", json={"status": "rejected"}).status_code == 409
+    assert logged_in.patch("/api/proposals/999", json={"status": "approved"}).status_code == 404

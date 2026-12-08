@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+import secrets
+from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_PUBLIC_URL = "https://curator.your-tailnet.ts.net"
+DEFAULT_MANUAL_REDIRECT = "http://127.0.0.1:8090/auth/callback"
 
 
 @dataclass(frozen=True)
@@ -16,24 +19,60 @@ class Settings:
     static_dir: Path
     spotify_client_id: str = ""
     spotify_redirect_uri: str = ""
+    manual_redirect_uri: str = DEFAULT_MANUAL_REDIRECT
     session_secret: str = ""
-    cors_origins: tuple[str, ...] = field(default=("http://localhost:5173", "http://127.0.0.1:5173"))
+    cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
+    allowed_hosts: tuple[str, ...] = ()  # empty = no Host check (tests, dev)
+    secure_cookies: bool = False
+    scheduler_enabled: bool = False
+    sync_interval_minutes: int = 30
+    audio_enabled: bool = False
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "curator.db"
 
     @property
+    def backup_dir(self) -> Path:
+        return self.data_dir / "backups"
+
+    @property
     def spotify_ready(self) -> bool:
         return bool(self.spotify_client_id and self.spotify_redirect_uri)
 
 
+def _flag(name: str, default: bool) -> bool:
+    return os.getenv(name, "1" if default else "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def persistent_secret(data_dir: Path) -> str:
+    """Session secret kept in the data volume (0600), generated on first start."""
+    path = data_dir / "session.secret"
+    if path.exists():
+        return path.read_text().strip()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    value = secrets.token_urlsafe(48)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(value)
+    return value
+
+
 def load_settings() -> Settings:
     load_dotenv(ROOT / ".env")
+    data_dir = Path(os.getenv("CURATOR_DATA_DIR", str(ROOT / "data")))
+    public_url = os.getenv("CURATOR_PUBLIC_URL", DEFAULT_PUBLIC_URL).rstrip("/")
+    hosts = os.getenv("CURATOR_ALLOWED_HOSTS", "")
     return Settings(
-        data_dir=Path(os.getenv("CURATOR_DATA_DIR", str(ROOT / "data"))),
+        data_dir=data_dir,
         static_dir=Path(os.getenv("CURATOR_STATIC_DIR", str(ROOT / "static"))),
         spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", ""),
-        spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI", ""),
-        session_secret=os.getenv("APP_SESSION_SECRET", ""),
+        spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI") or f"{public_url}/auth/callback",
+        manual_redirect_uri=os.getenv("SPOTIFY_MANUAL_REDIRECT_URI", DEFAULT_MANUAL_REDIRECT),
+        session_secret=os.getenv("APP_SESSION_SECRET") or persistent_secret(data_dir),
+        allowed_hosts=tuple(h.strip() for h in hosts.split(",") if h.strip()),
+        secure_cookies=_flag("CURATOR_SECURE_COOKIES", public_url.startswith("https://")),
+        scheduler_enabled=_flag("CURATOR_SCHEDULER", False),
+        sync_interval_minutes=int(os.getenv("CURATOR_SYNC_MINUTES", "30")),
+        audio_enabled=_flag("CURATOR_AUDIO", False),
     )

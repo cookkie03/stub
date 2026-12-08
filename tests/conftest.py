@@ -1,17 +1,13 @@
 from __future__ import annotations
 
-import os
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from fastapi.testclient import TestClient
 
-os.environ.setdefault("SPOTIFY_CLIENT_ID", "test-client")
-os.environ.setdefault("SPOTIFY_REDIRECT_URI", "http://testserver/auth/callback")
-os.environ.setdefault("APP_SESSION_SECRET", "test-secret")
+from tests.fakes.spotify import FakeSpotify, make_track
 
-from fastapi.testclient import TestClient  # noqa: E402
-
-from tests.fakes.spotify import FakeSpotify, make_track  # noqa: E402
+CSRF = {"X-Curator-CSRF": "1"}
 
 
 @pytest.fixture
@@ -20,26 +16,46 @@ def fake() -> FakeSpotify:
 
 
 @pytest.fixture
-def settings(tmp_path):
-    from backend.app.config import Settings
+def sleeps(monkeypatch) -> list[float]:
+    from backend.app import spotify_client
 
-    return Settings(data_dir=tmp_path, static_dir=tmp_path / "no-static", spotify_client_id="test-client",
-                    spotify_redirect_uri="http://testserver/auth/callback", session_secret="test-secret")
+    recorded: list[float] = []
+    monkeypatch.setattr(spotify_client, "sleep", recorded.append)
+    return recorded
 
 
 @pytest.fixture
-def client(settings, monkeypatch, fake):
+def settings(tmp_path):
+    from backend.app.config import Settings
+
+    return Settings(data_dir=tmp_path / "data", static_dir=tmp_path / "no-static", spotify_client_id="test-client",
+                    spotify_redirect_uri="http://testserver/auth/callback",
+                    manual_redirect_uri="http://127.0.0.1:8090/auth/callback", session_secret="test-secret")
+
+
+@pytest.fixture
+def app(settings, monkeypatch, fake, sleeps):
     from backend.app import spotify_client
     from backend.app.main import create_app
 
     monkeypatch.setattr(spotify_client, "urlopen", fake.urlopen)
-    with TestClient(create_app(settings)) as test_client:
+    return create_app(settings)
+
+
+@pytest.fixture
+def client(app):
+    with TestClient(app, headers=CSRF) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def database(app, client):
+    return app.state.db
 
 
 def login(client: TestClient, fake: FakeSpotify) -> None:
     response = client.get("/auth/login", follow_redirects=False)
-    assert response.status_code in (302, 307)
+    assert response.status_code in (302, 307), response.text
     location = response.headers["location"]
     state = parse_qs(urlparse(location).query)["state"][0]
     code = fake.approve(location)
@@ -53,4 +69,4 @@ def logged_in(client, fake):
     return client
 
 
-__all__ = ["make_track", "login"]
+__all__ = ["make_track", "login", "CSRF"]
