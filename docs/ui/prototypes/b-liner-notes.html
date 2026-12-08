@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>B · Liner notes</title>
+<style>
+:root{--bg:#171412;--panel:#211c19;--line:#3a322c;--text:#f3ede4;--muted:#a89c8f;--accent:#e2725b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 Inter,system-ui,sans-serif}
+header{padding:28px 48px;display:flex;align-items:baseline;gap:32px}header h2{font:600 30px Fraunces,Georgia,serif;margin:0}header span{color:var(--muted)}
+main{display:grid;grid-template-columns:1fr 1.4fr;gap:48px;padding:0 48px}
+.art{aspect-ratio:1;border-radius:18px;background:radial-gradient(circle at 30% 30%,#e2725b,#4a2a20 70%)}
+h1{font:600 52px/1.05 Fraunces,Georgia,serif;margin:8px 0}.sub{color:var(--muted)}
+.facts{display:flex;gap:40px;margin:24px 0}.facts b{display:block;font:500 28px Fraunces,serif}.facts small{color:var(--muted)}
+.tags span{display:inline-block;border-radius:999px;background:var(--panel);padding:4px 14px;margin:0 8px 8px 0}
+.targets{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}.targets div{border:1px solid var(--line);border-radius:14px;padding:14px 18px;min-width:180px}
+.targets div.on{border-color:var(--accent);background:#2a1d18}em{font-style:normal;color:var(--accent)}
+p.reason{margin:4px 0;color:#d9cfc3}
+</style><body><header><h2>Curator</h2><span>Brani piaciuti · 42 da smistare</span></header>
+<main><div class="art"></div><div id="c"></div></main>
+<script src="base.js"></script><script>
+const t=DATA.track;c.innerHTML=`<div class="sub">In ascolto per lo smistamento</div><h1>${t.title}</h1><div class="sub">${t.artist} — ${t.album}</div>
+<div class="facts"><div><b>${t.bpm}</b><small>BPM</small></div><div><b>${t.key}</b><small>Camelot</small></div><div><b>${t.conf}%</b><small>sicurezza</small></div></div>
+<div class="tags">${t.tags.map(g=>`<span>${g[0]}</span>`).join('')}</div>${t.reasons.map(r=>`<p class="reason">— ${r}</p>`).join('')}
+<div class="targets">${DATA.targets.map((x,i)=>`<div class="${i?'':'on'}"><em>${i+1}</em> <b>${x[0]}</b><div class="sub">${x[1]} brani</div></div>`).join('')}</div>`
+</script>
