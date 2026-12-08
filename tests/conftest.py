@@ -20,14 +20,20 @@ def fake() -> FakeSpotify:
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch, fake):
-    from backend.app import main
+def settings(tmp_path):
+    from backend.app.config import Settings
 
-    monkeypatch.setattr(main, "DATA_DIR", tmp_path)
-    monkeypatch.setattr(main, "AUDIO_DIR", tmp_path / "audio")
-    monkeypatch.setattr(main, "DB_PATH", tmp_path / "curator.db")
-    monkeypatch.setattr(main, "urlopen", fake.urlopen)
-    with TestClient(main.app) as test_client:
+    return Settings(data_dir=tmp_path, static_dir=tmp_path / "no-static", spotify_client_id="test-client",
+                    spotify_redirect_uri="http://testserver/auth/callback", session_secret="test-secret")
+
+
+@pytest.fixture
+def client(settings, monkeypatch, fake):
+    from backend.app import spotify_client
+    from backend.app.main import create_app
+
+    monkeypatch.setattr(spotify_client, "urlopen", fake.urlopen)
+    with TestClient(create_app(settings)) as test_client:
         yield test_client
 
 

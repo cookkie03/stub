@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlparse
 
-from tests.conftest import login
 from tests.fakes.spotify import make_track
 
 
