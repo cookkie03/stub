@@ -1,22 +1,22 @@
 {
   "name": "spotify-curator",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "dev:tailscale": "sh scripts/dev-tailscale.sh",
+    "dev": "vite --host 127.0.0.1",
     "dev:api": ".venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload",
-    "docker:up": "sh scripts/compose-tailscale.sh up -d --build",
-    "docker:down": "sh scripts/compose-tailscale.sh down",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview --host 127.0.0.1",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "latest",
-    "vite": "latest",
-    "react": "latest",
-    "react-dom": "latest"
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@vitejs/plugin-react": "6.1.1",
+    "vite": "8.3.0"
+  }
 }

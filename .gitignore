@@ -10,3 +10,6 @@ __pycache__/
 *.py[cod]
 .serena/
 .scratch/
+test-results/
+playwright-report/
+.coverage
