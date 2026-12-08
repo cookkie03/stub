@@ -38,6 +38,8 @@ class VocabularyItem(BaseModel):
 
 def _track_row(row) -> dict:
     data = dict(row)
+    if isinstance(data.get("artists_json"), str):  # keep the display string in "artists"
+        data["artist_list"] = json.loads(data.pop("artists_json") or "[]")
     for key in ("artists_json", "genres_json", "moods_json", "match_reasons", "alternatives", "tags_json"):
         if key in data and isinstance(data[key], str):
             data[key.removesuffix("_json")] = json.loads(data.pop(key) or "null")

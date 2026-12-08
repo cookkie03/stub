@@ -1,0 +1,38 @@
+// Thin fetch wrapper: JSON in/out, CSRF header on every mutation, readable errors.
+
+export class ApiError extends Error {
+  constructor(status, detail) {
+    super(detail || `Errore ${status}`)
+    this.status = status
+  }
+}
+
+export async function api(path, { method = 'GET', body } = {}) {
+  const headers = { Accept: 'application/json' }
+  if (method !== 'GET') headers['X-Curator-CSRF'] = '1'
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' })
+  const text = await response.text()
+  const data = text ? safeJson(text) : null
+  if (!response.ok) throw new ApiError(response.status, data?.detail || text)
+  return data
+}
+
+function safeJson(text) {
+  try { return JSON.parse(text) } catch { return { detail: text } }
+}
+
+export const fmt = {
+  bpm: v => (v ? v.toFixed(1) : '—'),
+  lufs: v => (v || v === 0 ? v.toFixed(1) : '—'),
+  pct: v => (v || v === 0 ? `${Math.round(v)}%` : '—'),
+  duration: ms => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')}` : '—'),
+  ago: iso => {
+    if (!iso) return 'mai'
+    const s = (Date.now() - new Date(iso).getTime()) / 1000
+    if (s < 60) return 'adesso'
+    if (s < 3600) return `${Math.round(s / 60)} min fa`
+    if (s < 86400) return `${Math.round(s / 3600)} h fa`
+    return `${Math.round(s / 86400)} g fa`
+  },
+}

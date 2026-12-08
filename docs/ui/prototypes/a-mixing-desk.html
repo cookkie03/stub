@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>A · Mixing desk</title>
+<style>
+:root{--bg:#0e0f11;--panel:#15171a;--line:#24272c;--text:#ecedee;--muted:#8a8f98;--amber:#ffb547;--cyan:#5cc8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 Inter,system-ui,sans-serif}
+.top{display:flex;align-items:center;gap:24px;height:48px;padding:0 16px;border-bottom:1px solid var(--line)}.top b{letter-spacing:.08em}
+.top nav span{color:var(--muted);margin-right:16px}.top nav span.on{color:var(--text);box-shadow:inset 0 -2px var(--amber);padding-bottom:13px}
+.grid{display:grid;grid-template-columns:240px 1fr 300px;height:calc(100vh - 48px)}
+section{border-right:1px solid var(--line);padding:16px;overflow:auto}h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.row{display:flex;justify-content:space-between;padding:8px 10px;border-radius:6px}.row.on{background:var(--panel);outline:1px solid var(--line)}
+.badge{font:600 11px 'JetBrains Mono',monospace;color:var(--amber)}
+.card{display:grid;grid-template-columns:160px 1fr;gap:20px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px}
+.art{width:160px;height:160px;border-radius:6px;background:linear-gradient(135deg,#3a2a12,#ffb547 60%,#5cc8ff)}
+h1{font-size:28px;margin:0;letter-spacing:-.02em}.sub{color:var(--muted)}
+.metrics{display:flex;gap:24px;margin:16px 0;font:500 20px 'JetBrains Mono',monospace;color:var(--cyan)}.metrics small{display:block;font:11px Inter;color:var(--muted)}
+.chip{display:inline-flex;gap:6px;border:1px solid var(--line);border-radius:4px;padding:2px 8px;margin:0 6px 6px 0}.chip i{font-style:normal;color:var(--muted)}
+ul{padding-left:16px;color:#c9ccd1}.q{margin-top:16px}.q .row{border-bottom:1px solid var(--line);border-radius:0}
+.t{display:grid;grid-template-columns:22px 1fr auto;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.t kbd{font:600 11px 'JetBrains Mono';color:var(--muted)}.t.on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.bar{height:3px;background:var(--line);border-radius:2px;margin-top:6px}.bar>div{height:100%;background:var(--amber);border-radius:2px}
+.keys{position:fixed;bottom:0;left:240px;right:300px;padding:8px 16px;color:var(--muted);border-top:1px solid var(--line);background:var(--bg)}
+</style><body><div class="top"><b>CURATOR</b><nav><span class="on">Board</span><span>Libreria</span><span>Impostazioni</span></nav></div>
+<div class="grid"><section id="l"><h3>Intake</h3></section><section id="c"></section><section id="r"><h3>Target</h3></section></div>
+<div class="keys">1–9 destinazione · Invio approva · X rifiuta · Spazio ascolta · ↑↓ naviga · U annulla</div>
+<script src="base.js"></script><script>
+const d=DATA;l.innerHTML+=d.intakes.map((x,i)=>`<div class="row ${i?'':'on'}"><span>${x[0]}</span><span class="badge">${x[1]}</span></div>`).join('')
+const t=d.track;c.innerHTML=`<div class="card"><div class="art"></div><div><h1>${t.title}</h1><div class="sub">${t.artist} · ${t.album}</div>
+<div class="metrics"><div>${t.bpm}<small>BPM</small></div><div>${t.key}<small>Camelot</small></div><div>${t.lufs}<small>LUFS</small></div><div style="color:var(--amber)">${t.conf}%<small>confidenza</small></div></div>
+${t.tags.map(g=>`<span class="chip">${g[0]}<i>${Math.round(g[1]*100)}</i></span>`).join('')}<ul>${t.reasons.map(r=>`<li>${r}</li>`).join('')}</ul></div></div>
+<div class="q"><h3>In coda</h3>${d.queue.map(q=>`<div class="row"><span>${q[0]} <span class="sub">${q[1]}</span></span><span class="badge">${q[2]}%</span></div>`).join('')}</div>`
+r.innerHTML+=d.targets.map((x,i)=>`<div class="t ${i?'':'on'}"><kbd>${i+1}</kbd><div><b>${x[0]}</b><div class="sub">${x[1]} brani · ${x[2]} BPM</div><div class="bar"><div style="width:${x[3]}%"></div></div></div><span class="badge">${x[3]}%</span></div>`).join('')
+</script>
