@@ -232,7 +232,9 @@ class Engine:
             results.append((profile, self.score(comp), comp, reasons))
         if not results:
             return []
-        exps = [math.exp(s / TEMPERATURE) for _, s, _, _ in results]
+        temperature = float(self.weights.get("temperature", TEMPERATURE))
+        top = max(s for _, s, _, _ in results)
+        exps = [math.exp((s - top) / temperature) for _, s, _, _ in results]
         total = sum(exps)
         ranked = [Ranked(p.playlist_id, p.name, s, round(100 * e / total) if s > 0 else 0, r or ["Nessun segnale forte"], c)
                   for (p, s, c, r), e in zip(results, exps, strict=True)]
