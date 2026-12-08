@@ -1,9 +1,15 @@
-"""Thin Spotify Web API client over urllib: one seam (``urlopen``) for the fake in tests."""
+"""Spotify Web API client over urllib.
+
+One seam (``urlopen``) is replaced by the fake in tests. ``SpotifyClient`` owns the
+token lifecycle for one user: refresh 120 s before expiry, one refresh-and-retry on
+401, ``Retry-After`` on 429 and exponential backoff on 5xx/network errors.
+"""
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
-from urllib.error import HTTPError
+import time
+from collections.abc import Callable, Iterator
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -11,17 +17,21 @@ API_BASE = "https://api.spotify.com/v1"
 TOKEN_URL = "https://accounts.spotify.com/api/token"  # noqa: S105
 AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
 
+MAX_RETRIES = 4
+MAX_RETRY_AFTER = 60.0
+sleep: Callable[[float], None] = time.sleep
+
 
 class SpotifyError(Exception):
-    def __init__(self, status: int, detail: str, retry_after: float | None = None):
+    def __init__(self, status: int, detail: str, retry_after: float | None = None, upstream: int | None = None):
         super().__init__(detail)
         self.status = status
         self.detail = detail
         self.retry_after = retry_after
+        self.upstream = upstream
 
 
-def call(url: str, token: str | None = None, form: dict | None = None,
-         json_body: dict | None = None, method: str | None = None) -> dict:
+def _send(method: str, url: str, token: str | None, form: dict | None, json_body: object | None) -> dict:
     headers = {"Accept": "application/json"}
     body = None
     if token:
@@ -32,26 +42,82 @@ def call(url: str, token: str | None = None, form: dict | None = None,
     if json_body is not None:
         body = json.dumps(json_body).encode()
         headers["Content-Type"] = "application/json"
+    with urlopen(Request(url, data=body, headers=headers, method=method), timeout=15) as response:  # noqa: S310 (https only)
+        raw = response.read()
+        return json.loads(raw) if raw else {}
+
+
+def _error_detail(error: HTTPError) -> str:
     try:
-        with urlopen(Request(url, data=body, headers=headers, method=method), timeout=15) as response:  # noqa: S310 (https only)
-            raw = response.read()
-            return json.loads(raw) if raw else {}
-    except HTTPError as error:
-        if error.code == 401:
-            raise SpotifyError(401, "Sessione Spotify scaduta: accedi di nuovo") from error
-        if error.code == 429:
-            raise SpotifyError(429, "Spotify sta limitando il sync: riprova tra poco") from error
-        raise SpotifyError(502, f"Spotify ha risposto {error.code}") from error
-    except Exception as error:
-        raise SpotifyError(502, "Spotify non ha completato la richiesta") from error
+        payload = json.loads(error.read() or b"{}")
+    except (ValueError, OSError):
+        return ""
+    if isinstance(payload.get("error"), dict):
+        return payload["error"].get("message", "")
+    return payload.get("error_description") or payload.get("error") or ""
 
 
-def pages(path: str, token: str) -> Iterator[dict]:
-    offset = 0
-    while True:
-        page = call(f"{API_BASE}{path}?limit=50&offset={offset}", token=token)
-        items = page.get("items", [])
-        yield from items
-        if not page.get("next") or not items:
-            return
-        offset += len(items)
+def call(url: str, token: str | None = None, form: dict | None = None, json_body: object | None = None,
+         method: str | None = None) -> dict:
+    """One request with retries for 429 and transient failures. 401 is raised to the caller."""
+    method = method or ("POST" if form is not None or json_body is not None else "GET")
+    backoff = 0.5
+    for attempt in range(MAX_RETRIES + 1):
+        last = attempt == MAX_RETRIES
+        try:
+            return _send(method, url, token, form, json_body)
+        except HTTPError as error:
+            if error.code == 401:
+                raise SpotifyError(401, "Sessione Spotify scaduta: accedi di nuovo", upstream=401) from error
+            if error.code == 429:
+                retry_after = float(error.headers.get("Retry-After") or 1)
+                if last or retry_after > MAX_RETRY_AFTER:
+                    raise SpotifyError(429, "Spotify sta limitando le richieste: riprova tra poco", retry_after, 429) from error
+                sleep(retry_after)
+                continue
+            if error.code >= 500 and not last:
+                sleep(backoff)
+                backoff *= 2
+                continue
+            detail = _error_detail(error)
+            if url == TOKEN_URL and error.code == 400:
+                raise SpotifyError(400, f"Autorizzazione Spotify rifiutata: {detail or 'codice non valido'}", upstream=400) from error
+            if error.code in (403, 404):
+                raise SpotifyError(error.code, f"Spotify ha risposto {error.code}: {detail}".rstrip(": "), upstream=error.code) from error
+            raise SpotifyError(502, f"Spotify ha risposto {error.code}", upstream=error.code) from error
+        except (URLError, TimeoutError, ConnectionError) as error:
+            if last:
+                raise SpotifyError(502, "Spotify non ha completato la richiesta") from error
+            sleep(backoff)
+            backoff *= 2
+    raise AssertionError("unreachable")
+
+
+class SpotifyClient:
+    """Authenticated client for one user; ``token_source`` returns a fresh access token."""
+
+    def __init__(self, token_source: Callable[[bool], str]):
+        self._token_source = token_source
+
+    def request(self, method: str, path: str, json_body: object | None = None) -> dict:
+        url = path if path.startswith("https://") else f"{API_BASE}{path}"
+        try:
+            return call(url, token=self._token_source(False), json_body=json_body, method=method)
+        except SpotifyError as error:
+            if error.upstream != 401:
+                raise
+            return call(url, token=self._token_source(True), json_body=json_body, method=method)
+
+    def get(self, path: str) -> dict:
+        return self.request("GET", path)
+
+    def pages(self, path: str, limit: int = 50) -> Iterator[dict]:
+        sep = "&" if "?" in path else "?"
+        offset = 0
+        while True:
+            page = self.get(f"{path}{sep}limit={limit}&offset={offset}")
+            items = page.get("items", [])
+            yield from items
+            if not page.get("next") or not items:
+                return
+            offset += len(items)
