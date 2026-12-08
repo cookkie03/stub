@@ -103,3 +103,13 @@ def test_overview_jobs_and_playlist_override(logged_in, fake):
 def test_single_profile_is_implied_without_session(logged_in, fake):
     logged_in.cookies.clear()
     assert logged_in.get("/api/overview").status_code == 200
+
+
+def test_targets_summary(logged_in, fake, database):
+    fake.add_playlist("tgt", "tgt", [make_track(f"a{i}", artists=["Art"]) for i in range(31)])
+    logged_in.post("/api/sync")
+    _seed_features(database)
+    body = logged_in.get("/api/targets").json()["targets"]
+    assert body[0]["name"] == "tgt" and body[0]["tracks"] == 31
+    assert body[0]["bpm_band"] and "8A" in body[0]["keys"] and body[0]["tags"] == ["groove"]
+    assert body[0]["analyzed"] == 3
