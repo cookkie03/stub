@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 from datetime import UTC, datetime
 
@@ -56,6 +57,8 @@ def start(settings: Settings, database: Database, jobs: Jobs) -> None:
     if settings.audio_enabled:
         from .audio import worker
 
+        os.environ.setdefault("CURATOR_DATA_DIR", str(settings.data_dir))  # CLAP text cache, spawned children
+        worker.recover_stale(database)
         jobs.every("audio", 2, lambda: worker.drain(settings, database, after=lambda: _regenerate_all(database)), initial_delay=30)
     log.info("scheduler started", extra={"job": "scheduler"})
 

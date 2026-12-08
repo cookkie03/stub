@@ -38,3 +38,28 @@ jobs:
       - run: pip install -r backend/requirements-dev.txt
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  audio:
+    runs-on: ubuntu-latest
+    env:
+      CURATOR_MODELS_DIR: ${{ github.workspace }}/.models
+      CURATOR_CLAP: "0"  # 2.35 GB checkpoint: CLAP runs in the image smoke test, not in CI
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install system deps
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install
+        run: >
+          pip install -r backend/requirements-dev.txt -r backend/requirements-audio.txt
+          --extra-index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: essentia-models-v1
+      - name: Fetch Essentia models
+        run: backend/scripts/fetch_models.sh --no-clap
+      - name: Test (real DSP, EffNet, zero storage)
+        run: pytest tests/test_audio.py --cov=backend/app/audio --cov-report=term-missing
