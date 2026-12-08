@@ -216,3 +216,27 @@ def test_profiles_and_logout(logged_in):
 def test_login_helper_roundtrip(client, fake):
     login(client, fake)
     assert client.get("/api/session").json()["user"]["display_name"] == "Luca"
+
+
+def test_auth_cli_manual_flow_against_fake(tmp_path, monkeypatch, fake, sleeps):
+    from backend.app import spotify_client
+    from backend.scripts import auth_cli
+
+    monkeypatch.setattr(spotify_client, "urlopen", fake.urlopen)
+    monkeypatch.setenv("CURATOR_DATA_DIR", str(tmp_path / "cli"))
+    monkeypatch.setenv("SPOTIFY_CLIENT_ID", "test-client")
+    out: list[str] = []
+    urls: list[str] = []
+
+    def read(prompt):
+        url = next(line for line in out if "accounts.spotify.com" in line or "authorize" in line).split("\n")[-2]
+        urls.append(url)
+        code = fake.approve(url)
+        return f"http://127.0.0.1:8090/auth/callback?code={code}&state=" + url.split("state=")[1].split("&")[0]
+
+    assert auth_cli.main([], read=read, write=out.append) == 0
+    assert "Collegato" in out[-1] and "token" not in " ".join(out).lower()
+    assert auth_cli.main(["http://127.0.0.1:8090/auth/callback?error=access_denied"], write=out.append) == 1
+    assert auth_cli.main(["http://127.0.0.1:8090/auth/callback?state=x"], write=out.append) == 1
+    monkeypatch.setenv("SPOTIFY_CLIENT_ID", "")
+    assert auth_cli.main([], write=out.append) == 2
