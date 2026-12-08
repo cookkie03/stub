@@ -74,3 +74,51 @@ L'architettura, le decisioni e le specifiche precedono il codice e sono versiona
 - **Decisione**: Per il frontend si applicano le skill e linee guida di **Taste** e **Impeccable**:
   1. Nessuna UI frettolosa o generica; design curato nei dettagli (spaziature, tipografia ad alto contrasto, feedback tattile, palette elegante scura coerente con l'ascolto musicale).
   2. Progettazione e iterazione del prodotto a 4 mani insieme all'utente prima dell'implementazione definitiva.
+
+---
+
+## Consolidamento 2026-12-08
+
+Le decisioni seguenti risolvono i conflitti emersi tra README, ARCHITECTURE, AUTH,
+SCHEMA, AUDIO_MODELS_STUDY, DEPLOYMENT, issue #1 e codice. Dove una decisione
+precedente e' modificata, quella nuova prevale. Piano operativo: `docs/PRODUCTION_PLAN.md`.
+
+## D016 — Sync: pull completo da Spotify, push solo da proposte approvate (modifica D010)
+- **Conflitto**: D010 prevede push di qualunque mutazione locale (anche riordino); D004 e il principio "nessuna mutazione invisibile" ammettono solo scritture approvate.
+- **Decisione**: Spotify -> DB e' un pull incrementale basato su `snapshot_id`. DB -> Spotify avviene solo tramite proposte `approved`, che sono l'outbox (`pending_mutations` coincide con la coda di applicazione). Prima di applicare si rilegge lo snapshot remoto: se la traccia non e' piu' nella playlist Intake o e' gia' nella Target, la mutazione viene saltata e registrata in `sync_conflicts_log`. Le aggiunte remote non vengono mai cancellate. Il riordino locale e' fuori dalla v1.
+
+## D017 — Semantica "sposta" configurabile per playlist Intake
+- **Decisione**: una proposta approvata aggiunge sempre la traccia alla Target (`POST /playlists/{id}/items`). La rimozione dalla sorgente avviene solo se la playlist Intake ha `remove_after_move=1` (default 0). Per Brani piaciuti vale `DELETE /me/library`, che richiede `user-library-modify`. Playlist di proprieta' di terzi (Release Radar, Discover Weekly) non vengono mai modificate.
+
+## D018 — Zero storage effettivo: si elimina l'upload audio su disco (applica D005/D011)
+- **Conflitto**: il codice salva gli upload in `data/audio/` (`audio_assets`), il volume Compose dichiara `audio/`, il README cita l'"import locale di file audio". Questo contraddice D005 e D011.
+- **Decisione**: l'endpoint `POST /api/audio`, la tabella `audio_assets` e la cartella `data/audio/` vengono rimossi. Le clip demo di `generate_demo_audio.py` diventano fixture di test, generate in una directory temporanea. Un test verifica che dopo l'analisi non resti alcun file audio, ne' sul volume ne' in `/tmp`.
+
+## D019 — Rete di produzione: loopback + Tailscale Serve HTTPS (precisa D006)
+- **Conflitto**: Compose pubblica HTTP sull'IP Tailscale, ma Spotify accetta solo redirect HTTPS oppure HTTP su loopback `127.0.0.1`. DEPLOYMENT.md cita un endpoint Mac non piu' attuale.
+- **Decisione**: host di produzione `debian` (tailnet `your-tailnet`). Il container pubblica solo su `127.0.0.1:8090`. Tailscale Serve espone `https://curator.your-tailnet.ts.net` come servizio `svc:curator`, solo tailnet e mai Funnel, con lo stesso schema dei servizi gia' attivi sull'host. Fallback senza servizio: `https://debian.your-tailnet.ts.net:8790`. Redirect OAuth: `https://curator.your-tailnet.ts.net/auth/callback`. Il flusso manuale usa `http://127.0.0.1:8090/auth/callback` (loopback ammesso da Spotify).
+
+## D020 — Token solo in SQLite, scope minimi (precisa D009)
+- **Conflitto**: AUTH.md prevede sia la cache su file `0600` sia il DB, e scope piu' ampi del README (`user-read-email`, `user-top-read`).
+- **Decisione**: un'unica fonte, la tabella `spotify_users` nel volume, con file DB `0600`. Scope: `user-read-private`, `user-library-read`, `user-library-modify`, `playlist-read-private`, `playlist-read-collaborative`, `playlist-modify-private`, `playlist-modify-public`. Altri scope si aggiungono solo con una feature che li usa. Il token di `syncer` non va mai riusato: un refresh PKCE lo ruoterebbe e romperebbe il backup.
+
+## D021 — Modelli audio v1: Essentia + CLAP; MERT e PENN dopo un benchmark (modifica D012)
+- **Conflitto**: D012 prevede quattro modelli. L'host ha 13 GB di RAM (circa 3 liberi), nessuna GPU, ed e' condiviso con altri servizi. Il principio "minimalismo" chiede di non aggiungere componenti senza un bisogno misurato.
+- **Decisione**: v1 = Tier 1 Essentia (BPM, chiave/Camelot, LUFS, danceability, voice/instrumental, EffNet generi e mood) + Tier 2 CLAP (tag zero-shot ed embedding a 512 dimensioni, usato anche per la similarita'). MERT (Tier 3) e PENN (Tier 4) restano dietro feature flag e si attivano solo se il benchmark di matching (D023) migliora almeno di 3 punti di top-1 a parita' di budget RAM (al massimo 2 GB per il worker).
+
+## D022 — Preview in Curation Board tramite embed Spotify
+- **Conflitto**: ARCHITECTURE prevede la "preview da stream effimero", la issue #1 esclude la riproduzione incorporata e Spotify non fornisce piu' `preview_url` alle nuove app.
+- **Decisione**: con `Spazio` si apre l'embed ufficiale `open.spotify.com/embed/track/{id}`. L'audio ricavato con yt-dlp serve solo all'analisi e non viene mai riprodotto ne' ritrasmesso.
+
+## D023 — Profili Target appresi dai brani gia' presenti, con metrica oggettiva
+- **Decisione**: il profilo di una Target si calcola dalle sue tracce: centroide degli embedding CLAP, distribuzione di BPM, chiave e tag. L'utente puo' sovrascriverlo, ma non deve configurarlo per forza. La qualita' si misura con una valutazione leave-one-out sulle Target esistenti (top-1 e top-3) ed e' il gate di rilascio del motore di matching.
+
+## D024 — Schema congelato con migrazioni versionate (attua D014)
+- **Decisione**: si campionano prima i payload reali (Spotify, `yt-dlp --dump-json` senza audio, output dei modelli) in `docs/samples/`, ripuliti da token e dati personali non necessari. Poi si congela lo schema v1 con migrazioni SQL numerate (`backend/app/migrations/NNN_*.sql`, `PRAGMA user_version`), WAL e foreign key. La migrazione delle tabelle attuali (`spotify_tracks`, `proposals`, ...) conserva i dati.
+
+## D025 — Co-design UI asincrono (modifica D015)
+- **Conflitto**: D015 chiede la progettazione a quattro mani prima dell'implementazione; il piano di produzione deve procedere senza fermarsi.
+- **Decisione**: l'agente applica le linee guida Impeccable/Taste. Produce un design brief e due direzioni visive come prototipi, sceglie quella migliore secondo criteri scritti, la implementa e allega screenshot desktop e mobile. Il co-design con l'utente diventa un'iterazione successiva al go-live e non blocca il rilascio.
+
+## D026 — Lo human-in-the-loop resta solo sull'approvazione
+- **Decisione**: "produzione senza intervento umano" significa che sviluppo, deploy, sync, analisi e generazione delle proposte procedono da soli. Le scritture su Spotify richiedono sempre l'approvazione esplicita dell'utente (D004). Gli unici passi umani obbligati sono due: registrare il Redirect URI nella Spotify Developer Dashboard e concedere il consenso OAuth una volta.

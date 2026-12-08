@@ -1,25 +1,30 @@
 # Deploy privato
 
-## Sviluppo Mac
+Contratto di rete: D006 + D019 in `docs/DECISIONS.md`. Dettagli operativi e DoD:
+`docs/PRODUCTION_PLAN.md`.
 
-Backend e Vite restano rispettivamente su `127.0.0.1:8000` e
-`127.0.0.1:5173`. Tailscale Serve e' l'unico ingresso nella tailnet e pubblica
-Curator su HTTP alla porta 8080. L'endpoint attuale e'
-`http://lucas-macbook-air.tail234659.ts.net:8080/`.
+## Produzione (host `debian`, tailnet `your-tailnet`)
 
-Il callback OAuth richiede un URL HTTPS registrato nella dashboard Spotify.
-Non si usa la porta o il dominio gia' riservato al Funnel: prima di attivare
-OAuth va scelto un endpoint HTTPS dedicato (ad esempio un hostname Tailscale
-separato o un reverse proxy dell'host) e impostato in `SPOTIFY_REDIRECT_URI`.
+- Il container pubblica solo su `127.0.0.1:8090`.
+- Tailscale Serve espone `https://curator.your-tailnet.ts.net` (`svc:curator`),
+  solo tailnet, mai Funnel. Fallback: `https://debian.your-tailnet.ts.net:8790`.
+- Il volume `curator-data` contiene `curator.db` e i backup. Nessun file audio (D018).
 
-## Produzione Debian
+## OAuth Spotify
 
-L'host Debian deve essere connesso a Tailscale. `npm run docker:up` rileva
-l'IPv4 Tailscale e Docker pubblica l'app solo su quell'indirizzo. Il volume
-`curator-data` conserva database SQLite e file audio.
+Redirect URI da registrare nella Spotify Developer Dashboard:
+
+- `https://curator.your-tailnet.ts.net/auth/callback` (flusso web);
+- `http://127.0.0.1:8090/auth/callback` (flusso manuale/headless: Spotify accetta
+  HTTP solo su loopback `127.0.0.1`, non su `localhost` in HTTPS).
+
+## Sviluppo
+
+Backend e Vite su loopback (`127.0.0.1:8000`, `127.0.0.1:5173`). Le API Spotify
+nei test usano il fake in-process: nessuna scrittura reale durante lo sviluppo.
 
 ## Garanzie
 
-- nessuna porta dell'app viene pubblicata su tutte le interfacce;
-- Tailscale Serve non usa Funnel per Curator;
-- token OAuth e database non entrano nel repository.
+- nessuna porta dell'app su `0.0.0.0` o sull'IP LAN;
+- Tailscale Serve senza Funnel per Curator;
+- token OAuth, `.env` e database fuori dal repository.
