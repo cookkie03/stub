@@ -318,3 +318,24 @@ def jobs(request: Request) -> dict:
                       r.updated_at, t.title, t.artists FROM audio_analysis_runs r JOIN tracks t ON t.id=r.track_id
                WHERE r.status != 'queued' ORDER BY r.updated_at DESC LIMIT 20""")]
     return {"syncs": syncs, "audio": audio, "scheduler": request.app.state.jobs.describe()}
+
+
+@router.get("/targets")
+def targets(request: Request) -> dict:
+    """Target profiles summarised for the board's coherence indicators (D023)."""
+    from ..matching import Engine
+
+    uid = active_user_id(request)
+    with db_of(request).session() as db:
+        engine = Engine.load(db, uid)
+        counts = dict(db.execute("SELECT id, item_total FROM playlists WHERE spotify_user_id=?", (uid,)).fetchall())
+    out = []
+    for p in sorted(engine.targets, key=lambda p: p.name.lower()):
+        out.append({
+            "id": p.playlist_id, "name": p.name, "tracks": counts.get(p.playlist_id, len(p.members)),
+            "bpm_band": [round(p.bpm_band[0]), round(p.bpm_band[2])] if p.bpm_band else None,
+            "keys": [k for k, _ in p.camelot.most_common(3)],
+            "tags": [k for k, _ in sorted(p.tags.items(), key=lambda kv: -kv[1])[:4]],
+            "analyzed": sum(1 for m in p.members if engine.tracks.get(m) and engine.tracks[m].embedding is not None),
+        })
+    return {"targets": out}
