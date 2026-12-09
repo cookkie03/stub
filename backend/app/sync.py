@@ -20,6 +20,8 @@ from .spotify_client import SpotifyClient, SpotifyError
 
 TARGET_MIN_ITEMS = 30
 INTAKE_PRIORITY = 10
+TARGET_SEED_PRIORITY = 20  # a few members per Target first: profiles need them before any Inbox track can match on audio
+TARGET_SEED_SIZE = 25
 
 
 def upsert_track(db: sqlite3.Connection, track: dict | None) -> tuple[str | None, bool]:
@@ -150,7 +152,7 @@ def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync
 
 
 def enqueue_audio(db: sqlite3.Connection) -> int:
-    """Queue every track without an analysis row; intake tracks first."""
+    """Queue every track without an analysis row: a seed of each Target first, then intake tracks, then the rest."""
     stamp = now()
     cursor = db.execute(
         """INSERT INTO audio_analysis_runs(id, track_id, status, priority, created_at, updated_at)
@@ -159,6 +161,13 @@ def enqueue_audio(db: sqlite3.Connection) -> int:
                                     WHERE i.track_id=t.id AND p.role='intake') THEN ? ELSE 0 END, ?, ?
            FROM tracks t WHERE NOT EXISTS (SELECT 1 FROM audio_analysis_runs r WHERE r.track_id=t.id)""",
         (INTAKE_PRIORITY, stamp, stamp),
+    )
+    db.execute(
+        """UPDATE audio_analysis_runs SET priority=? WHERE status='queued' AND priority<? AND track_id IN (
+               SELECT track_id FROM (SELECT i.track_id, ROW_NUMBER() OVER (PARTITION BY i.playlist_id ORDER BY i.position) rn
+                                     FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id WHERE p.role='target')
+               WHERE rn<=?)""",
+        (TARGET_SEED_PRIORITY, TARGET_SEED_PRIORITY, TARGET_SEED_SIZE),
     )
     return cursor.rowcount
 
