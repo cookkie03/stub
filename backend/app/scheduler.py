@@ -38,7 +38,10 @@ class Jobs:
                                 "seconds": round(time.monotonic() - started, 1), "result": _brief(result)}
             return True
         except Exception as error:  # a failing job must not kill the loop
-            log.exception("job failed", extra={"job": name})
+            if getattr(error, "upstream", None) == 429:  # expected after big syncs (D032): one line, no traceback
+                log.warning("job paused by Spotify rate limit", extra={"job": name, "error": str(error)})
+            else:
+                log.exception("job failed", extra={"job": name})
             self.state[name] = {**self.state.get(name, {}), "last_error": f"{type(error).__name__}: {error}",
                                 "last_error_at": datetime.now().isoformat(timespec="seconds")}
             return False
