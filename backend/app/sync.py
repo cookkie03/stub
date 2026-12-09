@@ -27,6 +27,7 @@ TARGET_MIN_ITEMS = 30
 INTAKE_PRIORITY = 10
 TARGET_SEED_PRIORITY = 20  # a few members per Target first: profiles need them before any Inbox track can match on audio
 TARGET_SEED_SIZE = 25
+TARGET_MEMBER_PRIORITY = 15  # every Target track before Inbox ones: profiles and the matching gate need them (D035)
 CONTRIBUTOR_BACKFILL = 10  # playlists re-read per sync to learn added_by, so the backfill never bursts into a 429
 
 # Personalised playlists Spotify generates (English and Italian names). A copy saved under the user's account
@@ -220,7 +221,7 @@ def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync
 
 
 def enqueue_audio(db: sqlite3.Connection) -> int:
-    """Queue every track without an analysis row: a seed of each Target first, then intake tracks, then the rest."""
+    """Queue every track without an analysis row: a seed of each Target, the other Target tracks, Inbox tracks, the rest."""
     stamp = now()
     cursor = db.execute(
         """INSERT INTO audio_analysis_runs(id, track_id, status, priority, created_at, updated_at)
@@ -236,6 +237,11 @@ def enqueue_audio(db: sqlite3.Connection) -> int:
                                      FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id WHERE p.role='target')
                WHERE rn<=?)""",
         (TARGET_SEED_PRIORITY, TARGET_SEED_PRIORITY, TARGET_SEED_SIZE),
+    )
+    db.execute(
+        """UPDATE audio_analysis_runs SET priority=? WHERE status='queued' AND priority<? AND track_id IN (
+               SELECT i.track_id FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id WHERE p.role='target')""",
+        (TARGET_MEMBER_PRIORITY, TARGET_MEMBER_PRIORITY),
     )
     return cursor.rowcount
 
