@@ -35,7 +35,9 @@ def test_every_survives_errors_and_stops():
             raise RuntimeError("boom")
 
     jobs.every("flaky", 0.02, flaky, initial_delay=0)
-    time.sleep(0.2)
+    deadline = time.monotonic() + 3  # a loaded CI box can be slow: wait for the condition, not a fixed time
+    while len(calls) < 3 and time.monotonic() < deadline:
+        time.sleep(0.02)
     jobs.stop()
     assert len(calls) >= 3
     assert "boom" in jobs.state["flaky"]["last_error"]
