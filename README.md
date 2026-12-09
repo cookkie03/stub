@@ -57,15 +57,14 @@ Il codice deve usare le API Spotify post-migrazione 2026:
 
 ## Classificazione e Zero-Storage Audio
 
-La classificazione musicale opera secondo il principio **Zero-Storage**:
-1. L'audio viene trasmesso in streaming effimero in memoria (pipe da `yt-dlp` a `ffmpeg` in RAM);
-2. L'analisi multi-modello estrae feature e tag:
-   - **Essentia Core**: BPM preciso, chiave Camelot (es. 8A), LUFS loudness, danceability, dinamica;
-   - **CLAP (Zero-Shot)**: tagging semantico aperto per mood, generi e sensazioni via affinità testo-audio;
-   - **MERT**: embeddings densi per clustering e similarità timbrica;
-   - **PENN**: stima neurale del pitch e profilo vocale.
-3. Il buffer audio viene deallocato istantaneamente. Nessuna registrazione musicale viene salvata su disco permanente.
-4. I dettagli analitici e i benchmark sono documentati in `docs/AUDIO_MODELS_STUDY.md`.
+La classificazione segue il principio **Zero-Storage** (D018, D028):
+1. `yt-dlp -j` risolve solo metadati e URL del video più affidabile (durata ±7 s, niente cover, live o remix non richiesti);
+2. `ffmpeg` legge tre finestre da 30 s (20/50/75%) con richieste range e scrive PCM in una pipe verso la RAM;
+3. **Essentia** misura BPM, chiave Camelot, LUFS e LRA e, con EffNet Discogs, generi, mood, voce/strumentale;
+4. **CLAP** (checkpoint musicale LAION, D027) produce l'embedding a 512 dimensioni per la similarità e i tag zero-shot del vocabolario;
+5. i buffer vengono liberati subito: nessun file audio tocca il disco, verificato dal test `test_zero_storage_end_to_end`.
+
+MERT e PENN restano fuori dalla v1 (D021). Benchmark: `docs/eval/audio-benchmark.md`.
 
 ## Documentazione e Specifiche
 - `docs/ARCHITECTURE.md`: Architettura complessiva e specifiche dettagliate delle 3 pipeline.
@@ -73,7 +72,8 @@ La classificazione musicale opera secondo il principio **Zero-Storage**:
 - `docs/AUDIO_MODELS_STUDY.md`: Studio comparativo sui modelli di classificazione audio (Essentia, CLAP, MERT, PENN).
 - `docs/SCHEMA.md`: Schema relazionale del database SQLite.
 - `docs/DECISIONS.md`: Registro delle decisioni architetturali (ADR).
-- `docs/ROADMAP.md`: Roadmap di sviluppo a vertical slices.
+- `docs/DEPLOYMENT.md`: Deploy, operazioni, sviluppo locale.
+- `docs/PRODUCTION_PLAN.md`: Piano di produzione e Definition of Done.
 - `CONTEXT.md`: Glossario del dominio e linguaggio comune (*Ubiquitous Language*).
 
 ## Architettura proposta
@@ -96,17 +96,17 @@ Vedi [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) per deploy, rete e sviluppo loca
 
 ## Stato
 
-- [x] Repository GitHub personale `cookkie03/spotify-curator` confermato.
-- [x] Perimetro funzionale iniziale documentato.
-- [x] Sync manuale live: inventario di Brani piaciuti e playlist, memorizzato
-      localmente e trasformato in una coda revisionabile.
-- [x] SQLite persistente, API locale e interfaccia di revisione.
-- [x] Docker Compose con volume persistente per database e file audio.
-- [x] Import locale di file audio con proposta classificata di test.
-- [x] Client Spotify sulle API 2026: OAuth PKCE, sync e aggiunta append-only
-      alle playlist, dopo il collegamento iniziale dell'account.
-- [ ] Recupero e valutazione dei modelli di classificazione audio discussi in
-      precedenza.
+Branch di rilascio `prod/v1` (piano: `docs/PRODUCTION_PLAN.md`).
+
+- [x] M0 — Fondamenta: moduli, fake Spotify in-process, ruff, CI (backend, audio, frontend), pre-commit.
+- [x] M1 — Auth PKCE completa (web, manuale, `auth_cli.py`), refresh centralizzato, Compose su loopback, script Serve.
+- [x] M2 — Schema v1 congelato con migrazioni; campioni yt-dlp e output dei modelli. Campioni Spotify reali dopo H2.
+- [x] M3 — Sync incrementale (snapshot, cursore dei piaciuti) e apply sicuro con log dei conflitti.
+- [x] M4 — Pipeline audio zero-storage con Essentia e CLAP, worker in processo figlio (RSS < 2 GB).
+- [x] M5 — Matching con profili Target, valutazione leave-one-out (gate superato su dataset sintetico, da confermare su dati reali).
+- [x] M6 — Curation Board e Libreria da tastiera, Impostazioni, e2e Playwright, screenshot in `docs/ui/`.
+- [ ] M7 — Go-live: deploy su `debian`, Tailscale Serve, verifica della DoD in `docs/eval/go-live-*.md`.
+- In attesa dell'utente: H1 (Client ID Spotify in `.env`), H2 (consenso OAuth), H3 (approvazione `svc:curator`).
 
 ## Riferimenti
 

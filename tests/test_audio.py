@@ -404,3 +404,21 @@ def test_analyzer_process_recycles_above_rss_budget_and_on_crash():
     assert proc.proc is not None
     proc.conn = Conn(None)
     assert "terminato" in proc.run({"track": {}})["error"] and proc.proc is None
+
+
+def test_text_cache_is_prepared_in_the_parent_and_failures_degrade(database, monkeypatch):
+    from backend.app.audio import models
+
+    calls = []
+    monkeypatch.setattr(models, "clap_text", lambda prompts: calls.append(len(prompts)) or np.eye(2))
+    seed_track(database)
+    monkeypatch.setattr(worker._process, "run", lambda job: {"status": "unmatched"})
+    assert worker.run_one(database, throttle=0) == "unmatched"
+    assert calls and calls[0] > 0
+
+    def boom(prompts):
+        raise RuntimeError("no child")
+
+    monkeypatch.setattr(models, "clap_text", boom)
+    worker._prepare_text_cache([{"prompt": "x"}])  # logs, does not raise
+    assert models.zero_shot(np.ones(2), [{"tag_name": "a", "category": "c", "prompt": "x"}]) == []

@@ -72,6 +72,19 @@ class AnalyzerProcess:
 _process = AnalyzerProcess()
 
 
+def _prepare_text_cache(vocabulary: list[dict]) -> None:
+    """CLAP text embeddings are computed in a child of *this* process: the analysis child is a
+    daemon and daemons cannot start processes. Cached on disk, so this is a no-op after the first job."""
+    from . import models
+
+    if not vocabulary or not models.clap_enabled():
+        return
+    try:
+        models.clap_text([v["prompt"] for v in vocabulary])
+    except Exception as error:  # the analysis still runs, without CLAP tags
+        log.warning("clap text embeddings unavailable", extra={"error": str(error)[:200]})
+
+
 def next_job(database: Database) -> dict | None:
     with database.session() as db:
         row = db.execute(
@@ -150,6 +163,8 @@ def run_one(database: Database, runner=None, throttle: float = THROTTLE_SECONDS)
     if wait > 0:
         time.sleep(wait)
     _last_start = time.monotonic()
+    if runner is None:
+        _prepare_text_cache(job["vocabulary"])
     result = (runner or _process.run)(job)
     return store(database, job, result)
 
