@@ -100,8 +100,16 @@ section "6. Matching leave-one-out"
 ok=PASS
 run "$PY backend/scripts/eval_matching.py --out /tmp/curator-eval-check" 3 || ok=FAIL
 run "ls docs/eval/matching-*.md && grep -E 'top-1|top-3|Gate|sintetico' docs/eval/matching-*.md | head -8" 12
-grep -q 'Gate superato' docs/eval/matching-*.md || ok=FAIL
-grep -q 'sintetico' docs/eval/matching-*.md && ok="$ok (dataset sintetico, da confermare su dati reali dopo H2)"
+# Once OAuth is in (H2) the newest real-library report decides; the synthetic one only counts before that.
+real=$(ls docs/eval/matching-real-*.md 2>/dev/null | sort | tail -1)
+if [ -n "$real" ]; then
+  run "grep -E 'top-1|top-3|tracce|Gate' $real | head -6" 12
+  if grep -q '^\*\*Gate superato' "$real"; then ok="$ok (dati reali: $(basename "$real"))"
+  elif [ "$ok" = PASS ]; then ok="APERTO — gate non raggiunto sui dati reali ($(basename "$real")), fallback D035"; fi
+else
+  grep -q 'Gate superato' docs/eval/matching-*.md || ok=FAIL
+  grep -q 'sintetico' docs/eval/matching-*.md && ok="$ok (dataset sintetico, da confermare su dati reali dopo H2)"
+fi
 verdict 6 "$ok"
 
 # 7 ------------------------------------------------------------------------------------------

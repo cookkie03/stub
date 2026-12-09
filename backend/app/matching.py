@@ -311,33 +311,43 @@ def load_tracks(db: sqlite3.Connection) -> dict[str, TrackData]:
 
 
 def held_out(engine: Engine, sample: int | None = None, seed: int = 0):
-    """(profile, held track, ranking without it) for each Target member; ``sample`` caps members per Target."""
+    """(profile, held track, ranking, owners) for each Target member; ``sample`` caps members per Target.
+
+    The held track is hidden from every Target that contains it, not only the one being tested: otherwise the
+    other copies leak it back into their profiles. ``owners`` are all the Targets it belongs to, any of which is
+    a correct answer (most tracks sit in more than one).
+    """
     rng = np.random.default_rng(seed)
-    by_id = {p.playlist_id: p for p in engine.targets}
+    members_of = {p.playlist_id: [engine.tracks[m] for m in p.members if m in engine.tracks] for p in engine.targets}
+    owners_of: dict[str, set[int]] = defaultdict(set)
+    for pid, members in members_of.items():
+        for m in members:
+            owners_of[m.id].add(pid)
     for profile in engine.targets:
-        members = [engine.tracks[m] for m in profile.members if m in engine.tracks]
+        members = members_of[profile.playlist_id]
         if len(members) < 3:
             continue
         chosen = members if not sample or len(members) <= sample else [members[i] for i in sorted(rng.choice(len(members), sample, replace=False))]
         for held in chosen:
-            reduced = build_profile(profile.playlist_id, profile.name, [m for m in members if m.id != held.id])
-            others = [p for pid, p in by_id.items() if pid != profile.playlist_id]
-            yield profile, held, engine.rank(held.id, [reduced, *others], ignore_history=True)
+            owners = owners_of[held.id]
+            profiles = [build_profile(p.playlist_id, p.name, [m for m in members_of[p.playlist_id] if m.id != held.id])
+                        if p.playlist_id in owners else p for p in engine.targets]
+            yield profile, held, engine.rank(held.id, profiles, ignore_history=True), owners
 
 
 def leave_one_out(engine: Engine, sample: int | None = None) -> dict:
-    """Hide each Target member from its own profile and check where its Target ranks."""
+    """Hide each Target member from every profile and check whether one of its Targets ranks first / in the top 3."""
     total = top1 = top3 = 0
     per_target: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
-    for profile, _, ranked in held_out(engine, sample):
+    for profile, _, ranked, owners in held_out(engine, sample):
         ids = [r.playlist_id for r in ranked]
         total += 1
         stats = per_target[profile.name]
         stats[0] += 1
-        if ids[:1] == [profile.playlist_id]:
+        if ids[:1] and ids[0] in owners:
             top1 += 1
             stats[1] += 1
-        if profile.playlist_id in ids[:3]:
+        if owners & set(ids[:3]):
             top3 += 1
             stats[2] += 1
     return {"n": total, "top1": top1 / total if total else 0.0, "top3": top3 / total if total else 0.0,

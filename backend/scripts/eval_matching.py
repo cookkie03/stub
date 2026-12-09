@@ -123,13 +123,13 @@ def real_engine(db_path: str, user: str | None) -> Engine:
 def ranked_samples(engine: Engine, sample: int | None = None) -> list[tuple[list[float], float, bool]]:
     """(calibration features, uncalibrated share, top-1 correct) for each held-out member."""
     out = []
-    for profile, _, ranked in held_out(engine, sample):
+    for _, _, ranked, owners in held_out(engine, sample):
         if not ranked:
             continue
         best = ranked[0]
         margin = best.score - (ranked[1].score if len(ranked) > 1 else 0.0)
         out.append((calibration_features(best.share, best.score, margin, best.coverage), best.share,
-                    best.playlist_id == profile.playlist_id))
+                    best.playlist_id in owners))
     return out
 
 
