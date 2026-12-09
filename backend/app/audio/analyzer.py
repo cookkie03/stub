@@ -39,7 +39,9 @@ def analyze_pcm(windows48: list[np.ndarray], vocabulary: list[dict]) -> dict:
     wins44 = [dsp.resample(w, models.CLAP_RATE, dsp.DSP_RATE) for w in windows48]
     audio16 = dsp.resample(np.concatenate(windows48), models.CLAP_RATE, models.EFFNET_RATE)
     try:
-        result = {"features": dsp.features(wins44), **models.effnet(audio16)}
+        result = {"features": dsp.features(wins44)}
+        models._trim()  # Essentia's DSP leaves ~200 MB of free heap; EffNet's transient would stack on top of it
+        result.update(models.effnet(audio16))
         embedding = models.clap_audio(windows48) if models.clap_enabled() else None
         result["clap_tags"] = models.zero_shot(embedding, vocabulary) if embedding is not None else []
         result["embedding"] = embedding.tobytes() if embedding is not None else None
