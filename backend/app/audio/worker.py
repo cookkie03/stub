@@ -19,6 +19,7 @@ log = logging.getLogger("curator.audio")
 THROTTLE_SECONDS = 10.0
 JOB_TIMEOUT = 300.0
 MAX_ATTEMPTS = 4
+RECYCLE_RSS_MB = 1900.0  # restart the child before it can drift past the 2 GB budget (D029)
 _last_start = 0.0
 
 
@@ -53,10 +54,14 @@ class AnalyzerProcess:
             self.kill()
             return {"status": "failed", "error": f"timeout dopo {int(timeout)} s"}
         try:
-            return self.conn.recv()
+            result = self.conn.recv()
         except EOFError:
             self.kill()
             return {"status": "failed", "error": "processo di analisi terminato (memoria?)"}
+        if (result.get("peak_rss_mb") or 0) > RECYCLE_RSS_MB:
+            log.info("recycling audio worker", extra={"duration_ms": int(result["peak_rss_mb"])})
+            self.kill()
+        return result
 
     def kill(self) -> None:
         if self.proc and self.proc.is_alive():

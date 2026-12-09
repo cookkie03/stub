@@ -44,5 +44,6 @@ def analyze(track: dict, vocabulary: list[dict]) -> dict:
         result = analyze_pcm(windows48, vocabulary)
     finally:
         del windows48
+        models._trim()  # hand fragmented heap pages back between tracks (RSS budget, D029)
     return {"status": "analyzed", "video_id": match.video_id, "video_title": match.title, "match_score": match.score,
             "stream_duration_sec": round(stream_seconds, 2), "analyzer_version": ANALYZER_VERSION, **result}
