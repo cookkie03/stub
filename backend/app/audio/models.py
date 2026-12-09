@@ -36,8 +36,9 @@ def _effnet():
     essentia.log.warningActive = False  # "No network created" spam on every TF call
     essentia.log.infoActive = False  # one line per loaded graph, per process
 
-    return es.TensorflowPredictEffnetDiscogs(graphFilename=str(ESSENTIA_DIR / "discogs-effnet-bs64-1.pb"),
-                                             output="PartitionedCall:1")
+    # bs1: same weights as bs64 without padding every window to 64 patches; 17% faster, 1/3 of the transient (D029)
+    return es.TensorflowPredictEffnetDiscogs(graphFilename=str(ESSENTIA_DIR / "discogs-effnet-bs1-1.pb"),
+                                             output="PartitionedCall:1", batchSize=1)
 
 
 @cache
@@ -57,7 +58,7 @@ def _head(name: str):
     return es.TensorflowPredict2D(graphFilename=str(ESSENTIA_DIR / f"{name}-discogs-effnet-1.pb"), output="model/Softmax")
 
 
-EFFNET_CHUNK = 30 * 16000  # one streamed window at a time: a single 90 s call peaks ~600 MB higher (D029)
+EFFNET_CHUNK = 30 * 16000  # one streamed window at a time, so no patch straddles two windows
 
 
 def effnet(audio16: np.ndarray) -> dict:
