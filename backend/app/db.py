@@ -1,8 +1,11 @@
 """SQLite access and versioned migrations (D024): WAL, foreign keys, PRAGMA user_version."""
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
+import time
+import traceback
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
@@ -10,6 +13,8 @@ from pathlib import Path
 
 from .legacy_schema import LEGACY_SCHEMA
 
+log = logging.getLogger("curator.db")
+SLOW_WRITE_SECONDS = 1.0  # a write transaction this long makes the Board's saves queue behind it
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
 LEGACY_TABLES = ("playlists", "proposals", "audio_assets", "spotify_users", "sync_runs",
                  "spotify_tracks", "spotify_playlists", "spotify_playlist_items")
@@ -42,9 +47,16 @@ class Database:
     def session(self) -> Iterator[sqlite3.Connection]:
         """Connection that commits on success, rolls back on error and always closes."""
         db = self.connect()
+        started = time.monotonic()
         try:
             yield db
+            changed = db.in_transaction
             db.commit()
+            held = time.monotonic() - started
+            if changed and held > SLOW_WRITE_SECONDS:
+                caller = next((f for f in reversed(traceback.extract_stack()[:-1]) if not f.filename.endswith(("db.py", "contextlib.py"))), None)
+                log.warning("slow write transaction", extra={"seconds": round(held, 2),
+                            "caller": f"{Path(caller.filename).name}:{caller.name}" if caller else "?"})
         except BaseException:
             db.rollback()
             raise
