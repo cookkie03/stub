@@ -176,3 +176,22 @@ def test_alternatives_never_outrank_the_best_target():
     assert ranked[0].playlist_id == 1
     assert all(r.confidence <= ranked[0].confidence for r in ranked[1:])
     assert sum(r.confidence for r in ranked) <= 101
+
+
+def test_leave_one_out_hides_the_track_from_every_target_and_accepts_any_owner():
+    from backend.app.matching import held_out
+    a = [TrackData(f"a{i}", artists=[("x", "X")]) for i in range(4)]
+    b = [TrackData(f"b{i}", artists=[("y", "Y")]) for i in range(4)]
+    dup = TrackData("dup", artists=[("y", "Y")])  # in both A and B; sounds like B
+    tracks = {t.id: t for t in [*a, *b, dup]}
+    engine = Engine(tracks, [build_profile(1, "A", [*a, dup]), build_profile(2, "B", [*b, dup])])
+    seen = []
+    original = engine.rank
+    engine.rank = lambda track_id, profiles, **kw: seen.append((track_id, profiles)) or original(track_id, profiles, **kw)
+    for profile, held, ranked, owners in held_out(engine):
+        if held.id == "dup":
+            assert owners == {1, 2}
+            assert ranked[0].playlist_id == 2  # counted as a hit: B is one of its Targets
+    for track_id, profiles in seen:
+        assert all(track_id not in p.members for p in profiles)
+    assert leave_one_out(engine)["top1"] == 1.0
