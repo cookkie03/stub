@@ -34,6 +34,7 @@ def _effnet():
     import essentia.standard as es
 
     essentia.log.warningActive = False  # "No network created" spam on every TF call
+    essentia.log.infoActive = False  # one line per loaded graph, per process
 
     return es.TensorflowPredictEffnetDiscogs(graphFilename=str(ESSENTIA_DIR / "discogs-effnet-bs64-1.pb"),
                                              output="PartitionedCall:1")

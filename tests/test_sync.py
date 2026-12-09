@@ -130,14 +130,22 @@ def test_local_files_and_episodes_are_ignored(logged_in, fake, database):
     assert items(database, "p") == ["ok"]
 
 
-def test_sync_queues_audio_with_intake_priority(logged_in, fake, database):
+def test_sync_queues_a_target_seed_then_intake_then_the_rest(logged_in, fake, database):
     fake.add_playlist("tgt", "tgt", tracks("t", 31))
     fake.add_saved(make_track("liked1"))
     logged_in.post("/api/sync")
     with database.session() as db:
         prio = dict(db.execute("SELECT track_id, priority FROM audio_analysis_runs").fetchall())
-    assert prio["liked1"] == 10 and prio["t0"] == 0
+    # the first 25 members of each Target come first: profiles need them before intake tracks can match on audio
+    assert prio["t0"] == prio["t24"] == 20
+    assert prio["liked1"] == 10 and prio["t25"] == prio["t30"] == 0
     assert len(prio) == 32
+    with database.session() as db:  # idempotent, and never touches runs already started
+        db.execute("UPDATE audio_analysis_runs SET status='analyzed', priority=0 WHERE track_id='t1'")
+        from backend.app.sync import enqueue_audio
+        assert enqueue_audio(db) == 0
+        prio = dict(db.execute("SELECT track_id, priority FROM audio_analysis_runs").fetchall())
+    assert prio["t1"] == 0 and prio["t2"] == 20
 
 
 def test_concurrent_sync_is_rejected(logged_in, app):
