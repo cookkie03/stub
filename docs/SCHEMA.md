@@ -1,236 +1,52 @@
-# Schema Relazionale del Database (SQLite) — Spotify Curator
+# Schema del database (SQLite) — Spotify Curator
 
-> **STATO: BOZZA ARCHITETTURALE (WIP)**  
-> Questo schema definisce la struttura concettuale di partenza. Verrà **raffinato ed esteso ex-post** solo dopo aver mappato sul campo i payload reali:
-> 1. Tutti i metadati estratti da Spotify Web API (credits, release dates, market availability, audio descriptors);
-> 2. Tutti i metadati estratti con `yt-dlp` (descrizioni complete, tag del video, sottotitoli/testo dei brani/lyrics, capitoli, view count);
-> 3. La forma esatta degli output estratti dalla pipeline multi-modello (Essentia, CLAP, MERT, PENN).
+> **STATO: v1 CONGELATO** (D024, `PRAGMA user_version = 2`).
+> La fonte di verità è la DDL in `backend/app/migrations/`. Questo documento la spiega; non la duplica colonna per colonna.
+> Ogni modifica futura è una nuova migrazione `00N_*.sql`, mai una modifica di quelle esistenti.
 
----
+## Runtime
 
-## 1. Mappa delle Entità
+- File: `data/curator.db` nel volume Docker `curator-data`, permessi `0600` (D020).
+- `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout` 30 s; una connessione per richiesta (`Database.session()`: commit o rollback).
+- Migrazioni applicate all'avvio da `Database.initialize()` in ordine numerico. `002_migrate_legacy.sql` gira solo su un DB del prototipo (`user_version = 0` con `spotify_tracks`): le tabelle legacy vengono rinominate `legacy_*`, copiate in v1 e conservate. Test: `tests/test_migrations.py`.
+- Backup giornaliero con la backup API di SQLite in `data/backups/`, rotazione 7, `integrity_check` al restore (`backend/app/backup.py`).
+
+## Mappa delle entità
 
 ```text
-[spotify_users] 
-       | (1:N)
-       v
-[playlists] <----------- (N:M via playlist_items) ----------> [tracks]
-  (role: target/intake)                                          |
-       |                                                         | (1:N)
-       | (1:N)                                                   +---> [track_audio_features]
-       v                                                         +---> [track_tags]
-[pending_mutations]                                              +---> [track_embeddings]
-[conflict_ledger]                                                +---> [audio_analysis_runs]
-       ^                                                         |
-       |                                                         v
-       +----------------------- [proposals] <--------------------+
-                                (coda triage)
+spotify_users ─1:N─ playlists ─1:N─ playlist_items ─N:1─ tracks ─1:1─ track_audio_features
+      │                 │  (role: target|intake|archive)       ├─1:N─ track_tags        (manuali + modelli)
+      │                 │                                       ├─1:N─ track_embeddings  (CLAP, per modello)
+      │                 │                                       └─1:1─ audio_analysis_runs (coda del worker)
+      │                 └──────────────┐
+      └─1:N─ proposals ─N:1─ tracks    │   proposals.source_playlist_id / target_playlist_id → playlists
+      └─1:N─ decisions (storico approvazioni e rifiuti, usato dal matching)
+      └─1:N─ sync_runs, sync_conflicts_log (audit trail di sync e apply)
+oauth_pending (PKCE in corso)   tag_vocabulary (prompt CLAP)   job_locks
 ```
 
----
+## Tabelle
 
-## 2. Definizione DDL Dettagliata
+| Tabella | Scopo | Chiavi e vincoli | Scritta da |
+|---|---|---|---|
+| `spotify_users` | Profilo e token OAuth (unica copia, D020) | PK `spotify_id`; `email` sempre NULL (scope non richiesto) | `auth.complete`, refresh |
+| `oauth_pending` | `state` → `verifier` PKCE, `flow` web/manual, TTL 15 min | PK `state` | `auth.start` |
+| `tracks` | Metadati Spotify del brano | PK id Spotify; indice `isrc`; `artists` stringa + `artists_json` | `sync.upsert_track` |
+| `playlists` | Playlist e Brani piaciuti (`kind='liked'`, `spotify_id='liked'`) con ruolo | UNIQUE (`spotify_user_id`, `spotify_id`); `role`, `role_source` auto/manual, `remove_after_move`, `profile_override` JSON, `snapshot_id`, `removed_remotely_at` | sync, `PATCH /api/playlists` |
+| `playlist_items` | Contenuto per posizione | PK (`playlist_id`, `position`); `last_seen_sync` | sync (sostituzione per snapshot) |
+| `sync_runs` | Un record per sync: contatori ed errore | `trigger` manual/scheduler, `status` | `sync.run_sync` |
+| `track_audio_features` | Essentia: BPM, chiave, Camelot, LUFS, LRA, danceability, instrumentalness, generi top 5 e mood | PK `track_id`; indici BPM e Camelot; `analyzer_version` | worker audio |
+| `track_tags` | Tag con fonte e confidenza | `model_source` manual / clap_zero_shot / essentia_effnet / essentia; UNIQUE (traccia, tag, fonte) | worker, utente |
+| `track_embeddings` | Embedding float32 little-endian normalizzati | PK (`track_id`, `model_name`); v1: `clap-laion-music`, 512 dimensioni | worker |
+| `audio_analysis_runs` | Coda e log dell'analisi | UNIQUE `track_id`; `status` queued/streaming/analyzed/failed/unmatched, `priority` (Intake 10), `attempts`, `next_attempt_at`, `peak_rss_mb` | sync (accoda), worker |
+| `tag_vocabulary` | Vocabolario zero-shot: tag, categoria, prompt CLAP | PK `tag_name`; `source` preset/user | seed, `PUT /api/vocabulary` |
+| `proposals` | Coda di triage | UNIQUE (utente, traccia, sorgente); `status` pending/approved/rejected/applied/skipped; `confidence` 0–100, `match_reasons`, `alternatives` | `proposals.regenerate`, UI, apply |
+| `decisions` | Storico per (traccia, Target): le coppie rifiutate non tornano | UNIQUE (utente, traccia, Target) | `PATCH /api/proposals` |
+| `sync_conflicts_log` | Audit dell'apply: ALREADY_IN_TARGET, REMOVED_FROM_SOURCE, SNAPSHOT_CHANGED, NOT_OWNED, REMOTE_ERROR | `resolution` SKIPPED/APPLIED/RETRY, `detail` JSON | `apply.apply_approved` |
+| `job_locks` | Lock con scadenza fra processi | PK `name` | scheduler |
 
-### 2.1 Utenti e Sessione OAuth
-```sql
-CREATE TABLE IF NOT EXISTS spotify_users (
-    spotify_id TEXT PRIMARY KEY,
-    display_name TEXT NOT NULL,
-    email TEXT,
-    image_url TEXT,
-    access_token TEXT NOT NULL,
-    refresh_token TEXT NOT NULL,
-    expires_at TEXT NOT NULL,          -- ISO8601 UTC
-    scopes TEXT NOT NULL,
-    created_at TEXT NOT NULL,          -- ISO8601 UTC
-    updated_at TEXT NOT NULL           -- ISO8601 UTC
-);
-```
+## Evidenze dai campioni (D024)
 
-### 2.2 Tracce, Artisti e Metadati Standard
-```sql
-CREATE TABLE IF NOT EXISTS tracks (
-    id TEXT PRIMARY KEY,               -- spotify:track:id o UUID locale
-    spotify_id TEXT UNIQUE,
-    isrc TEXT,                         -- International Standard Recording Code per lookup YouTube
-    title TEXT NOT NULL,
-    artists TEXT NOT NULL,             -- Lista formattata o primo artista
-    album_name TEXT,
-    album_artwork_url TEXT,
-    release_date TEXT,
-    duration_ms INTEGER NOT NULL,
-    spotify_uri TEXT,
-    preview_url TEXT,                  -- URL preview Spotify da 30s se disponibile
-    ytdlp_video_id TEXT,               -- Risoluzione memorizzata da yt-dlp
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_tracks_spotify_id ON tracks(spotify_id);
-CREATE INDEX IF NOT EXISTS idx_tracks_isrc ON tracks(isrc);
-CREATE INDEX IF NOT EXISTS idx_tracks_ytdlp_id ON tracks(ytdlp_video_id);
-```
-
-### 2.3 Feature Audio Acustiche (Deterministica Essentia)
-Nessun file audio viene memorizzato; qui si salvano le feature numeriche estratte:
-```sql
-CREATE TABLE IF NOT EXISTS track_audio_features (
-    track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
-    bpm REAL,                          -- Es: 126.4
-    musical_key TEXT,                  -- Es: 'Am', 'C#', 'F'
-    camelot_key TEXT,                  -- Es: '8A', '11B' per harmonic mixing
-    scale TEXT,                        -- 'major' o 'minor'
-    key_confidence REAL,               -- 0.0 - 1.0
-    loudness_lufs REAL,                -- Integrated Loudness EBU R128 (es. -7.8)
-    loudness_range_lra REAL,           -- Gamma dinamica in LU
-    energy REAL,                       -- 0.0 - 1.0
-    danceability REAL,                 -- 0.0 - 1.0
-    valence REAL,                      -- 0.0 - 1.0 (positività musicale)
-    acousticness REAL,                 -- 0.0 - 1.0
-    instrumentalness REAL,             -- 0.0 - 1.0
-    vocal_ratio REAL,                  -- Percentuale di presenza vocale (da PENN/Essentia)
-    analyzed_at TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_audio_bpm ON track_audio_features(bpm);
-CREATE INDEX IF NOT EXISTS idx_audio_camelot ON track_audio_features(camelot_key);
-CREATE INDEX IF NOT EXISTS idx_audio_energy ON track_audio_features(energy);
-```
-
-### 2.4 Tassonomia dei Tag Multi-Modello
-Memorizza i tag semantici, tecnici e di mood generati da CLAP, Essentia EffNet o assegnati manualmente:
-```sql
-CREATE TABLE IF NOT EXISTS track_tags (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    tag_name TEXT NOT NULL,            -- Es: 'melodic-techno', 'peak-time', 'dark', 'golden-era-2014'
-    category TEXT NOT NULL,            -- 'technical', 'genre', 'mood', 'sensation', 'era', 'custom'
-    confidence REAL NOT NULL DEFAULT 1.0, -- Score da 0.0 a 1.0 (1.0 se manuale)
-    model_source TEXT NOT NULL,        -- 'manual', 'clap_zero_shot', 'essentia_effnet', 'mert', 'penn'
-    is_manual INTEGER NOT NULL DEFAULT 0, -- 1 se confermato/impostato dall'utente
-    created_at TEXT NOT NULL,
-    UNIQUE(track_id, tag_name, model_source)
-);
-
-CREATE INDEX IF NOT EXISTS idx_tags_track_id ON track_tags(track_id);
-CREATE INDEX IF NOT EXISTS idx_tags_tag_name ON track_tags(tag_name);
-CREATE INDEX IF NOT EXISTS idx_tags_category ON track_tags(category);
-```
-
-### 2.5 Embeddings Vettoriali e Log di Inferenza
-```sql
-CREATE TABLE IF NOT EXISTS track_embeddings (
-    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    model_name TEXT NOT NULL,          -- 'clap-laion-music', 'mert-v1-95m'
-    embedding_dim INTEGER NOT NULL,    -- 512 o 768
-    embedding BLOB NOT NULL,           -- Vettore float32 compresso/serializzato
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (track_id, model_name)
-);
-
-CREATE TABLE IF NOT EXISTS audio_analysis_runs (
-    id TEXT PRIMARY KEY,
-    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    status TEXT NOT NULL,              -- 'pending', 'streaming', 'analyzed', 'failed'
-    stream_duration_sec REAL,
-    inference_time_ms INTEGER,
-    error_message TEXT,
-    created_at TEXT NOT NULL
-);
-```
-
-### 2.6 Playlist e Ruoli (Target vs Intake)
-```sql
-CREATE TABLE IF NOT EXISTS playlists (
-    id TEXT PRIMARY KEY,               -- UUID locale o spotify_playlist_id
-    spotify_user_id TEXT NOT NULL REFERENCES spotify_users(spotify_id),
-    spotify_id TEXT UNIQUE,
-    name TEXT NOT NULL,
-    description TEXT,
-    role TEXT NOT NULL DEFAULT 'intake', -- 'target' (da tenere/arricchire) | 'intake' (da riorganizzare/scartare) | 'archive'
-    is_enabled INTEGER NOT NULL DEFAULT 1,
-    target_tags_profile TEXT,          -- JSON con i tag desiderati e pesi: {"melodic-techno": 0.8, "dark": 0.7}
-    target_bpm_min REAL,               -- Filtro facoltativo BPM minimo
-    target_bpm_max REAL,               -- Filtro facoltativo BPM massimo
-    target_camelot_keys TEXT,          -- Lista separata da virgole: "8A,8B,9A"
-    last_synced_snapshot_id TEXT,      -- Snapshot Spotify dell'ultimo sync valido
-    local_version INTEGER NOT NULL DEFAULT 1,
-    is_dirty INTEGER NOT NULL DEFAULT 0, -- 1 se ci sono modifiche locali non ancora inviate a Spotify
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_playlists_role ON playlists(role);
-CREATE INDEX IF NOT EXISTS idx_playlists_user ON playlists(spotify_user_id);
-```
-
-### 2.7 Elementi delle Playlist (Stato Locale e Tracciamento Modifiche)
-```sql
-CREATE TABLE IF NOT EXISTS playlist_items (
-    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
-    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    position INTEGER NOT NULL,
-    added_at TEXT NOT NULL,            -- Timestamp di aggiunta su Spotify o locale
-    is_deleted_locally INTEGER NOT NULL DEFAULT 0, -- Tombstone per rimozioni locali da propagare a Spotify
-    is_new_locally INTEGER NOT NULL DEFAULT 0,     -- 1 se inserito in locale e non ancora committato a Spotify
-    PRIMARY KEY (playlist_id, track_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_items_playlist ON playlist_items(playlist_id);
-CREATE INDEX IF NOT EXISTS idx_items_track ON playlist_items(track_id);
-```
-
-### 2.8 Registro Mutazioni e Gestione Conflitti (Pipeline 1)
-```sql
-CREATE TABLE IF NOT EXISTS pending_mutations (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
-    mutation_type TEXT NOT NULL,       -- 'ADD_TRACK', 'REMOVE_TRACK', 'REORDER'
-    track_id TEXT REFERENCES tracks(id),
-    position INTEGER,
-    payload TEXT,                      -- Dettagli aggiuntivi JSON
-    created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS sync_conflicts_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    playlist_id TEXT NOT NULL REFERENCES playlists(id),
-    conflict_type TEXT NOT NULL,       -- 'CONCURRENT_UPDATE', 'DELETED_REMOTELY', 'ADDED_BOTH'
-    track_id TEXT REFERENCES tracks(id),
-    remote_state TEXT NOT NULL,        -- JSON snapshot stato remoto
-    local_state TEXT NOT NULL,         -- JSON snapshot stato locale
-    resolution TEXT NOT NULL,          -- 'LOCAL_WINS', 'REMOTE_WINS', 'MERGED'
-    resolved_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS sync_runs (
-    id TEXT PRIMARY KEY,
-    spotify_user_id TEXT NOT NULL,
-    started_at TEXT NOT NULL,
-    completed_at TEXT,
-    status TEXT NOT NULL,              -- 'running', 'success', 'failed'
-    remote_changes_count INTEGER DEFAULT 0,
-    local_changes_pushed INTEGER DEFAULT 0,
-    conflicts_resolved INTEGER DEFAULT 0,
-    error_summary TEXT
-);
-```
-
-### 2.9 Coda Proposte & Curation Decision (Frontend)
-```sql
-CREATE TABLE IF NOT EXISTS proposals (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    source_playlist_id TEXT REFERENCES playlists(id),
-    target_playlist_id TEXT REFERENCES playlists(id),
-    confidence INTEGER NOT NULL,       -- Punteggio di match 0-100 basato sui tag
-    match_reasons TEXT NOT NULL,       -- Spiegazione JSON: ["BPM 126 compreso", "CLAP tag melodic-techno (0.84)"]
-    status TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'approved', 'rejected', 'applied'
-    created_at TEXT NOT NULL,
-    decided_at TEXT,
-    applied_at TEXT
-);
-
-CREATE INDEX IF NOT EXISTS idx_proposals_status ON proposals(status);
-CREATE INDEX IF NOT EXISTS idx_proposals_target ON proposals(target_playlist_id);
-```
+- **yt-dlp** (`docs/samples/ytdlp/`, 20 brani, solo metadati): 20/20 match; nessun brano con capitoli; sottotitoli in 7/20 (perlopiù video ufficiali); metadati musicali strutturati (`artist`/`track`/`album`) solo in 2/20. Testi e capitoli quindi **non** entrano nello schema v1: non sono una fonte affidabile. Del video si conservano solo `ytdlp_video_id`, `source_title` e `match_score`. URL firmati e header non vengono mai salvati: contengono l'IP dell'host.
+- **Modelli** (`docs/samples/models/`, `docs/eval/audio-benchmark.md`): l'output reale corrisponde alle colonne di `track_audio_features`. Generi EffNet top 5 e mood in JSON, tag CLAP in `track_tags`, embedding a 512 dimensioni.
+- **Spotify**: le forme dell'API 2026 (`/playlists/{id}/items` con campo `item`, `/me/library`) sono coperte dal fake e dai test. Il campionamento dei payload reali (`backend/scripts/sample_payloads.py` → `docs/samples/spotify/`) gira dopo il consenso OAuth (H2). Se emergono campi necessari, si aggiungono con la migrazione `003`.

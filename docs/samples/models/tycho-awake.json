@@ -1,0 +1,91 @@
+{
+  "status": "analyzed",
+  "video_id": "6XJBDX3Z0BY",
+  "video_title": "Tycho - Awake",
+  "match_score": 0.821,
+  "stream_duration_sec": 5.92,
+  "analyzer_version": "v1-essentia-effnet-clap",
+  "features": {
+    "bpm": 88.0,
+    "bpm_confidence": 3.945,
+    "musical_key": "C#",
+    "scale": "major",
+    "camelot_key": "3B",
+    "key_strength": 0.557,
+    "loudness_lufs": -5.31,
+    "loudness_range_lra": 1.27,
+    "danceability_dfa": 0.407
+  },
+  "genres": [
+    {
+      "label": "Electronic---Synth-pop",
+      "score": 0.2244
+    },
+    {
+      "label": "Electronic---Chillwave",
+      "score": 0.1685
+    },
+    {
+      "label": "Electronic---Downtempo",
+      "score": 0.1504
+    },
+    {
+      "label": "Electronic---Schranz",
+      "score": 0.1201
+    },
+    {
+      "label": "Pop---Indie Pop",
+      "score": 0.116
+    }
+  ],
+  "instrumentalness": 0.2388,
+  "danceability": 0.9658,
+  "moods": {
+    "happy": 0.147,
+    "sad": 0.0943,
+    "relaxed": 0.7338,
+    "aggressive": 0.143,
+    "party": 0.702
+  },
+  "clap_tags": [
+    {
+      "tag": "downtempo",
+      "category": "genre",
+      "confidence": 0.5128,
+      "similarity": 0.3026
+    },
+    {
+      "tag": "indie-electronic",
+      "category": "genre",
+      "confidence": 0.1567,
+      "similarity": 0.2631
+    },
+    {
+      "tag": "modern-mainstage",
+      "category": "era",
+      "confidence": 0.8196,
+      "similarity": 0.0737
+    },
+    {
+      "tag": "chill",
+      "category": "mood",
+      "confidence": 0.4046,
+      "similarity": 0.2449
+    },
+    {
+      "tag": "sunset-session",
+      "category": "sensation",
+      "confidence": 0.8259,
+      "similarity": 0.2653
+    },
+    {
+      "tag": "instrumental",
+      "category": "technical",
+      "confidence": 0.9879,
+      "similarity": 0.1122
+    }
+  ],
+  "embedding_dim": 512,
+  "inference_time_ms": 5734,
+  "peak_rss_mb": 1784.8
+}

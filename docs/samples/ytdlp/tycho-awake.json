@@ -1,0 +1,51 @@
+{
+  "id": "6XJBDX3Z0BY",
+  "title": "Tycho - Awake",
+  "fulltitle": "Tycho - Awake",
+  "channel": "andyEITS",
+  "channel_id": "UCSzB4pACRsP5u7tC6mGkjJg",
+  "uploader": "andyEITS",
+  "duration": 284,
+  "upload_date": "20131014",
+  "release_year": null,
+  "categories": [
+    "Music"
+  ],
+  "tags": [
+    "Tycho",
+    "Awake",
+    "Electronic",
+    "IDM",
+    "Ambient"
+  ],
+  "view_count": 2707034,
+  "like_count": 28965,
+  "age_limit": 0,
+  "live_status": "not_live",
+  "availability": "public",
+  "chapters": null,
+  "language": "en",
+  "acodec": "opus",
+  "abr": 136.557,
+  "asr": 48000,
+  "audio_channels": 2,
+  "format_id": "251",
+  "ext": "webm",
+  "description_head": "Artist: Tycho\nSong: Awake\nAlbum: Awake\nYear: 2014",
+  "subtitles_languages": [],
+  "automatic_captions_languages": 157,
+  "has_lyrics_in_description": false,
+  "_match": {
+    "query": "Tycho - Awake",
+    "score": 0.821,
+    "title": "Tycho - Awake"
+  },
+  "_dropped": [
+    "url",
+    "http_headers",
+    "formats",
+    "requested_formats",
+    "thumbnails",
+    "manifest_url"
+  ]
+}

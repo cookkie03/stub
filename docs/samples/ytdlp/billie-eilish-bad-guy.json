@@ -1,0 +1,70 @@
+{
+  "id": "DyDfgMOUjCI",
+  "title": "Billie Eilish - bad guy",
+  "fulltitle": "Billie Eilish - bad guy",
+  "channel": "Billie Eilish",
+  "channel_id": "UCDGmojLIoWpXok597xYo8cg",
+  "uploader": "Billie Eilish",
+  "channel_is_verified": true,
+  "duration": 206,
+  "upload_date": "20190329",
+  "release_year": null,
+  "categories": [
+    "Music"
+  ],
+  "tags": [
+    "Billie",
+    "Eilish",
+    "bad",
+    "guy",
+    "Darkroom",
+    "Alternative",
+    "ビリー・アイリッシュ",
+    "빌리 아일리시",
+    "怪奇比莉",
+    "比莉艾莉什",
+    "한글자막",
+    "日本語字幕",
+    "subtítulos en español",
+    "Türkçe Altyazılı",
+    "Phụ đề tiếng Việt",
+    "Subtitles in Tagalog",
+    "Teks dalam Bahasa Indonesia",
+    "उपशीर्षक हिंदी में",
+    "Sarikata Dalam Bahasa Malaysia",
+    "คำบรรยายภาษาไทย"
+  ],
+  "view_count": 1363068180,
+  "like_count": 18843661,
+  "age_limit": 0,
+  "live_status": "not_live",
+  "availability": "public",
+  "chapters": null,
+  "language": null,
+  "acodec": "opus",
+  "abr": 145.134,
+  "asr": 48000,
+  "audio_channels": 2,
+  "format_id": "251",
+  "ext": "webm",
+  "description_head": "Listen to \"bad guy\" from the debut album \"WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?\", out now: http://smarturl.it/BILLIEALBUM\n\nListen to “Happier Than Ever”, out now: https://BillieEilish.lnk.to/HappierThanEver\n\nFollow Billie Eilish:\nInstagram: https://BillieEilish.lnk.to/Instagram\nFacebook: https://",
+  "subtitles_languages": [
+    "en-nP7-2PuUl7o",
+    "ja"
+  ],
+  "automatic_captions_languages": 2,
+  "has_lyrics_in_description": true,
+  "_match": {
+    "query": "Billie Eilish - bad guy",
+    "score": 0.934,
+    "title": "Billie Eilish - bad guy"
+  },
+  "_dropped": [
+    "url",
+    "http_headers",
+    "formats",
+    "requested_formats",
+    "thumbnails",
+    "manifest_url"
+  ]
+}
