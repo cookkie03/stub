@@ -148,17 +148,35 @@ def sync_liked(database: Database, client: SpotifyClient, user_id: str, sync_id:
                                  "owner_name": None, "is_owned": True, "item_total": total}, sync_id)
         known = [(r["track_id"], r["added_at"]) for r in db.execute(
             "SELECT track_id, added_at FROM playlist_items WHERE playlist_id=? ORDER BY position", (liked["id"],))]
-        fresh = _read_entries(db, client.pages("/me/tracks"), stats, stop_at={t for t, _ in known}) if known else []
-        if not known or len(known) + len(fresh) != total:
-            fresh = _read_entries(db, client.pages("/me/tracks"), {"new_tracks": 0} if known else stats)
-            merged = fresh
-        else:
+    # Pages are fetched with no transaction open: a write lock held across network calls stalls the Board.
+    known_ids = {t for t, _ in known}
+    head = _take_until(client.pages("/me/tracks"), known_ids) if known else []
+    full = None
+    if not known or len(known) + len(head) != total:
+        full = list(client.pages("/me/tracks"))
+    with database.session() as db:
+        if full is None:
+            fresh = _read_entries(db, head, stats, stop_at=known_ids)
             merged = fresh + known
+        else:
+            fresh = _read_entries(db, full, {"new_tracks": 0} if known else stats)
+            merged = fresh
         stats["removed_items"] += _replace_items(db, liked["id"], merged, sync_id)
         db.execute("UPDATE playlists SET item_total=?, snapshot_id=? WHERE id=?", (len(merged), f"liked-{len(merged)}", liked["id"]))
         classify(db, liked["id"])
         stats["saved_tracks"] = len(merged)
         stats["playlist_items"] += len(fresh)
+
+
+def _take_until(pages, known_ids: set[str]) -> list[dict]:
+    """Newest-first entries up to the first already-known track (not included)."""
+    out = []
+    for entry in pages:
+        track = entry.get("item") or entry.get("track") or {}
+        if track.get("id") in known_ids:
+            break
+        out.append(entry)
+    return out
 
 
 def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync_id: str, stats: dict) -> None:
@@ -185,8 +203,9 @@ def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync
             if unchanged:
                 backfill -= 1
         # Read outside the write transaction, then store items + snapshot atomically.
+        raw = list(client.pages(f"/playlists/{playlist_id}/items"))
         with database.session() as db:
-            entries = _read_entries(db, client.pages(f"/playlists/{playlist_id}/items"), stats, adders=True)
+            entries = _read_entries(db, raw, stats, adders=True)
             stats["removed_items"] += _replace_items(db, local["id"], entries, sync_id)
             db.execute("UPDATE playlists SET snapshot_id=?, item_total=? WHERE id=?", (snapshot, len(entries), local["id"]))
             classify(db, local["id"])
