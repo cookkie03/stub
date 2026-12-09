@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sys
+import time
 from datetime import UTC, datetime
 
 from . import auth, backup, proposals, sync
@@ -63,7 +64,16 @@ def start(settings: Settings, database: Database, jobs: Jobs) -> None:
     log.info("scheduler started", extra={"job": "scheduler"})
 
 
-def _regenerate_all(database: Database) -> int:
+REGENERATE_EVERY = 300  # s: new analyses refine proposals a little at a time; the full re-rank costs seconds
+_last_regenerate = 0.0
+
+
+def _regenerate_all(database: Database, force: bool = False) -> int:
+    """Re-rank every user's Inbox, at most once per REGENERATE_EVERY when triggered by the audio worker."""
+    global _last_regenerate
+    if not force and time.monotonic() - _last_regenerate < REGENERATE_EVERY:
+        return 0
+    _last_regenerate = time.monotonic()
     with database.session() as db:
         users = [r[0] for r in db.execute("SELECT spotify_id FROM spotify_users")]
     return sum(proposals.regenerate(database, uid) for uid in users)

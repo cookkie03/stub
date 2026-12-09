@@ -246,6 +246,31 @@ test('sorting and filters on every list, persisted across reloads', async ({ pag
   await page.screenshot({ path: 'docs/ui/settings-origin-1440.png' })
 })
 
+test('board: keys never wait for a slow server', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/__e2e/login')
+  await page.route('**/api/proposals/*', async route => {
+    if (route.request().method() === 'PATCH') await new Promise(r => setTimeout(r, 1500))
+    await route.continue()
+  })
+  const card = page.locator('.focus-card')
+  const counter = card.locator('.label').first()
+  await expect(card).toBeVisible()
+  const total = Number((await counter.textContent()).split('/')[1].split('·')[0].trim())
+  const started = Date.now()
+  await page.keyboard.press('x')
+  await page.keyboard.press('x')
+  await expect(counter).toContainText(`/ ${total - 2}`)
+  expect(Date.now() - started).toBeLessThan(1000)  // both decisions shown before the first save even returned
+  await expect(counter).toContainText('salvo')
+  await page.keyboard.press('u')
+  await page.keyboard.press('u')
+  await expect(counter).toContainText(`/ ${total}`)
+  await expect(counter).not.toContainText('salvo', { timeout: 10000 })
+  await page.reload()  // the server agrees once the queue drained: nothing was lost or doubled
+  await expect(page.locator('.focus-card .label').first()).toContainText(`/ ${total}`)
+})
+
 test('mobile 390: board and library stay usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/__e2e/login')

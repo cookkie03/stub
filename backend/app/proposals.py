@@ -24,41 +24,51 @@ def intake_candidates(db: sqlite3.Connection, user_id: str) -> list[sqlite3.Row]
 
 
 def regenerate(database: Database, user_id: str) -> int:
-    """Create proposals for new candidates and refresh pending ones; returns how many were created."""
-    created = 0
-    with database.session() as db:
+    """Create proposals for new candidates and refresh pending ones; returns how many were created.
+
+    Ranking takes seconds on a real library, so it runs on a read-only snapshot (WAL: no lock held). Only the rows
+    that actually change are then written in one short transaction, which re-checks ``status='pending'`` so a
+    decision made in the meantime always wins. The Board's writes never wait behind the matching engine.
+    """
+    with database.session() as db:  # reads only: no write transaction is opened
         engine = matching.Engine.load(db, user_id)
         if not engine.targets:
             return 0
         existing = {(r["track_id"], r["source_playlist_id"]): r for r in db.execute(
-            "SELECT id, track_id, source_playlist_id, status FROM proposals WHERE spotify_user_id=?", (user_id,))}
+            """SELECT id, track_id, source_playlist_id, status, target_playlist_id, confidence, match_reasons, alternatives
+               FROM proposals WHERE spotify_user_id=?""", (user_id,))}
         candidates = intake_candidates(db, user_id)
-        live = {(c["track_id"], c["source_id"]) for c in candidates}
-        for key, row in existing.items():  # already in a Target, or the source is no longer an Inbox: nothing to decide
-            if row["status"] == "pending" and key not in live:
-                db.execute("DELETE FROM proposals WHERE id=?", (row["id"],))
-        for cand in candidates:
-            key = (cand["track_id"], cand["source_id"])
-            row = existing.get(key)
-            if row and row["status"] != "pending":
-                continue
-            ranked = engine.rank(cand["track_id"])
-            best = ranked[0] if ranked else None
-            stamp = now()
-            if not best or best.confidence < MIN_CONFIDENCE:
-                if row:
-                    db.execute("DELETE FROM proposals WHERE id=?", (row["id"],))
-                continue
-            reasons = json.dumps(best.reasons, ensure_ascii=False)
-            alternatives = json.dumps([{"playlist_id": r.playlist_id, "confidence": r.confidence} for r in ranked[1:4]])
+    live = {(c["track_id"], c["source_id"]) for c in candidates}
+    deletes = [row["id"] for key, row in existing.items() if row["status"] == "pending" and key not in live]
+    updates, inserts = [], []
+    for cand in candidates:
+        key = (cand["track_id"], cand["source_id"])
+        row = existing.get(key)
+        if row and row["status"] != "pending":
+            continue
+        ranked = engine.rank(cand["track_id"])
+        best = ranked[0] if ranked else None
+        if not best or best.confidence < MIN_CONFIDENCE:
             if row:
-                db.execute("""UPDATE proposals SET target_playlist_id=?, confidence=?, match_reasons=?, alternatives=?, updated_at=?
-                              WHERE id=?""", (best.playlist_id, best.confidence, reasons, alternatives, stamp, row["id"]))
-            else:
-                db.execute(
-                    """INSERT INTO proposals(spotify_user_id, track_id, source_playlist_id, target_playlist_id, confidence,
-                         match_reasons, alternatives, status, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
-                    (user_id, cand["track_id"], cand["source_id"], best.playlist_id, best.confidence, reasons, alternatives, stamp, stamp))
-                created += 1
-    return created
+                deletes.append(row["id"])
+            continue
+        reasons = json.dumps(best.reasons, ensure_ascii=False)
+        alternatives = json.dumps([{"playlist_id": r.playlist_id, "confidence": r.confidence} for r in ranked[1:4]])
+        values = (best.playlist_id, best.confidence, reasons, alternatives)
+        if row:
+            if (row["target_playlist_id"], row["confidence"], row["match_reasons"], row["alternatives"]) != values:
+                updates.append((*values, row["id"]))
+        else:
+            inserts.append((cand["track_id"], cand["source_id"], *values))
+    stamp = now()
+    with database.session() as db:
+        db.executemany("DELETE FROM proposals WHERE id=? AND status='pending'", [(i,) for i in deletes])
+        db.executemany("""UPDATE proposals SET target_playlist_id=?, confidence=?, match_reasons=?, alternatives=?, updated_at=?
+                          WHERE id=? AND status='pending'""", [(*u[:4], stamp, u[4]) for u in updates])
+        before = db.total_changes
+        db.executemany(
+            """INSERT OR IGNORE INTO proposals(spotify_user_id, track_id, source_playlist_id, target_playlist_id, confidence,
+                 match_reasons, alternatives, status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+            [(user_id, *i, stamp, stamp) for i in inserts])
+        return db.total_changes - before
