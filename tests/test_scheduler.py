@@ -47,3 +47,18 @@ def test_daily_schedules_next_run():
     time.sleep(0.05)
     assert jobs.state["backup"]["next_run"].endswith("04:00:00")
     jobs.stop()
+
+
+def test_rate_limit_is_logged_as_one_line(caplog):
+    from backend.app.scheduler import Jobs
+    from backend.app.spotify_client import SpotifyError
+
+    def limited():
+        raise SpotifyError(429, "attendi", 5400, 429)
+
+    jobs = Jobs()
+    with caplog.at_level("WARNING", logger="curator.scheduler"):
+        assert jobs.run_locked("sync:u", limited) is False
+    record = caplog.records[-1]
+    assert record.levelname == "WARNING" and record.exc_info is None
+    assert "attendi" in jobs.state["sync:u"]["last_error"]
