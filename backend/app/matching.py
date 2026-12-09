@@ -3,8 +3,10 @@
 A profile holds the CLAP centroid and member embeddings, the BPM band (p10-p90),
 the Camelot distribution, tag and genre frequencies and recurring artists. A track
 is scored against every Target with a weighted mean of the components that have
-data on both sides; ``confidence`` is the softmax share of the best Target, so it
-drops when two Targets are equally plausible. Rejected (track, Target) pairs are
+data on both sides. ``confidence`` is a calibrated probability that the best Target is
+right (D033): a logistic model on the softmax share, the score, the margin over the
+runner-up and the evidence coverage, fitted by leave-one-out on the user's own Targets.
+A track matched only on artist overlap therefore no longer reads as 100%. Rejected (track, Target) pairs are
 never proposed again; past approvals of the same artist into a Target help.
 """
 from __future__ import annotations
@@ -23,6 +25,21 @@ WEIGHTS_FILE = Path(__file__).with_name("matching_weights.json")
 DEFAULT_WEIGHTS = {"clap": 0.40, "artist": 0.20, "tags": 0.12, "genre": 0.10, "bpm": 0.08, "key": 0.05, "history": 0.05}
 TEMPERATURE = 0.08
 KNN = 5
+
+
+SIGNALS = ("clap", "artist", "tags", "genre", "bpm", "key")  # history is a bonus, not evidence about the sound
+
+
+def calibration_features(share: float, score: float, margin: float, coverage: float) -> list[float]:
+    share = min(max(share, 1e-6), 1 - 1e-6)
+    return [math.log(share / (1 - share)), score, margin, coverage, score * coverage]
+
+
+def calibrated(features: list[float], model: dict | None) -> float | None:
+    if not model:
+        return None
+    z = model["intercept"] + sum(c * f for c, f in zip(model["coef"], features, strict=True))
+    return 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
 
 
 def load_weights() -> dict[str, float]:
@@ -88,6 +105,8 @@ class Ranked:
     confidence: int
     reasons: list[str]
     components: dict[str, float]
+    share: float = 0.0
+    coverage: float = 0.0
 
 
 def build_profile(playlist_id: int, name: str, members: list[TrackData], override: dict | None = None) -> Profile:
@@ -236,8 +255,22 @@ class Engine:
         top = max(s for _, s, _, _ in results)
         exps = [math.exp((s - top) / temperature) for _, s, _, _ in results]
         total = sum(exps)
-        ranked = [Ranked(p.playlist_id, p.name, s, round(100 * e / total) if s > 0 else 0, r or ["Nessun segnale forte"], c)
-                  for (p, s, c, r), e in zip(results, exps, strict=True)]
+        shares = [e / total for e in exps]
+        possible = sum(self.weights.get(k, 0.0) for k in SIGNALS) or 1.0
+        coverages = [sum(self.weights.get(k, 0.0) for k in c if k in SIGNALS) / possible for _, _, c, _ in results]
+        order = sorted(range(len(results)), key=lambda i: -results[i][1])
+        best = order[0]
+        runner = results[order[1]][1] if len(order) > 1 else 0.0
+        features = calibration_features(shares[best], results[best][1], results[best][1] - runner, coverages[best])
+        p_best = calibrated(features, self.weights.get("calibration"))
+        if p_best is None:  # uncalibrated: plain softmax share
+            p_best = shares[best]
+        rest = 1.0 - shares[best]
+        ranked = []
+        for i, (p, s, c, r) in enumerate(results):
+            prob = p_best if i == best else (shares[i] * (1.0 - p_best) / rest if rest > 1e-9 else 0.0)
+            ranked.append(Ranked(p.playlist_id, p.name, s, round(100 * prob) if s > 0 else 0, r or ["Nessun segnale forte"], c,
+                                 shares[i], coverages[i]))
         return sorted(ranked, key=lambda r: -r.score)
 
 
@@ -262,29 +295,36 @@ def load_tracks(db: sqlite3.Connection) -> dict[str, TrackData]:
     return tracks
 
 
-def leave_one_out(engine: Engine) -> dict:
-    """Hide each Target member from its own profile and check where its Target ranks."""
-    total = top1 = top3 = 0
-    per_target: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+def held_out(engine: Engine, sample: int | None = None, seed: int = 0):
+    """(profile, held track, ranking without it) for each Target member; ``sample`` caps members per Target."""
+    rng = np.random.default_rng(seed)
     by_id = {p.playlist_id: p for p in engine.targets}
     for profile in engine.targets:
         members = [engine.tracks[m] for m in profile.members if m in engine.tracks]
         if len(members) < 3:
             continue
-        for held in members:
+        chosen = members if not sample or len(members) <= sample else [members[i] for i in sorted(rng.choice(len(members), sample, replace=False))]
+        for held in chosen:
             reduced = build_profile(profile.playlist_id, profile.name, [m for m in members if m.id != held.id])
             others = [p for pid, p in by_id.items() if pid != profile.playlist_id]
-            ranked = engine.rank(held.id, [reduced, *others], ignore_history=True)
-            ids = [r.playlist_id for r in ranked]
-            total += 1
-            stats = per_target[profile.name]
-            stats[0] += 1
-            if ids[:1] == [profile.playlist_id]:
-                top1 += 1
-                stats[1] += 1
-            if profile.playlist_id in ids[:3]:
-                top3 += 1
-                stats[2] += 1
+            yield profile, held, engine.rank(held.id, [reduced, *others], ignore_history=True)
+
+
+def leave_one_out(engine: Engine, sample: int | None = None) -> dict:
+    """Hide each Target member from its own profile and check where its Target ranks."""
+    total = top1 = top3 = 0
+    per_target: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+    for profile, _, ranked in held_out(engine, sample):
+        ids = [r.playlist_id for r in ranked]
+        total += 1
+        stats = per_target[profile.name]
+        stats[0] += 1
+        if ids[:1] == [profile.playlist_id]:
+            top1 += 1
+            stats[1] += 1
+        if profile.playlist_id in ids[:3]:
+            top3 += 1
+            stats[2] += 1
     return {"n": total, "top1": top1 / total if total else 0.0, "top3": top3 / total if total else 0.0,
             "targets": len(engine.targets),
             "per_target": {k: {"n": v[0], "top1": v[1] / v[0], "top3": v[2] / v[0]} for k, v in per_target.items()}}
