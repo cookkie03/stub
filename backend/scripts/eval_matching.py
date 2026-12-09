@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 
 from backend.app import matching  # noqa: E402
 from backend.app.matching import (  # noqa: E402
+    COVERAGE_GROUPS,
     Engine,
     TrackData,
     build_profile,
@@ -158,6 +159,26 @@ def ece(conf: np.ndarray, hit: np.ndarray, bins: int = 10) -> tuple[float, list[
     return float(err), table
 
 
+def fit_groups(x: np.ndarray, y: np.ndarray) -> dict:
+    """One logistic per evidence group (COVERAGE_GROUPS), with the p1-p99 feature range for clamping.
+    Groups with few samples or a single class fall back to their base rate."""
+    groups, floor = [], 0.0
+    for ceiling in COVERAGE_GROUPS:
+        mask = (x[:, 3] >= floor) & (x[:, 3] < ceiling)
+        xs, ys = x[mask], y[mask]
+        lo = np.percentile(xs, 1, axis=0) if len(xs) else np.zeros(x.shape[1])
+        hi = np.percentile(xs, 99, axis=0) if len(xs) else np.ones(x.shape[1])
+        if len(xs) >= 50 and 0 < ys.mean() < 1:
+            fit = fit_logistic(np.clip(xs, lo, hi), ys, l2=1.0)
+        else:
+            rate = float(np.clip(ys.mean() if len(ys) else 0.5, 0.02, 0.98))
+            fit = {"intercept": round(math.log(rate / (1 - rate)), 6), "coef": [0.0] * x.shape[1]}
+        groups.append({"max_coverage": ceiling, "n": int(len(xs)), **fit,
+                       "lo": [round(float(v), 6) for v in lo], "hi": [round(float(v), 6) for v in hi]})
+        floor = ceiling
+    return {"groups": groups}
+
+
 def calibrate(samples) -> dict:
     """Fit on all samples; report ECE out-of-fold (two folds by index parity) so the number is not self-graded."""
     x = np.array([f for f, _, _ in samples], dtype=float)
@@ -167,14 +188,17 @@ def calibrate(samples) -> dict:
     idx = np.arange(len(y))
     for fold in (0, 1):
         train, test = idx % 2 != fold, idx % 2 == fold
-        model = fit_logistic(x[train], y[train])
+        model = fit_groups(x[train], y[train])
         oof[test] = [calibrated(list(row), model) for row in x[test]]
-    model = fit_logistic(x, y)
+    model = fit_groups(x, y)
     before, table_before = ece(share, y)
     after, table = ece(oof, y)
+    groups = [{"evidenza": "solo artista" if g["max_coverage"] < 1 else "con audio", "n": g["n"],
+               "accuracy": float(y[(x[:, 3] < g["max_coverage"]) & (x[:, 3] >= (0 if i == 0 else COVERAGE_GROUPS[i - 1]))].mean())
+               if g["n"] else None} for i, g in enumerate(model["groups"])]
     return {"model": model, "ece_before": before, "ece": after, "table": table, "table_before": table_before,
             "share_at_100": float((share >= 0.995).mean()), "calibrated_at_100": float((oof >= 0.995).mean()),
-            "accuracy": float(y.mean())}
+            "max_calibrated": float(oof.max()) if len(oof) else 0.0, "accuracy": float(y.mean()), "groups": groups}
 
 
 def ablation(build, sample: int | None = None) -> dict[str, dict]:
@@ -214,7 +238,12 @@ def report(name: str, result: dict, abl: dict, calib: dict, gen: dict | None, pa
               "margine sulla seconda e copertura delle evidenze. ECE misurato fuori campione (due fold).", "",
               f"- Accuratezza top-1 del campione: **{calib['accuracy']:.0%}**",
               f"- ECE: **{calib['ece']:.3f}** calibrata, contro {calib['ece_before']:.3f} con la sola quota softmax",
-              f"- Proposte al 100%: {calib['calibrated_at_100']:.0%} calibrate, contro {calib['share_at_100']:.0%} prima", "",
+              f"- Proposte al 100%: {calib['calibrated_at_100']:.0%} calibrate, contro {calib['share_at_100']:.0%} prima; "
+              f"fiducia massima {calib['max_calibrated']:.0%}", "",
+              "Calibrazione separata per tipo di evidenza (le due popolazioni hanno accuratezze molto diverse):", "",
+              "| Evidenza | n | accuratezza top-1 |", "|---|---|---|",
+              *[f"| {g['evidenza']} | {g['n']} | {g['accuracy']:.0%} |" if g["accuracy"] is not None else f"| {g['evidenza']} | 0 | — |"
+                for g in calib["groups"]], "",
               "| Fiducia | n | fiducia media | accuratezza |", "|---|---|---|---|"]
     lines += [f"| {b['bin']} | {b['n']} | {b['confidence']:.0%} | {b['accuracy']:.0%} |" for b in calib["table"]]
     lines += ["", "Prima della calibrazione (quota softmax):", "", "| Fiducia | n | fiducia media | accuratezza |", "|---|---|---|---|"]
