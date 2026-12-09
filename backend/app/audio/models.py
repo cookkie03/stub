@@ -30,7 +30,10 @@ def clap_enabled() -> bool:
 
 @cache
 def _effnet():
+    import essentia
     import essentia.standard as es
+
+    essentia.log.warningActive = False  # "No network created" spam on every TF call
 
     return es.TensorflowPredictEffnetDiscogs(graphFilename=str(ESSENTIA_DIR / "discogs-effnet-bs64-1.pb"),
                                              output="PartitionedCall:1")
@@ -68,6 +71,7 @@ def effnet(audio16: np.ndarray) -> dict:
 
 
 TEXT_PREFIXES = ("text_branch.", "text_transform.", "text_projection.")
+AUDIO_PREFIXES = ("audio_branch.", "audio_transform.", "audio_projection.")
 
 
 def _load_clap(text: bool):
@@ -83,11 +87,13 @@ def _load_clap(text: bool):
     module = laion_clap.CLAP_Module(enable_fusion=False, amodel="HTSAT-base")
     state = torch.load(CLAP_CKPT, map_location="cpu", weights_only=True, mmap=True)
     state.pop("text_branch.embeddings.position_ids", None)
-    if not text:
-        for name in ("text_branch", "text_transform", "text_projection"):
-            if hasattr(module.model, name):
-                setattr(module.model, name, torch.nn.Identity())
-        state = {k: v for k, v in state.items() if not k.startswith(TEXT_PREFIXES)}
+    # Each process keeps only the branch it uses: audio for the worker, text for the vocabulary child.
+    drop = TEXT_PREFIXES if not text else AUDIO_PREFIXES
+    for prefix in drop:
+        name = prefix.rstrip(".")
+        if hasattr(module.model, name):
+            setattr(module.model, name, torch.nn.Identity())
+    state = {k: v for k, v in state.items() if not k.startswith(drop)}
     module.model.load_state_dict(state, strict=False, assign=True)
     del state
     module.model.eval()

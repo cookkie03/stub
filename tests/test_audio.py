@@ -379,3 +379,28 @@ def test_analyze_pcm_and_unmatched_with_stubs(monkeypatch):
     monkeypatch.setattr(streamer, "find_match", lambda *a: None)
     assert analyzer.analyze({"title": "x", "artists": ["y"]}, [])["status"] == "unmatched"
     assert analyzer.peak_rss_mb() > 0
+
+
+def test_analyzer_process_recycles_above_rss_budget_and_on_crash():
+    class Conn:
+        def __init__(self, reply): self.reply = reply
+        def send(self, job): pass
+        def poll(self, timeout): return True
+        def recv(self):
+            if self.reply is None:
+                raise EOFError
+            return self.reply
+
+    class Alive:
+        killed = False
+        def is_alive(self): return True
+        def kill(self): Alive.killed = True
+
+    proc = worker.AnalyzerProcess()
+    proc.proc, proc.conn = Alive(), Conn({"status": "analyzed", "peak_rss_mb": worker.RECYCLE_RSS_MB + 1})
+    assert proc.run({"track": {}})["status"] == "analyzed" and proc.proc is None and Alive.killed
+    proc.proc, proc.conn = Alive(), Conn({"status": "analyzed", "peak_rss_mb": 1200.0})
+    proc.run({"track": {}})
+    assert proc.proc is not None
+    proc.conn = Conn(None)
+    assert "terminato" in proc.run({"track": {}})["error"] and proc.proc is None
