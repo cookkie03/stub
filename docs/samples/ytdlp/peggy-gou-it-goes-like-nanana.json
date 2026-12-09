@@ -1,0 +1,57 @@
+{
+  "id": "tyd-Vs0MHH4",
+  "title": "[It Goes Like] Nanana",
+  "fulltitle": "[It Goes Like] Nanana",
+  "channel": "Peggy Gou",
+  "channel_id": "UConl7T_sh6sQCwYe8WrQNbQ",
+  "uploader": "Peggy Gou",
+  "channel_is_verified": true,
+  "duration": 368,
+  "upload_date": "20230928",
+  "release_date": "20230929",
+  "release_year": 2023,
+  "artist": "Peggy Gou",
+  "artists": [
+    "Peggy Gou"
+  ],
+  "creator": "Peggy Gou",
+  "track": "[It Goes Like] Nanana",
+  "album": "(It Goes Like) Nanana",
+  "categories": [
+    "Music"
+  ],
+  "tags": [
+    "Peggy Gou",
+    "(It Goes Like) Nanana"
+  ],
+  "view_count": 20643301,
+  "like_count": 147788,
+  "age_limit": 0,
+  "live_status": "not_live",
+  "availability": "public",
+  "chapters": null,
+  "language": null,
+  "acodec": "opus",
+  "abr": 122.742,
+  "asr": 48000,
+  "audio_channels": 2,
+  "format_id": "251",
+  "ext": "webm",
+  "description_head": "Provided to YouTube by Beggars Group Digital Ltd.\n\n[It Goes Like] Nanana · Peggy Gou\n\n(It Goes Like) Nanana\n\n℗ 2023 XL Recordings Ltd\n\nReleased on: 2023-09-29\n\nEngineer, Programmer, Producer, Associated  Performer, Mixing Engineer: Peggy Gou\nEngineer: Matt Colton\nMusic  Publisher: Kobalt Music Publi",
+  "subtitles_languages": [],
+  "automatic_captions_languages": 0,
+  "has_lyrics_in_description": false,
+  "_match": {
+    "query": "Peggy Gou - (It Goes Like) Nanana",
+    "score": 0.883,
+    "title": "[It Goes Like] Nanana"
+  },
+  "_dropped": [
+    "url",
+    "http_headers",
+    "formats",
+    "requested_formats",
+    "thumbnails",
+    "manifest_url"
+  ]
+}

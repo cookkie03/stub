@@ -1,0 +1,85 @@
+{
+  "status": "analyzed",
+  "video_id": "DNT9wk_mC9o",
+  "video_title": "Bonobo 'Kerala'",
+  "match_score": 0.825,
+  "stream_duration_sec": 6.03,
+  "analyzer_version": "v1-essentia-effnet-clap",
+  "features": {
+    "bpm": 125.0,
+    "bpm_confidence": 3.431,
+    "musical_key": "G",
+    "scale": "minor",
+    "camelot_key": "6A",
+    "key_strength": 0.846,
+    "loudness_lufs": -13.36,
+    "loudness_range_lra": 2.87,
+    "danceability_dfa": 0.554
+  },
+  "genres": [
+    {
+      "label": "Electronic---House",
+      "score": 0.276
+    },
+    {
+      "label": "Electronic---Deep House",
+      "score": 0.2339
+    },
+    {
+      "label": "Electronic---Techno",
+      "score": 0.1278
+    },
+    {
+      "label": "Electronic---Minimal Techno",
+      "score": 0.092
+    },
+    {
+      "label": "Electronic---Downtempo",
+      "score": 0.0892
+    }
+  ],
+  "instrumentalness": 0.6186,
+  "danceability": 0.9987,
+  "moods": {
+    "happy": 0.201,
+    "sad": 0.1603,
+    "relaxed": 0.6761,
+    "aggressive": 0.0227,
+    "party": 0.6964
+  },
+  "clap_tags": [
+    {
+      "tag": "downtempo",
+      "category": "genre",
+      "confidence": 0.7984,
+      "similarity": 0.3998
+    },
+    {
+      "tag": "chill",
+      "category": "mood",
+      "confidence": 0.6762,
+      "similarity": 0.3045
+    },
+    {
+      "tag": "deep-focus",
+      "category": "sensation",
+      "confidence": 0.3951,
+      "similarity": 0.2865
+    },
+    {
+      "tag": "sunset-session",
+      "category": "sensation",
+      "confidence": 0.3274,
+      "similarity": 0.2802
+    },
+    {
+      "tag": "instrumental",
+      "category": "technical",
+      "confidence": 0.9704,
+      "similarity": 0.0944
+    }
+  ],
+  "embedding_dim": 512,
+  "inference_time_ms": 5803,
+  "peak_rss_mb": 1784.6
+}

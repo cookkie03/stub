@@ -1,0 +1,109 @@
+{
+  "status": "analyzed",
+  "video_id": "DoU6DAcL1_M",
+  "video_title": "MK & Dom Dolla - Rhyme Dust",
+  "match_score": 0.798,
+  "stream_duration_sec": 5.82,
+  "analyzer_version": "v1-essentia-effnet-clap",
+  "features": {
+    "bpm": 127.9,
+    "bpm_confidence": 2.945,
+    "musical_key": "G",
+    "scale": "minor",
+    "camelot_key": "6A",
+    "key_strength": 0.513,
+    "loudness_lufs": -7.38,
+    "loudness_range_lra": 7.66,
+    "danceability_dfa": 0.521
+  },
+  "genres": [
+    {
+      "label": "Electronic---House",
+      "score": 0.3808
+    },
+    {
+      "label": "Electronic---Electro House",
+      "score": 0.1683
+    },
+    {
+      "label": "Electronic---Techno",
+      "score": 0.1517
+    },
+    {
+      "label": "Electronic---Bassline",
+      "score": 0.1464
+    },
+    {
+      "label": "Electronic---Progressive House",
+      "score": 0.0966
+    }
+  ],
+  "instrumentalness": 0.4035,
+  "danceability": 0.9996,
+  "moods": {
+    "happy": 0.4717,
+    "sad": 0.035,
+    "relaxed": 0.1016,
+    "aggressive": 0.4061,
+    "party": 0.9911
+  },
+  "clap_tags": [
+    {
+      "tag": "tech-house",
+      "category": "genre",
+      "confidence": 0.2802,
+      "similarity": 0.3587
+    },
+    {
+      "tag": "house",
+      "category": "genre",
+      "confidence": 0.2394,
+      "similarity": 0.3534
+    },
+    {
+      "tag": "progressive-house",
+      "category": "genre",
+      "confidence": 0.1595,
+      "similarity": 0.3399
+    },
+    {
+      "tag": "golden-era-edm",
+      "category": "era",
+      "confidence": 0.9886,
+      "similarity": 0.4054
+    },
+    {
+      "tag": "aggressive",
+      "category": "mood",
+      "confidence": 0.3705,
+      "similarity": 0.1854
+    },
+    {
+      "tag": "hypnotic",
+      "category": "mood",
+      "confidence": 0.3597,
+      "similarity": 0.1844
+    },
+    {
+      "tag": "euphoric",
+      "category": "mood",
+      "confidence": 0.2528,
+      "similarity": 0.1727
+    },
+    {
+      "tag": "groove",
+      "category": "sensation",
+      "confidence": 0.9968,
+      "similarity": 0.3954
+    },
+    {
+      "tag": "vocal-heavy",
+      "category": "technical",
+      "confidence": 0.9273,
+      "similarity": 0.1333
+    }
+  ],
+  "embedding_dim": 512,
+  "inference_time_ms": 6320,
+  "peak_rss_mb": 1815.4
+}

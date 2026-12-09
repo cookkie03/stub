@@ -1,0 +1,51 @@
+{
+  "id": "DNT9wk_mC9o",
+  "title": "Bonobo 'Kerala'",
+  "fulltitle": "Bonobo 'Kerala'",
+  "channel": "Magician Records",
+  "channel_id": "UC9R7nEc_pYZRZ_TevcyqJMg",
+  "uploader": "Magician Records",
+  "duration": 238,
+  "upload_date": "20161129",
+  "release_year": null,
+  "categories": [
+    "Entertainment"
+  ],
+  "tags": [
+    "Bonobo",
+    "House",
+    "Deep House",
+    "Techouse",
+    "Techno"
+  ],
+  "view_count": 110955,
+  "like_count": 1407,
+  "age_limit": 0,
+  "live_status": "not_live",
+  "availability": "public",
+  "chapters": null,
+  "language": "fr",
+  "acodec": "opus",
+  "abr": 136.558,
+  "asr": 48000,
+  "audio_channels": 2,
+  "format_id": "251",
+  "ext": "webm",
+  "description_head": "New music from Simon Green aka Bonobo is always an event, but when it heralds the arrival of a whole new album and a subsequent tour, it’s really something to get excited about. The masterful, magisterial 'Migration' is Green’s sixth album and it’s a record which cements his place in the very highes",
+  "subtitles_languages": [],
+  "automatic_captions_languages": 157,
+  "has_lyrics_in_description": false,
+  "_match": {
+    "query": "Bonobo - Kerala",
+    "score": 0.825,
+    "title": "Bonobo 'Kerala'"
+  },
+  "_dropped": [
+    "url",
+    "http_headers",
+    "formats",
+    "requested_formats",
+    "thumbnails",
+    "manifest_url"
+  ]
+}

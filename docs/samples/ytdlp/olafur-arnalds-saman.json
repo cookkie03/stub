@@ -1,0 +1,58 @@
+{
+  "id": "jzcWhWrDnAY",
+  "title": "Ólafur Arnalds - saman (Official Video)",
+  "fulltitle": "Ólafur Arnalds - saman (Official Video)",
+  "channel": "Ólafur Arnalds",
+  "channel_id": "UCQqNGQtArSUaBfRsFRCyFIA",
+  "uploader": "Ólafur Arnalds",
+  "channel_is_verified": true,
+  "duration": 174,
+  "upload_date": "20180706",
+  "release_year": null,
+  "categories": [
+    "Music"
+  ],
+  "tags": [
+    "Ólafur",
+    "Arnalds",
+    "saman",
+    "Decca",
+    "Music",
+    "Group",
+    "Ltd.",
+    "Classical",
+    "Crossover"
+  ],
+  "view_count": 1255780,
+  "like_count": 18163,
+  "age_limit": 0,
+  "live_status": "not_live",
+  "availability": "public",
+  "chapters": null,
+  "language": null,
+  "acodec": "opus",
+  "abr": 127.696,
+  "asr": 48000,
+  "audio_channels": 2,
+  "format_id": "251",
+  "ext": "webm",
+  "description_head": "saman is the third single from my upcoming album “re:member\", released on 24th of August. \n\nPre-order the album: https://mkx.lnk.to/OAPOID\n\nListen to more: https://MKX.lnk.to/OASamID\n \n \nRecorded at Klavier Etage, Berlin\nRecorded by Matthias Franz Hahn\nDirected by Matthias Maercks",
+  "subtitles_languages": [
+    "en-nP7-2PuUl7o"
+  ],
+  "automatic_captions_languages": 1,
+  "has_lyrics_in_description": false,
+  "_match": {
+    "query": "Ólafur Arnalds - saman",
+    "score": 0.837,
+    "title": "Ólafur Arnalds - saman (Official Video)"
+  },
+  "_dropped": [
+    "url",
+    "http_headers",
+    "formats",
+    "requested_formats",
+    "thumbnails",
+    "manifest_url"
+  ]
+}

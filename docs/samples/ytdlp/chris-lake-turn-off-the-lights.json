@@ -1,0 +1,64 @@
+{
+  "id": "E_wxPpRSgho",
+  "title": "Chris Lake - Turn Off The Lights ft.  Alexis Roberts (Official Video)",
+  "fulltitle": "Chris Lake - Turn Off The Lights ft.  Alexis Roberts (Official Video)",
+  "channel": "Chris Lake",
+  "channel_id": "UC8XtHReHyGzgyYVTAhaWwzg",
+  "uploader": "Chris Lake",
+  "channel_is_verified": true,
+  "duration": 231,
+  "upload_date": "20180301",
+  "release_year": null,
+  "categories": [
+    "Music"
+  ],
+  "tags": [
+    "chris lake",
+    "turn off the lights video",
+    "chris lake turn off the lights official video",
+    "chris lake turn off the lights",
+    "chris lake new music",
+    "chris lake new music video",
+    "chris lake mixmag new",
+    "chris lake turn off the lights ft alexis roberts",
+    "chris lake turn off the lights ft alexis roberts official video",
+    "chris lake official music video",
+    "chris lake music video",
+    "chris lake house music",
+    "chris lake WAV",
+    "chris lake mixmag music video",
+    "chris lake black book records"
+  ],
+  "view_count": 5865908,
+  "like_count": 85416,
+  "age_limit": 0,
+  "live_status": "not_live",
+  "availability": "public",
+  "chapters": null,
+  "language": null,
+  "acodec": "opus",
+  "abr": 130.979,
+  "asr": 48000,
+  "audio_channels": 2,
+  "format_id": "251",
+  "ext": "webm",
+  "description_head": "Thank you Mixmag for premiering the music video for 'Turn off the lights' ft. Alexis Roberts! And a big thank you to my team... Couldn't have made this video possible without Black Book Records, The Main Idea, and WAV...\n\nHope you enjoy!! \n \nAlso I need ideas for my next tour - drop your city in the",
+  "subtitles_languages": [
+    "en"
+  ],
+  "automatic_captions_languages": 1,
+  "has_lyrics_in_description": false,
+  "_match": {
+    "query": "Chris Lake - Turn Off The Lights",
+    "score": 0.812,
+    "title": "Chris Lake - Turn Off The Lights ft.  Alexis Roberts (Official Video)"
+  },
+  "_dropped": [
+    "url",
+    "http_headers",
+    "formats",
+    "requested_formats",
+    "thumbnails",
+    "manifest_url"
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "id": "u7K72X4eo_s",
+  "title": "Massive Attack - Teardrop (Official Video)",
+  "fulltitle": "Massive Attack - Teardrop (Official Video)",
+  "channel": "Massive Attack",
+  "channel_id": "UCNgjBASMIxygr65gJs9IyUA",
+  "uploader": "Massive Attack",
+  "channel_is_verified": true,
+  "duration": 284,
+  "upload_date": "20090306",
+  "release_year": null,
+  "categories": [
+    "Music"
+  ],
+  "tags": [
+    "massive attack",
+    "teardrop",
+    "massive attack teardrop",
+    "teardrop massive attack",
+    "massive attack teardrop acoustic",
+    "massive attack teardrop lyrics",
+    "massive attack teardrop video",
+    "massive attack teardrop audio",
+    "massive attack teardrop live",
+    "massive attack teardrop remix",
+    "massive attack teardrop karaoke",
+    "massive attack teardrop cover",
+    "massive attack teardrop espanol",
+    "massive attack teardrop hd",
+    "massive attack teardrop guitar",
+    "massive attack teardrop abbey road",
+    "House md"
+  ],
+  "view_count": 120692999,
+  "like_count": 820615,
+  "age_limit": 0,
+  "live_status": "not_live",
+  "availability": "public",
+  "chapters": null,
+  "language": null,
+  "acodec": "opus",
+  "abr": 126.196,
+  "asr": 48000,
+  "audio_channels": 2,
+  "format_id": "251",
+  "ext": "webm",
+  "description_head": "Directed by Walter Stern\n\nDiscover more about this classic song and the Mezzanine album here: http://www.udiscovermusic.com/stories/massive-attack-make-no-1-with-mezzanine\nListen to more from Massive Attack: https://MassiveAttack.lnk.to/Essentials\n\nStream the complete Massive Attack discography now ",
+  "subtitles_languages": [
+    "en-nP7-2PuUl7o"
+  ],
+  "automatic_captions_languages": 1,
+  "has_lyrics_in_description": false,
+  "_match": {
+    "query": "Massive Attack - Teardrop",
+    "score": 0.848,
+    "title": "Massive Attack - Teardrop (Official Video)"
+  },
+  "_dropped": [
+    "url",
+    "http_headers",
+    "formats",
+    "requested_formats",
+    "thumbnails",
+    "manifest_url"
+  ]
+}

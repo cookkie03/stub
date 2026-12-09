@@ -240,3 +240,23 @@ def test_auth_cli_manual_flow_against_fake(tmp_path, monkeypatch, fake, sleeps):
     assert auth_cli.main(["http://127.0.0.1:8090/auth/callback?state=x"], write=out.append) == 1
     monkeypatch.setenv("SPOTIFY_CLIENT_ID", "")
     assert auth_cli.main([], write=out.append) == 2
+
+
+def test_sample_payloads_are_sanitized(tmp_path, monkeypatch, logged_in, fake, settings):
+    import json as _json
+
+    from backend.app import spotify_client
+    from backend.scripts import sample_payloads
+
+    monkeypatch.setattr(spotify_client, "urlopen", fake.urlopen)
+    fake.add_playlist("p1", "Mine", [make_track("t1")])
+    fake.add_saved(make_track("t2"))
+    monkeypatch.setenv("CURATOR_DATA_DIR", str(settings.data_dir))
+    monkeypatch.setenv("SPOTIFY_CLIENT_ID", "test-client")
+    monkeypatch.setenv("CURATOR_SAMPLES_DIR", str(tmp_path / "samples"))
+    assert sample_payloads.main() == 0
+    files = {p.stem: _json.loads(p.read_text()) for p in (tmp_path / "samples").glob("*.json")}
+    assert {"me", "me_playlists", "me_tracks", "playlist", "playlist_items", "me_library_contains"} <= set(files)
+    text = (tmp_path / "samples" / "me.json").read_text()
+    assert fake.user_id not in text and "access_token" not in text
+    assert sample_payloads.sanitize({"email": "a@b.c", "items": [1, 2, 3]}, set()) == {"email": "<redacted>", "items": [1, 2], "_items_truncated_from": 3}

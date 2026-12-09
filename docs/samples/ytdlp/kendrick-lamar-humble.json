@@ -1,0 +1,61 @@
+{
+  "id": "tvTRZJ-4EyI",
+  "title": "Kendrick Lamar - HUMBLE.",
+  "fulltitle": "Kendrick Lamar - HUMBLE.",
+  "channel": "Kendrick Lamar",
+  "channel_id": "UCoYfzC2zMlc9M-Odgaf6OSg",
+  "uploader": "Kendrick Lamar",
+  "channel_is_verified": true,
+  "duration": 184,
+  "upload_date": "20170330",
+  "release_year": null,
+  "categories": [
+    "Music"
+  ],
+  "tags": [
+    "Kendrick",
+    "Lamar",
+    "HUMBLE.",
+    "Top",
+    "Dawg",
+    "Entertainment/Aftermath",
+    "Records/",
+    "Interscope",
+    "Records",
+    "Hip",
+    "Hop"
+  ],
+  "view_count": 1131548731,
+  "like_count": 9241999,
+  "age_limit": 0,
+  "live_status": "not_live",
+  "availability": "public",
+  "chapters": null,
+  "language": null,
+  "acodec": "opus",
+  "abr": 122.897,
+  "asr": 48000,
+  "audio_channels": 2,
+  "format_id": "251",
+  "ext": "webm",
+  "description_head": "Kendrick Lamar DAMN. Available now http://smarturl.it/DAMN\nProd: Anthony \"Top Dawg\" Tiffith, Dave Free Nathan K. Scherrer, Jason Baum, Jamie Rabineau\nProd Co: TDE Films / FREENJOY INC\nDir: Dave Meyers & the little homies \n\nMusic video by Kendrick Lamar performing HUMBLE.. (C) 2017 Aftermath/Intersco",
+  "subtitles_languages": [
+    "en",
+    "en-nP7-2PuUl7o"
+  ],
+  "automatic_captions_languages": 1,
+  "has_lyrics_in_description": false,
+  "_match": {
+    "query": "Kendrick Lamar - HUMBLE.",
+    "score": 0.935,
+    "title": "Kendrick Lamar - HUMBLE."
+  },
+  "_dropped": [
+    "url",
+    "http_headers",
+    "formats",
+    "requested_formats",
+    "thumbnails",
+    "manifest_url"
+  ]
+}

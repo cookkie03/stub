@@ -1,0 +1,85 @@
+{
+  "status": "analyzed",
+  "video_id": "E_wxPpRSgho",
+  "video_title": "Chris Lake - Turn Off The Lights ft.  Alexis Roberts (Official Video)",
+  "match_score": 0.812,
+  "stream_duration_sec": 6.02,
+  "analyzer_version": "v1-essentia-effnet-clap",
+  "features": {
+    "bpm": 125.0,
+    "bpm_confidence": 3.074,
+    "musical_key": "E",
+    "scale": "minor",
+    "camelot_key": "9A",
+    "key_strength": 0.944,
+    "loudness_lufs": -5.96,
+    "loudness_range_lra": 7.43,
+    "danceability_dfa": 0.404
+  },
+  "genres": [
+    {
+      "label": "Electronic---House",
+      "score": 0.3924
+    },
+    {
+      "label": "Electronic---Bassline",
+      "score": 0.3533
+    },
+    {
+      "label": "Electronic---Deep House",
+      "score": 0.1796
+    },
+    {
+      "label": "Electronic---Electro House",
+      "score": 0.1633
+    },
+    {
+      "label": "Electronic---Electro",
+      "score": 0.065
+    }
+  ],
+  "instrumentalness": 0.0149,
+  "danceability": 0.9953,
+  "moods": {
+    "happy": 0.3166,
+    "sad": 0.0678,
+    "relaxed": 0.2524,
+    "aggressive": 0.1911,
+    "party": 0.8575
+  },
+  "clap_tags": [
+    {
+      "tag": "indie-electronic",
+      "category": "genre",
+      "confidence": 0.3177,
+      "similarity": 0.3925
+    },
+    {
+      "tag": "golden-era-edm",
+      "category": "era",
+      "confidence": 0.9329,
+      "similarity": 0.3407
+    },
+    {
+      "tag": "hypnotic",
+      "category": "mood",
+      "confidence": 0.8966,
+      "similarity": 0.2911
+    },
+    {
+      "tag": "groove",
+      "category": "sensation",
+      "confidence": 0.9996,
+      "similarity": 0.4758
+    },
+    {
+      "tag": "vocal-heavy",
+      "category": "technical",
+      "confidence": 0.8699,
+      "similarity": 0.1463
+    }
+  ],
+  "embedding_dim": 512,
+  "inference_time_ms": 5804,
+  "peak_rss_mb": 1815.4
+}

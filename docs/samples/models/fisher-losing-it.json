@@ -1,0 +1,91 @@
+{
+  "status": "analyzed",
+  "video_id": "o3WdLtpWM_c",
+  "video_title": "FISHER - Losing It",
+  "match_score": 0.829,
+  "stream_duration_sec": 5.77,
+  "analyzer_version": "v1-essentia-effnet-clap",
+  "features": {
+    "bpm": 125.0,
+    "bpm_confidence": 3.258,
+    "musical_key": "G",
+    "scale": "minor",
+    "camelot_key": "6A",
+    "key_strength": 0.566,
+    "loudness_lufs": -5.59,
+    "loudness_range_lra": 3.76,
+    "danceability_dfa": 0.441
+  },
+  "genres": [
+    {
+      "label": "Electronic---Bassline",
+      "score": 0.5697
+    },
+    {
+      "label": "Electronic---House",
+      "score": 0.4414
+    },
+    {
+      "label": "Electronic---Electro House",
+      "score": 0.2132
+    },
+    {
+      "label": "Electronic---Electro",
+      "score": 0.2059
+    },
+    {
+      "label": "Electronic---Deep House",
+      "score": 0.1018
+    }
+  ],
+  "instrumentalness": 0.2889,
+  "danceability": 0.9998,
+  "moods": {
+    "happy": 0.3421,
+    "sad": 0.0315,
+    "relaxed": 0.0989,
+    "aggressive": 0.2487,
+    "party": 0.961
+  },
+  "clap_tags": [
+    {
+      "tag": "tech-house",
+      "category": "genre",
+      "confidence": 0.7958,
+      "similarity": 0.3768
+    },
+    {
+      "tag": "golden-era-edm",
+      "category": "era",
+      "confidence": 0.9402,
+      "similarity": 0.1815
+    },
+    {
+      "tag": "euphoric",
+      "category": "mood",
+      "confidence": 0.5381,
+      "similarity": 0.1044
+    },
+    {
+      "tag": "hypnotic",
+      "category": "mood",
+      "confidence": 0.3034,
+      "similarity": 0.0853
+    },
+    {
+      "tag": "groove",
+      "category": "sensation",
+      "confidence": 0.951,
+      "similarity": 0.2101
+    },
+    {
+      "tag": "instrumental",
+      "category": "technical",
+      "confidence": 0.6253,
+      "similarity": -0.0396
+    }
+  ],
+  "embedding_dim": 512,
+  "inference_time_ms": 5803,
+  "peak_rss_mb": 1784.6
+}
