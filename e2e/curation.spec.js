@@ -156,6 +156,79 @@ test('settings: roles, vocabulary and jobs render', async ({ page }) => {
   await page.screenshot({ path: 'docs/ui/settings-1440.png', fullPage: true })
 })
 
+test('sorting and filters on every list, persisted across reloads', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/__e2e/login')
+  const queue = page.locator('.queue-head .listtools')
+  await expect(queue).toBeVisible()
+  const total = Number((await queue.locator('.lt-count').textContent()).replace(/\D/g, ''))
+
+  // Queue: server-side sort by title, ascending, then flipped.
+  await queue.getByLabel('Ordina per').selectOption('title')
+  const titles = async () => (await page.locator('.qrow .t').allTextContents()).map(t => t.split(' · ')[0].trim())
+  await expect.poll(async () => { const t = await titles(); const key = x => x.toLowerCase(); return t.length > 1 && t.every((v, i) => i === 0 || key(t[i - 1]) <= key(v)) }).toBe(true) // SQLite NOCASE order
+  const firstAsc = (await titles())[0]
+  await queue.getByRole('button', { name: /inverti/ }).click()
+  await expect.poll(async () => (await titles())[0]).not.toBe(firstAsc)
+
+  // Queue: text search and minimum confidence.
+  await queue.getByLabel('Cerca in coda').fill(firstAsc)
+  await expect(queue.locator('.lt-count')).toContainText(`/ `)
+  await expect(page.locator('.qrow')).toHaveCount(1)
+  await queue.getByLabel('Azzera filtri').click()
+  await expect(queue.locator('.lt-count')).toHaveText(String(total))
+  await queue.getByRole('group', { name: 'Fiducia minima' }).getByRole('button', { name: '≥ 60%' }).click()
+  await expect(queue.getByRole('button', { name: '≥ 60%' })).toHaveAttribute('aria-pressed', 'true')
+  for (const pct of await page.locator('.qrow .pct').allTextContents()) expect(Number(pct.replace('%', ''))).toBeGreaterThanOrEqual(60)
+  await queue.getByRole('group', { name: 'Fiducia minima' }).getByRole('button', { name: 'Ogni fiducia' }).click()
+
+  // Target rack: filtering re-maps key 1 to the first visible Target.
+  const rack = page.locator('.targets-col .listtools')
+  const names = await page.locator('.target .name').allTextContents()
+  await rack.getByLabel('Cerca in Target').fill(names[names.length - 1])
+  await expect(page.locator('.target')).toHaveCount(1)
+  await expect(page.locator('.target kbd')).toHaveText('1')
+  const card = page.locator('.focus-card h1')
+  const before = await card.textContent()
+  await page.locator('body').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('1')
+  await expect(page.locator('.toast').last()).toContainText(names[names.length - 1])
+  await expect(card).not.toHaveText(before)
+  await page.keyboard.press('u')
+  await expect(card).toHaveText(before)
+  await rack.getByLabel('Cerca in Target').fill('')
+
+  // Persisted: the queue sort survives a reload.
+  await page.reload()
+  await expect(page.locator('.queue-head').getByLabel('Ordina per')).toHaveValue('title')
+  await page.screenshot({ path: 'docs/ui/board-filters-1440.png' })
+
+  // Library: clicking the active header flips the direction.
+  await page.goto('/#library')
+  await page.locator('.thead button', { hasText: 'BPM' }).click()
+  await page.locator('.thead button', { hasText: 'BPM' }).click()
+  await expect(page.locator('.thead button.on .arrow')).toHaveText('↓')
+  await expect.poll(async () => {
+    const b = (await page.locator('.trow > span.num:nth-child(2)').allTextContents()).map(Number).filter(n => !Number.isNaN(n))
+    return b.length > 3 && b.every((v, i) => i === 0 || v <= b[i - 1])
+  }).toBe(true)
+  await page.getByLabel('Playlist', { exact: true }).selectOption({ index: 1 })
+  await expect(page.locator('.filters .num').last()).not.toHaveText('…')
+
+  // Settings: role filter and vocabulary state filter.
+  await page.goto('/#settings')
+  const roles = page.locator('section', { has: page.getByRole('heading', { name: 'Playlist e ruoli' }) })
+  await roles.getByRole('group', { name: 'Filtra per ruolo' }).getByRole('button', { name: 'Target' }).click()
+  for (const row of await roles.locator('.table .tr:not(.head)').all()) {
+    await expect(row.getByRole('button', { name: 'Target', pressed: true })).toBeVisible()
+  }
+  await roles.getByRole('group', { name: 'Filtra per ruolo' }).getByRole('button', { name: 'Tutti' }).click()
+  const vocab = page.locator('section', { has: page.getByRole('heading', { name: 'Vocabolario dei tag' }) })
+  await vocab.getByRole('group', { name: 'Stato' }).getByRole('button', { name: 'Disattivi' }).click()
+  for (const chip of await vocab.locator('.vocab .chip').all()) await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  await vocab.getByRole('group', { name: 'Stato' }).getByRole('button', { name: 'Tutti' }).click()
+})
+
 test('mobile 390: board and library stay usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/__e2e/login')

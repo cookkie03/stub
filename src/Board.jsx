@@ -1,10 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from './api.js'
+import { ListTools, useListView, useSortState } from './ListTools.jsx'
 
 // Curation board: one focused proposal, a numbered target rack, keyboard first.
 // 1–9 send to target N · Enter approve suggestion · X reject · Space preview · ↑/↓ move · U undo · A apply
 
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+
+const INBOX_SORTS = {
+  name: { label: 'Nome', get: p => (p.kind === 'liked' ? 'Brani che ti piacciono' : p.name) },
+  pending: { label: 'Da smistare', get: p => p.pending || 0, dir: 'desc' },
+  tracks: { label: 'Brani', get: p => p.item_total ?? null, dir: 'desc' },
+}
+const INBOX_FILTERS = { pending: { label: 'Proposte', options: [['', 'Ogni Inbox'], ['yes', 'Con proposte']], test: p => p.pending > 0 } }
+const QUEUE_SORTS = {
+  confidence: { label: 'Fiducia', dir: 'desc' }, title: { label: 'Titolo' }, artists: { label: 'Artista' }, bpm: { label: 'BPM' },
+  camelot: { label: 'Chiave' }, target: { label: 'Target' }, added: { label: 'Più recenti', dir: 'desc' },
+}
+const CONFIDENCE = [['', 'Ogni fiducia'], ['80', '≥ 80%'], ['60', '≥ 60%'], ['40', '≥ 40%']]
+
+function useDebounced(value, ms = 250) {
+  const [v, setV] = useState(value)
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t) }, [value, ms])
+  return v
+}
 
 function Artwork({ src, size }) {
   return src ? <img className="artwork" src={src} alt="" width={size} height={size} /> : <div className="artwork placeholder" aria-hidden="true" />
@@ -18,7 +37,16 @@ function ApplyModal({ onClose, onApplied, notify }) {
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
+  const [order, setOrder] = useState({ key: 'tracks', dir: 'desc' })
   const confirmRef = useRef(null)
+  const groups = useMemo(() => {
+    const list = [...(preview?.groups || [])]
+    const sign = order.dir === 'asc' ? 1 : -1
+    list.sort((a, b) => sign * (order.key === 'target' ? a.target.localeCompare(b.target, 'it') : a.tracks - b.tracks))
+    return list
+  }, [preview, order])
+  const sortBy = key => setOrder(o => ({ key, dir: o.key === key ? (o.dir === 'asc' ? 'desc' : 'asc') : key === 'target' ? 'asc' : 'desc' }))
+  const arrow = key => (order.key === key ? <span className="arrow">{order.dir === 'asc' ? '↑' : '↓'}</span> : null)
 
   useEffect(() => { api('/api/proposals/apply/preview').then(setPreview).catch(err => notify(err.message, 'error')) }, [notify])
   useEffect(() => { confirmRef.current?.focus() }, [preview, result])
@@ -59,8 +87,13 @@ function ApplyModal({ onClose, onApplied, notify }) {
         <p className="muted">Prima di scrivere rileggo sorgente e destinazione: i brani già presenti vengono saltati, i cambiamenti remoti finiscono tra i conflitti.</p>
         {!preview ? <div className="skeleton" style={{ height: 80, margin: '16px 0' }} />
           : preview.total === 0 ? <p>Nessuna proposta approvata.</p>
-            : <table><tbody>
-              {preview.groups.map(g => <tr key={g.target_id}><td>{g.target}</td>
+            : <table>
+              <thead><tr>
+                <th><button className="th-sort" onClick={() => sortBy('target')} aria-sort={order.key === 'target' ? (order.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>Target{arrow('target')}</button></th>
+                <th><button className="th-sort" onClick={() => sortBy('tracks')} aria-sort={order.key === 'tracks' ? (order.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>Brani{arrow('tracks')}</button></th>
+              </tr></thead>
+              <tbody>
+              {groups.map(g => <tr key={g.target_id}><td>{g.target}</td>
                 <td className="num">+{g.tracks}{g.removals ? <span className="faint"> · −{g.removals} sorgente</span> : null}</td></tr>)}
             </tbody></table>}
         <div className="actions">
@@ -84,25 +117,37 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
   const [approved, setApproved] = useState(0)
   const [applyOpen, setApplyOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [queueTotal, setQueueTotal] = useState(0)
+  const [queueQ, setQueueQ] = useState('')
+  const [queueFilters, setQueueFilters] = useState({})
+  const queueSort = useSortState('board.queue', QUEUE_SORTS, 'confidence')
+  const debouncedQ = useDebounced(queueQ)
 
   const loadMeta = useCallback(async () => {
     const [pl, tg, pv] = await Promise.all([api('/api/playlists'), api('/api/targets'), api('/api/proposals/apply/preview')])
     setPlaylists(pl.playlists)
-    setTargets(tg.targets.slice(0, 9))
+    setTargets(tg.targets)
     setApproved(pv.total)
   }, [])
 
   const loadQueue = useCallback(async () => {
-    const qs = source ? `&source=${source}` : ''
-    const data = await api(`/api/proposals?status=pending${qs}`)
+    const p = new URLSearchParams({ status: 'pending', sort: queueSort.sort, dir: queueSort.dir })
+    if (source) p.set('source', source)
+    if (debouncedQ.trim()) p.set('q', debouncedQ.trim())
+    if (queueFilters.target) p.set('target', queueFilters.target)
+    if (queueFilters.confidence) p.set('min_confidence', queueFilters.confidence)
+    const data = await api(`/api/proposals?${p}`)
     setItems(data.proposals)
+    setQueueTotal(data.total ?? data.proposals.length)
     setIndex(0)
-  }, [source])
+  }, [source, queueSort.sort, queueSort.dir, debouncedQ, queueFilters])
 
   useEffect(() => { loadMeta().catch(err => notify(err.message, 'error')) }, [loadMeta, notify])
   useEffect(() => { loadQueue().catch(err => notify(err.message, 'error')) }, [loadQueue, notify])
 
   const intakes = useMemo(() => (playlists || []).filter(p => p.role === 'intake'), [playlists])
+  const inbox = useListView('board.inbox', intakes, { sorts: INBOX_SORTS, defaultSort: 'name', filters: INBOX_FILTERS,
+    text: p => `${p.name} ${p.owner_name || ''}` })
   const current = items?.[index] || null
   const fitFor = useMemo(() => {
     const map = {}
@@ -111,6 +156,25 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
     for (const alt of current.alternatives || []) map[alt.playlist_id] = alt.confidence
     return map
   }, [current])
+
+  const targetSorts = useMemo(() => ({
+    name: { label: 'Nome', get: t => t.name },
+    fit: { label: 'Adatte al brano', get: t => fitFor[t.id] ?? null, dir: 'desc' },
+    tracks: { label: 'Brani', get: t => t.tracks, dir: 'desc' },
+    bpm: { label: 'BPM', get: t => t.bpm_band?.[0] ?? null },
+  }), [fitFor])
+  const rack = useListView('board.targets', targets, { sorts: targetSorts, defaultSort: 'name', text: t => `${t.name} ${(t.tags || []).join(' ')}` })
+  const shownTargets = rack.view
+  const queueList = {
+    q: queueQ, setQ: setQueueQ, ...queueSort, chosen: queueFilters,
+    setFilter: (group, value) => setQueueFilters(f => ({ ...f, [group]: value })),
+    active: Boolean(queueQ.trim()) || Boolean(queueFilters.target) || Boolean(queueFilters.confidence),
+    reset: () => { setQueueQ(''); setQueueFilters({}) },
+  }
+  const queueFilterSpec = useMemo(() => ({
+    target: { label: 'Target proposta', options: [['', 'Ogni Target'], ...targets.map(t => [String(t.id), t.name])] },
+    confidence: { label: 'Fiducia minima', options: CONFIDENCE },
+  }), [targets])
 
   useEffect(() => { setPreview(false) }, [current?.id])
 
@@ -158,7 +222,7 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key
       if (/^[1-9]$/.test(k)) {
-        const t = targets[Number(k) - 1]
+        const t = shownTargets[Number(k) - 1]
         if (t) { e.preventDefault(); decide('approved', t.id) }
       } else if (k === 'Enter') { e.preventDefault(); decide('approved') }
       else if (k === 'x' || k === 'X' || k === 'Backspace') { e.preventDefault(); decide('rejected') }
@@ -170,7 +234,7 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [applyOpen, targets, decide, undo, items, approved])
+  }, [applyOpen, shownTargets, decide, undo, items, approved])
 
   const appliedRef = useRef(false)
   const finishApply = useCallback(summary => {
@@ -199,16 +263,23 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
     <section aria-label="Sorgenti">
       <div className="intakes">
         <div className="col-head"><span className="label">Inbox</span></div>
+        <ListTools list={inbox} sorts={INBOX_SORTS} filters={INBOX_FILTERS} placeholder="Cerca Inbox" label="Inbox" compact />
         <button className={`intake ${source === null ? 'on' : ''}`} onClick={() => setSource(null)}>
           <span className="name">Tutte</span><span className={`count ${totalPending ? '' : 'zero'}`}>{totalPending}</span></button>
-        {intakes.map(p => <button key={p.id} className={`intake ${source === p.id ? 'on' : ''}`} onClick={() => setSource(p.id)} title={p.owner_name || ''}>
+        {inbox.view.length === 0 ? <div className="empty-inline">Nessuna Inbox con questi filtri.</div> : null}
+        {inbox.view.map(p => <button key={p.id} className={`intake ${source === p.id ? 'on' : ''}`} onClick={() => setSource(p.id)} title={p.owner_name || ''}>
           <span className="name">{p.kind === 'liked' ? 'Brani che ti piacciono' : p.name}</span>
           <span className={`count ${p.pending ? '' : 'zero'}`}>{p.pending}</span></button>)}
       </div>
     </section>
 
     <section aria-label="Proposta">
-      {!current ? <div className="empty">
+      {!current && queueList.active ? <div className="queue-tools-only">
+        <ListTools list={queueList} sorts={QUEUE_SORTS} filters={queueFilterSpec} placeholder="Cerca nella coda" label="coda"
+          count={0} total={queueTotal} />
+        <div className="empty"><h2>Nessuna proposta con questi filtri</h2>
+          <p><button className="btn ghost" onClick={queueList.reset}>Azzera filtri</button></p></div>
+      </div> : !current ? <div className="empty">
         <h2>{totalPending || items.length ? 'Coda vuota per questa sorgente' : 'Niente da smistare'}</h2>
         <p>{approved ? `${approved} proposte approvate aspettano di essere applicate su Spotify.` : 'Il sync gira da solo ogni 30 minuti. Puoi lanciarlo anche adesso.'}</p>
         <div className="card-actions" style={{ justifyContent: 'center' }}>
@@ -243,6 +314,10 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
         </article>
         {preview && <div className="embed"><iframe title={`Anteprima ${current.title}`} src={`https://open.spotify.com/embed/track/${current.track_id}?utm_source=curator`}
           allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" /></div>}
+        <div className="queue-head">
+          <ListTools list={queueList} sorts={QUEUE_SORTS} filters={queueFilterSpec} placeholder="Cerca titolo, artista, album"
+            label="coda" count={items.length} total={queueTotal} />
+        </div>
         <div className="queue" role="list" aria-label="Coda">
           {items.slice(0, 60).map((p, i) => <button key={p.id} role="listitem" className={`qrow ${i === index ? 'on' : ''}`} onClick={() => setIndex(i)}>
             <span className="num faint">{i + 1}</span>
@@ -263,13 +338,15 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
         <span className="label">Target</span>
         <button className="btn primary" onClick={() => setApplyOpen(true)} disabled={!approved}>Applica {approved || ''}</button>
       </div>
+      {targets.length > 0 ? <ListTools list={rack} sorts={targetSorts} placeholder="Cerca Target" label="Target" compact /> : null}
+      {targets.length > 0 && shownTargets.length === 0 ? <div className="empty-inline">Nessuna Target con questo filtro.</div> : null}
       {targets.length === 0 ? <p className="muted">Nessuna Target. Le playlist tue con più di 30 brani lo diventano da sole; puoi cambiarlo in Impostazioni.</p> : null}
-      {targets.map((t, i) => {
+      {shownTargets.map((t, i) => {
         const fit = fitFor[t.id]
         const chosen = current && current.target_playlist_id === t.id
         return <button key={t.id} className={`target ${chosen ? 'chosen' : ''}`} onClick={() => decide('approved', t.id)} disabled={!current || busy}
-          aria-label={`Invia a ${t.name} (tasto ${i + 1})`}>
-          <kbd>{i + 1}</kbd>
+          aria-label={i < 9 ? `Invia a ${t.name} (tasto ${i + 1})` : `Invia a ${t.name}`}>
+          <kbd className={i < 9 ? '' : 'nokey'}>{i < 9 ? i + 1 : '·'}</kbd>
           <div style={{ minWidth: 0 }}>
             <div className="name">{t.name}</div>
             <div className="meta"><span className="num">{t.tracks}</span> brani

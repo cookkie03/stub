@@ -1,8 +1,50 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, fmt } from './api.js'
+import { ListTools, useListView } from './ListTools.jsx'
 
 const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archivio']]
 const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom']
+const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
+const plName = p => (p.kind === 'liked' ? 'Brani che ti piacciono' : p.name)
+
+const PLAYLIST_SORTS = {
+  name: { label: 'Nome', get: plName },
+  tracks: { label: 'Brani', get: p => p.item_total ?? null, dir: 'desc' },
+  pending: { label: 'Da smistare', get: p => p.pending || 0, dir: 'desc' },
+  role: { label: 'Ruolo', get: p => ROLE_ORDER[p.role] ?? 9 },
+  owner: { label: 'Proprietario', get: p => (p.is_owned || p.kind === 'liked' ? '' : p.owner_name || 'altri') },
+}
+const PLAYLIST_FILTERS = {
+  role: { label: 'Filtra per ruolo', options: [['', 'Tutti'], ...ROLES], test: (p, v) => p.role === v },
+  owner: { label: 'Proprietà', options: [['', 'Tutte'], ['mine', 'Mie'], ['others', 'Di altri']],
+    test: (p, v) => (v === 'mine') === Boolean(p.is_owned || p.kind === 'liked') },
+}
+const TAG_SORTS = { name: { label: 'Nome', get: t => t.tag_name }, category: { label: 'Categoria', get: t => t.category } }
+const TAG_FILTERS = {
+  enabled: { label: 'Stato', options: [['', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivi']], test: (t, v) => (v === 'on') === Boolean(t.enabled) },
+  category: { label: 'Categoria', options: [['', 'Ogni categoria'], ...CATEGORIES.map(c => [c, c])], test: (t, v) => t.category === v },
+}
+const SYNC_STATES = [['', 'Ogni stato'], ['completed', 'completati'], ['failed', 'falliti'], ['running', 'in corso']]
+const SYNC_SORTS = {
+  when: { label: 'Data', get: s => s.started_at, dir: 'desc' },
+  news: { label: 'Nuovi brani', get: s => s.new_tracks ?? 0, dir: 'desc' },
+  duration: { label: 'Durata', get: s => (s.completed_at ? Date.parse(s.completed_at) - Date.parse(s.started_at) : null), dir: 'desc' },
+}
+const SYNC_FILTERS = {
+  status: { label: 'Stato', options: SYNC_STATES, test: (s, v) => s.status === v },
+  trigger: { label: 'Origine', options: [['', 'Ogni origine'], ['scheduler', 'pianificati'], ['manual', 'manuali']], test: (s, v) => s.trigger === v },
+}
+const AUDIO_SORTS = {
+  when: { label: 'Data', get: a => a.updated_at, dir: 'desc' },
+  title: { label: 'Titolo', get: a => a.title },
+  time: { label: 'Tempo', get: a => a.inference_time_ms ?? null, dir: 'desc' },
+  ram: { label: 'RAM', get: a => a.peak_rss_mb ?? null, dir: 'desc' },
+}
+const AUDIO_FILTERS = {
+  status: { label: 'Stato', options: [['', 'Ogni stato'], ['analyzed', 'analizzati'], ['unmatched', 'non trovati'], ['failed', 'errori'], ['streaming', 'in analisi']],
+    test: (a, v) => a.status === v },
+}
+const CONFLICT_SORTS = { when: { label: 'Data', get: c => c.created_at, dir: 'desc' }, type: { label: 'Tipo', get: c => c.conflict_type || c.kind } }
 
 export function Connect({ session, onConnected, notify }) {
   const [manual, setManual] = useState(null)
@@ -57,6 +99,8 @@ export function Connect({ session, onConnected, notify }) {
 
 function Playlists({ notify, onChange }) {
   const [rows, setRows] = useState(null)
+  const list = useListView('settings.playlists', rows, { sorts: PLAYLIST_SORTS, defaultSort: 'role', filters: PLAYLIST_FILTERS,
+    text: p => `${plName(p)} ${p.owner_name || ''}` })
   const load = useCallback(() => api('/api/playlists').then(d => setRows(d.playlists)).catch(err => notify(err.message, 'error')), [notify])
   useEffect(() => { load() }, [load])
 
@@ -69,9 +113,12 @@ function Playlists({ notify, onChange }) {
   }
 
   if (!rows) return <div className="skeleton" style={{ height: 160 }} />
-  return <div className="table" role="table">
+  return <>
+  <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Cerca playlist o proprietario" label="playlist" />
+  <div className="table scroll" role="table">
     <div className="tr head" role="row"><span>Playlist</span><span>Brani</span><span>Ruolo</span><span>Dopo lo spostamento</span></div>
-    {rows.map(p => {
+    {list.view.length === 0 ? <div className="tr"><span className="faint">Nessuna playlist con questi filtri.</span></div> : null}
+    {list.view.map(p => {
       const editable = p.is_owned || p.kind === 'liked'
       return <div className="tr" role="row" key={p.id}>
         <div style={{ minWidth: 0 }}>
@@ -92,6 +139,7 @@ function Playlists({ notify, onChange }) {
       </div>
     })}
   </div>
+  </>
 }
 
 function Vocabulary({ notify }) {
@@ -100,6 +148,8 @@ function Vocabulary({ notify }) {
   const [category, setCategory] = useState('custom')
   const [prompt, setPrompt] = useState('')
   const load = useCallback(() => api('/api/vocabulary').then(d => setTags(d.tags)).catch(err => notify(err.message, 'error')), [notify])
+  const list = useListView('settings.vocabulary', tags, { sorts: TAG_SORTS, defaultSort: 'name', filters: TAG_FILTERS,
+    text: t => `${t.tag_name} ${t.prompt || ''}` })
   useEffect(() => { load() }, [load])
 
   async function save(item) {
@@ -113,11 +163,16 @@ function Vocabulary({ notify }) {
   }
 
   if (!tags) return <div className="skeleton" style={{ height: 120 }} />
-  const groups = tags.reduce((acc, t) => ({ ...acc, [t.category]: [...(acc[t.category] || []), t] }), {})
+  // grouped by category unless sorted by category itself (then one flat, ordered list reads better)
+  const groups = list.sort === 'category'
+    ? { '': list.view }
+    : list.view.reduce((acc, t) => ({ ...acc, [t.category]: [...(acc[t.category] || []), t] }), {})
   return <div style={{ display: 'grid', gap: 14 }}>
-    {Object.entries(groups).map(([cat, list]) => <div key={cat}>
-      <div className="label" style={{ marginBottom: 6 }}>{cat}</div>
-      <div className="vocab">{list.map(t => <button key={t.tag_name} className={`chip ${t.enabled ? '' : 'off'}`} title={t.prompt}
+    <ListTools list={list} sorts={TAG_SORTS} filters={TAG_FILTERS} placeholder="Cerca tag o prompt" label="tag" />
+    {list.view.length === 0 ? <div className="empty-inline">Nessun tag con questi filtri.</div> : null}
+    {Object.entries(groups).map(([cat, items]) => <div key={cat || 'all'}>
+      {cat ? <div className="label" style={{ marginBottom: 6 }}>{cat}</div> : null}
+      <div className="vocab">{items.map(t => <button key={t.tag_name} className={`chip ${t.enabled ? '' : 'off'}`} title={t.prompt}
         aria-pressed={Boolean(t.enabled)} onClick={() => save({ tag_name: t.tag_name, category: t.category, prompt: t.prompt, enabled: !t.enabled })}>{t.tag_name}</button>)}</div>
     </div>)}
     <form onSubmit={add} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -133,6 +188,14 @@ function Vocabulary({ notify }) {
 function Jobs({ notify }) {
   const [data, setData] = useState(null)
   const [conflicts, setConflicts] = useState([])
+  const syncs = useListView('settings.syncs', data?.syncs, { sorts: SYNC_SORTS, defaultSort: 'when', filters: SYNC_FILTERS,
+    text: s => `${s.trigger} ${s.status} ${s.error || ''}` })
+  const audio = useListView('settings.audio', data?.audio, { sorts: AUDIO_SORTS, defaultSort: 'when', filters: AUDIO_FILTERS,
+    text: a => `${a.title} ${a.artists} ${a.error_message || ''}` })
+  const conflictTypes = [...new Set(conflicts.map(c => c.conflict_type || c.kind))]
+  const conflictFilters = { type: { label: 'Tipo', options: [['', 'Ogni tipo'], ...conflictTypes.map(t => [t, t])], test: (c, v) => (c.conflict_type || c.kind) === v } }
+  const conflictList = useListView('settings.conflicts', conflicts, { sorts: CONFLICT_SORTS, defaultSort: 'when', filters: conflictFilters,
+    text: c => `${c.track_id} ${JSON.stringify(c.detail || '')}` })
   useEffect(() => {
     const load = () => Promise.all([api('/api/jobs'), api('/api/conflicts?limit=20')])
       .then(([j, c]) => { setData(j); setConflicts(c.conflicts) }).catch(err => notify(err.message, 'error'))
@@ -151,30 +214,40 @@ function Jobs({ notify }) {
         {s.last_error ? <div className="faint ellipsis" style={{ fontSize: 12 }} title={s.last_error}>errore: {s.last_error}</div> : null}
       </div>)}
     </div>
-    <div className="table">
+    <div>
+    <ListTools list={syncs} sorts={SYNC_SORTS} filters={SYNC_FILTERS} placeholder="Cerca nei sync" label="sync" />
+    <div className="table scroll">
       <div className="tr head"><span>Sync</span><span>Stato</span><span>Novità</span><span>Quando</span></div>
-      {data.syncs.slice(0, 5).map(s => <div className="tr" key={s.id}>
+      {syncs.view.length === 0 ? <div className="tr"><span className="faint">Nessun sync con questi filtri.</span></div> : null}
+      {syncs.view.map(s => <div className="tr" key={s.id}>
         <span className="muted">{s.trigger}</span><span className={`state ${s.status === 'completed' ? 'analyzed' : s.status}`}>{s.status}</span>
         <span className="num muted">+{s.new_tracks ?? 0} brani · {s.playlists_changed ?? 0} playlist</span><span className="muted">{fmt.ago(s.completed_at || s.started_at)}</span>
       </div>)}
     </div>
-    <div className="table">
+    </div>
+    <div>
+    <ListTools list={audio} sorts={AUDIO_SORTS} filters={AUDIO_FILTERS} placeholder="Cerca brano o errore" label="analisi audio" />
+    <div className="table scroll">
       <div className="tr head"><span>Analisi audio</span><span>Stato</span><span>Tempo · RAM</span><span>Quando</span></div>
-      {data.audio.length === 0 ? <div className="tr"><span className="faint">Nessuna analisi ancora</span></div> : null}
-      {data.audio.slice(0, 8).map(a => <div className="tr" key={a.track_id}>
+      {audio.view.length === 0 ? <div className="tr"><span className="faint">{data.audio.length ? 'Nessuna analisi con questi filtri.' : 'Nessuna analisi ancora'}</span></div> : null}
+      {audio.view.map(a => <div className="tr" key={a.track_id}>
         <span className="ellipsis" title={a.error_message || ''}>{a.title} <span className="faint">· {a.artists}</span></span>
         <span className={`state ${a.status}`}>{a.status}</span>
         <span className="num muted">{a.inference_time_ms ? `${(a.inference_time_ms / 1000).toFixed(1)} s` : '—'} · {a.peak_rss_mb ? `${Math.round(a.peak_rss_mb)} MB` : '—'}</span>
         <span className="muted">{fmt.ago(a.updated_at)}</span>
       </div>)}
     </div>
-    {conflicts.length ? <div className="table">
+    </div>
+    {conflicts.length ? <div>
+    <ListTools list={conflictList} sorts={CONFLICT_SORTS} filters={conflictFilters} placeholder="Cerca nei conflitti" label="conflitti" />
+    <div className="table scroll">
       <div className="tr head"><span>Conflitti di applicazione</span><span>Tipo</span><span>Dettaglio</span><span>Quando</span></div>
-      {conflicts.map(c => <div className="tr" key={c.id}>
+      {conflictList.view.map(c => <div className="tr" key={c.id}>
         <span className="ellipsis">{c.track_id}</span><span className="state failed">{c.conflict_type || c.kind}</span>
         <span className="faint ellipsis">{typeof c.detail === 'object' ? Object.entries(c.detail || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') : String(c.detail)}</span>
         <span className="muted">{fmt.ago(c.created_at)}</span>
       </div>)}
+    </div>
     </div> : null}
   </div>
 }
