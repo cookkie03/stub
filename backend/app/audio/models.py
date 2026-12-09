@@ -57,8 +57,14 @@ def _head(name: str):
     return es.TensorflowPredict2D(graphFilename=str(ESSENTIA_DIR / f"{name}-discogs-effnet-1.pb"), output="model/Softmax")
 
 
+EFFNET_CHUNK = 30 * 16000  # one streamed window at a time: a single 90 s call peaks ~600 MB higher (D029)
+
+
 def effnet(audio16: np.ndarray) -> dict:
-    emb = _effnet()(audio16.astype(np.float32))
+    model = _effnet()
+    chunks = [audio16[i:i + EFFNET_CHUNK].astype(np.float32) for i in range(0, len(audio16), EFFNET_CHUNK)]
+    emb = np.vstack([np.asarray(model(c)) for c in chunks if len(c) >= 16000])  # patches never straddle two windows
+    _trim()
     genre_model, labels = _genre_head()
     genre = np.asarray(genre_model(emb)).mean(axis=0)
     top = np.argsort(-genre)[:5]

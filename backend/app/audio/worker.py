@@ -30,6 +30,10 @@ def _child(conn) -> None:
         job = conn.recv()
         if job is None:
             return
+        first = not getattr(_child, "warm", False)
+        if not first:
+            analyzer.reset_peak_rss()  # the first job's peak includes model loading; later ones measure the job alone
+        _child.warm = True
         try:
             result = analyzer.analyze(job["track"], job["vocabulary"])
         except Exception as error:

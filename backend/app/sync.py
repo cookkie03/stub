@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 import uuid
 from collections.abc import Callable
 
@@ -172,8 +173,15 @@ def enqueue_audio(db: sqlite3.Connection) -> int:
     return cursor.rowcount
 
 
+RATE_LIMITED_UNTIL: dict[str, float] = {}  # user -> epoch; Spotify's Retry-After can be hours after a full sync
+
+
 def run_sync(database: Database, client: SpotifyClient, user_id: str, trigger: str = "manual",
              after: Callable[[str], int] | None = None) -> dict:
+    wait = RATE_LIMITED_UNTIL.get(user_id, 0) - time.time()
+    if wait > 0:  # calling while banned only prolongs the ban: no request, no failed run
+        resume = time.strftime("%H:%M", time.localtime(time.time() + wait))
+        raise SpotifyError(429, f"Spotify ha chiesto di attendere: prossimo sync dopo le {resume}", wait, 429)
     sync_id = uuid.uuid4().hex
     stats = {"saved_tracks": 0, "playlists": 0, "playlists_changed": 0, "playlist_items": 0,
              "new_tracks": 0, "removed_items": 0, "proposals_created": 0}
@@ -189,6 +197,8 @@ def run_sync(database: Database, client: SpotifyClient, user_id: str, trigger: s
             stats["proposals_created"] = after(user_id)
     except Exception as error:
         detail = error.detail if isinstance(error, SpotifyError) else f"{type(error).__name__}: {error}"
+        if isinstance(error, SpotifyError) and error.upstream == 429 and error.retry_after:
+            RATE_LIMITED_UNTIL[user_id] = time.time() + error.retry_after
         with database.session() as db:
             db.execute("UPDATE sync_runs SET completed_at=?, status='failed', error=? WHERE id=?", (now(), detail, sync_id))
         raise

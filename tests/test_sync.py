@@ -159,3 +159,19 @@ def test_concurrent_sync_is_rejected(logged_in, app):
 
 def test_sync_requires_login(client):
     assert client.post("/api/sync").status_code == 401
+
+
+def test_long_retry_after_pauses_sync_without_calling_spotify(logged_in, fake, database, monkeypatch):
+    from backend.app import sync as sync_mod
+
+    monkeypatch.setattr(sync_mod, "RATE_LIMITED_UNTIL", {})
+    fake.fail(429, "/me/tracks", times=1, retry_after=5400)
+    assert logged_in.post("/api/sync").status_code == 429
+    calls = len(fake.calls)
+    second = logged_in.post("/api/sync")
+    assert second.status_code == 429 and "prossimo sync dopo le" in second.json()["detail"]
+    assert len(fake.calls) == calls  # no request while banned
+    with database.session() as db:
+        assert [r[0] for r in db.execute("SELECT status FROM sync_runs")] == ["failed"]  # only the real attempt
+    monkeypatch.setattr(sync_mod, "RATE_LIMITED_UNTIL", {})  # ban expired
+    assert logged_in.post("/api/sync").status_code == 200
