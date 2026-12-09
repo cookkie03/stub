@@ -105,7 +105,7 @@ Branch di rilascio `prod/v1` (piano: `docs/PRODUCTION_PLAN.md`).
 - [x] M4 — Pipeline audio zero-storage con Essentia e CLAP, worker in processo figlio (RSS < 2 GB).
 - [x] M5 — Matching con profili Target, valutazione leave-one-out (gate superato su dataset sintetico, da confermare su dati reali).
 - [x] M6 — Curation Board e Libreria da tastiera, Impostazioni, e2e Playwright, screenshot in `docs/ui/`.
-- [ ] M7 — Go-live: deploy su `debian`, Tailscale Serve, verifica della DoD in `docs/eval/go-live-*.md`.
+- [~] M7 — Go-live: container attivo su `debian` (healthy, solo `127.0.0.1:8090`), HTTPS via fallback `:8790` (D030). DoD in `docs/eval/go-live-2026-12-09.md`: 9/10 verificati, il punto 4 (sync reale nelle tabelle di run) attende H1/H2. Si chiude rieseguendo `scripts/verify-golive.sh`.
 - In attesa dell'utente: H1 (Client ID Spotify in `.env`), H2 (consenso OAuth), H3 (approvazione `svc:curator`).
 
 ## Riferimenti
