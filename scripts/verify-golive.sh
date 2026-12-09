@@ -81,7 +81,11 @@ users=$(docker exec spotify-curator python -c "import sqlite3; print(sqlite3.con
 runs=$(docker exec spotify-curator python -c "import sqlite3; print(sqlite3.connect('/app/data/curator.db').execute(\"select count(*) from sync_runs where status='completed'\").fetchone()[0])" 2>/dev/null || echo 0)
 run "docker logs spotify-curator 2>&1 | grep -E '\"job\"' | tail -8" 10
 note "Sul fake lo stesso ciclo (sync → accodamento audio → worker → rigenerazione delle proposte) è coperto da \`tests/test_scheduler.py\`, \`tests/test_audio.py\` e dall'e2e."
-if [ "$users" -gt 0 ] && [ "$runs" -gt 0 ]; then verdict 4 PASS; else verdict 4 "IN ATTESA DI H2 (account collegati: $users, sync completati: $runs)"; fi
+run "docker exec spotify-curator python -c \"import sqlite3; c=sqlite3.connect('/app/data/curator.db'); r=c.execute(\\\"select peak_rss_mb from audio_analysis_runs where status='analyzed' and peak_rss_mb is not null order by updated_at desc limit 20\\\").fetchall(); print('picco RSS ultimi', len(r), 'job:', max(x[0] for x in r) if r else None, 'MB')\"" 3
+peak=$(docker exec spotify-curator python -c "import sqlite3; r=sqlite3.connect('/app/data/curator.db').execute(\"select max(p) from (select peak_rss_mb p from audio_analysis_runs where status='analyzed' and peak_rss_mb is not null order by updated_at desc limit 20)\").fetchone()[0]; print(int(r or 0))" 2>/dev/null || echo 0)
+last=$(docker exec spotify-curator python -c "import sqlite3; print(sqlite3.connect('/app/data/curator.db').execute('select status from sync_runs order by started_at desc limit 1').fetchone()[0])" 2>/dev/null || echo none)
+if [ "$users" -gt 0 ] && [ "$runs" -gt 0 ] && [ "$peak" -gt 0 ] && [ "$peak" -lt 2048 ] && [ "$last" = completed ]; then verdict 4 PASS
+elif [ "$users" -gt 0 ]; then verdict 4 "FAIL (picco RSS ${peak} MB, ultimo sync: ${last})"; else verdict 4 "IN ATTESA DI H2 (account collegati: $users, sync completati: $runs)"; fi
 
 # 5 ------------------------------------------------------------------------------------------
 section "5. Zero storage"

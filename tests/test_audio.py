@@ -425,3 +425,18 @@ def test_text_cache_is_prepared_in_the_parent_and_failures_degrade(database, mon
     monkeypatch.setenv("CURATOR_CLAP", "0")
     worker._prepare_text_cache([{"prompt": "x"}])  # CLAP off: nothing to prepare
     assert models.zero_shot(np.ones(2), [{"tag_name": "a", "category": "c", "prompt": "x"}]) == []
+
+
+def test_peak_rss_window_resets_between_jobs():
+    import mmap
+
+    from backend.app.audio import analyzer
+
+    analyzer.reset_peak_rss()
+    size = 200 * 1024 * 1024
+    with mmap.mmap(-1, size) as big:  # fresh anonymous pages: always a real RSS spike
+        for i in range(0, size, mmap.PAGESIZE):
+            big[i] = 1
+        high = analyzer.peak_rss_mb()
+    analyzer.reset_peak_rss()
+    assert analyzer.peak_rss_mb() < high - 100  # the 200 MB spike no longer counts

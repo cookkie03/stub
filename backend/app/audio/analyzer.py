@@ -11,7 +11,25 @@ from . import dsp, models, streamer
 ANALYZER_VERSION = "v1-essentia-effnet-clap"
 
 
+def reset_peak_rss() -> None:
+    """Start a new peak-RSS window (Linux: VmHWM). Without it the model-loading peak would be
+    reported by every later job and trigger needless recycles."""
+    try:
+        with open("/proc/self/clear_refs", "w") as f:
+            f.write("5")
+    except OSError:
+        pass
+
+
 def peak_rss_mb() -> float:
+    """Peak RSS since the last reset_peak_rss(); lifetime peak where /proc is unavailable."""
+    try:
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmHWM:"):
+                    return round(int(line.split()[1]) / 1024, 1)
+    except OSError:
+        pass
     return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
 
 

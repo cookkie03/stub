@@ -70,3 +70,12 @@ def logged_in(client, fake):
 
 
 __all__ = ["make_track", "login", "CSRF"]
+
+
+@pytest.fixture(autouse=True)
+def _no_rate_limit_carryover():
+    from backend.app import sync
+
+    sync.RATE_LIMITED_UNTIL.clear()
+    yield
+    sync.RATE_LIMITED_UNTIL.clear()
