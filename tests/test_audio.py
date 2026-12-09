@@ -410,6 +410,7 @@ def test_text_cache_is_prepared_in_the_parent_and_failures_degrade(database, mon
     from backend.app.audio import models
 
     calls = []
+    monkeypatch.setenv("CURATOR_CLAP", "1")
     monkeypatch.setattr(models, "clap_text", lambda prompts: calls.append(len(prompts)) or np.eye(2))
     seed_track(database)
     monkeypatch.setattr(worker._process, "run", lambda job: {"status": "unmatched"})
@@ -421,4 +422,6 @@ def test_text_cache_is_prepared_in_the_parent_and_failures_degrade(database, mon
 
     monkeypatch.setattr(models, "clap_text", boom)
     worker._prepare_text_cache([{"prompt": "x"}])  # logs, does not raise
+    monkeypatch.setenv("CURATOR_CLAP", "0")
+    worker._prepare_text_cache([{"prompt": "x"}])  # CLAP off: nothing to prepare
     assert models.zero_shot(np.ones(2), [{"tag_name": "a", "category": "c", "prompt": "x"}]) == []
