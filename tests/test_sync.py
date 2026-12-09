@@ -130,16 +130,18 @@ def test_local_files_and_episodes_are_ignored(logged_in, fake, database):
     assert items(database, "p") == ["ok"]
 
 
-def test_sync_queues_a_target_seed_then_intake_then_the_rest(logged_in, fake, database):
+def test_sync_queues_a_target_seed_then_targets_then_intake_then_the_rest(logged_in, fake, database):
     fake.add_playlist("tgt", "tgt", tracks("t", 31))
+    fake.add_playlist("other", "someone's", tracks("o", 2), owner_id="dj", owner_name="DJ")
     fake.add_saved(make_track("liked1"))
     logged_in.post("/api/sync")
     with database.session() as db:
         prio = dict(db.execute("SELECT track_id, priority FROM audio_analysis_runs").fetchall())
     # the first 25 members of each Target come first: profiles need them before intake tracks can match on audio
     assert prio["t0"] == prio["t24"] == 20
-    assert prio["liked1"] == 10 and prio["t25"] == prio["t30"] == 0
-    assert len(prio) == 32
+    assert prio["t25"] == prio["t30"] == 15  # the rest of the Target before any Inbox track (D035)
+    assert prio["liked1"] == prio["o0"] == 10
+    assert len(prio) == 34
     with database.session() as db:  # idempotent, and never touches runs already started
         db.execute("UPDATE audio_analysis_runs SET status='analyzed', priority=0 WHERE track_id='t1'")
         from backend.app.sync import enqueue_audio
