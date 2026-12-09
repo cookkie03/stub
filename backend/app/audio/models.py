@@ -84,7 +84,19 @@ def _load_clap(text: bool):
     import torch
 
     torch.set_num_threads(max(1, min(2, os.cpu_count() or 1)))
-    module = laion_clap.CLAP_Module(enable_fusion=False, amodel="HTSAT-base")
+    import clap_module.model as clap_model  # on sys.path once laion_clap is imported
+    from transformers import RobertaConfig, RobertaModel
+
+    class _ConfigOnly:  # laion-clap would download ~500 MB of RoBERTa weights that the checkpoint overwrites
+        @staticmethod
+        def from_pretrained(name, *args, **kwargs):
+            return RobertaModel(RobertaConfig.from_pretrained(name))
+
+    original, clap_model.RobertaModel = clap_model.RobertaModel, _ConfigOnly
+    try:
+        module = laion_clap.CLAP_Module(enable_fusion=False, amodel="HTSAT-base")
+    finally:
+        clap_model.RobertaModel = original
     state = torch.load(CLAP_CKPT, map_location="cpu", weights_only=True, mmap=True)
     state.pop("text_branch.embeddings.position_ids", None)
     # Each process keeps only the branch it uses: audio for the worker, text for the vocabulary child.
@@ -94,7 +106,10 @@ def _load_clap(text: bool):
         if hasattr(module.model, name):
             setattr(module.model, name, torch.nn.Identity())
     state = {k: v for k, v in state.items() if not k.startswith(drop)}
-    module.model.load_state_dict(state, strict=False, assign=True)
+    missing = [k for k in module.model.load_state_dict(state, strict=False, assign=True).missing_keys
+               if not k.startswith(drop) and not k.endswith("position_ids")]
+    if missing:  # every weight we keep must come from the checkpoint, none left at random init
+        raise RuntimeError(f"checkpoint CLAP incompleto: {missing[:5]}")
     del state
     module.model.eval()
     _trim()
@@ -185,7 +200,10 @@ def zero_shot(audio_embedding: np.ndarray, vocabulary: list[dict], scale: float 
     """Per-category softmax over the vocabulary; keeps tags that clearly stand out in their category."""
     if not vocabulary:
         return []
-    text = clap_text([v["prompt"] for v in vocabulary])
+    try:
+        text = clap_text([v["prompt"] for v in vocabulary])
+    except Exception:  # no text embeddings -> no zero-shot tags; features and embedding are still stored
+        return []
     sims = text @ audio_embedding
     out = []
     by_cat: dict[str, list[int]] = {}
