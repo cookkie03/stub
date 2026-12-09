@@ -124,9 +124,16 @@ LEFT JOIN audio_analysis_runs r ON r.track_id = q.track_id
 """
 
 
+PROPOSAL_SORTS = {"confidence": ("q.confidence", "desc"), "title": ("t.title COLLATE NOCASE", "asc"),
+                  "artists": ("t.artists COLLATE NOCASE", "asc"), "bpm": ("f.bpm", "asc"), "camelot": ("f.camelot_key", "asc"),
+                  "added": ("q.created_at", "desc"),
+                  "target": ("(SELECT name FROM playlists WHERE id=q.target_playlist_id) COLLATE NOCASE", "asc")}
+
+
 @router.get("/proposals")
-def list_proposals(request: Request, status: str = "pending", source: int | None = None,
-                   limit: int = Query(200, le=1000)) -> dict:
+def list_proposals(request: Request, status: str = "pending", source: int | None = None, q: str = "",
+                   target: int | None = None, min_confidence: int | None = Query(None, ge=0, le=100),
+                   sort: str = "confidence", dir: str | None = None, limit: int = Query(200, le=1000)) -> dict:
     uid = active_user_id(request)
     where, params = ["q.spotify_user_id=?"], [uid]
     if status != "all":
@@ -135,10 +142,23 @@ def list_proposals(request: Request, status: str = "pending", source: int | None
     if source is not None:
         where.append("q.source_playlist_id=?")
         params.append(source)
-    sql = PROPOSAL_SELECT + " WHERE " + " AND ".join(where) + " ORDER BY q.confidence DESC, q.id LIMIT ?"
+    if q:
+        where.append("(t.title LIKE ? OR t.artists LIKE ? OR t.album_name LIKE ?)")
+        params += [f"%{q}%"] * 3
+    if target is not None:
+        where.append("q.target_playlist_id=?")
+        params.append(target)
+    if min_confidence is not None:
+        where.append("q.confidence >= ?")
+        params.append(min_confidence)
+    expr, default = PROPOSAL_SORTS.get(sort, PROPOSAL_SORTS["confidence"])
+    direction = "DESC" if (dir or default) == "desc" else "ASC"
+    clause = " WHERE " + " AND ".join(where)
+    sql = PROPOSAL_SELECT + clause + f" ORDER BY {expr} {direction} NULLS LAST, q.id LIMIT ?"
     with db_of(request).session() as db:
+        total = db.execute("SELECT COUNT(*) FROM proposals q JOIN tracks t ON t.id = q.track_id" + clause, params).fetchone()[0]
         rows = db.execute(sql, (*params, limit)).fetchall()
-    return {"proposals": [_track_row(r) for r in rows]}
+    return {"total": total, "proposals": [_track_row(r) for r in rows]}
 
 
 @router.patch("/proposals/{proposal_id}")
@@ -205,14 +225,16 @@ def conflicts(request: Request, limit: int = 100) -> dict:
     return {"conflicts": [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]}
 
 
-SORTS = {"title": "t.title COLLATE NOCASE", "artists": "t.artists COLLATE NOCASE", "bpm": "f.bpm", "camelot": "f.camelot_key",
-         "added": "t.created_at DESC", "loudness": "f.loudness_lufs"}
+SORTS = {"title": ("t.title COLLATE NOCASE", "asc"), "artists": ("t.artists COLLATE NOCASE", "asc"), "bpm": ("f.bpm", "asc"),
+         "camelot": ("f.camelot_key", "asc"), "added": ("t.created_at", "desc"), "loudness": ("f.loudness_lufs", "asc"),
+         "duration": ("t.duration_ms", "asc"), "analysis": ("r.status", "asc")}
 
 
 @router.get("/tracks")
 def tracks(request: Request, q: str = "", bpm_min: float | None = None, bpm_max: float | None = None,
            camelot: str | None = None, tag: str | None = None, role: str | None = None, playlist: int | None = None,
-           analysis: str | None = None, sort: str = "title", limit: int = Query(100, le=500), offset: int = 0) -> dict:
+           analysis: str | None = None, sort: str = "title", dir: str | None = None,
+           limit: int = Query(100, le=500), offset: int = 0) -> dict:
     uid = active_user_id(request)
     where = ["EXISTS (SELECT 1 FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id WHERE i.track_id=t.id AND p.spotify_user_id=?"
              + (" AND p.role=?" if role else "") + (" AND p.id=?" if playlist else "") + ")"]
@@ -238,7 +260,8 @@ def tracks(request: Request, q: str = "", bpm_min: float | None = None, bpm_max:
         params.append(analysis)
     base = """FROM tracks t LEFT JOIN track_audio_features f ON f.track_id=t.id LEFT JOIN audio_analysis_runs r ON r.track_id=t.id
               WHERE """ + " AND ".join(where)
-    order = SORTS.get(sort, SORTS["title"])
+    expr, default = SORTS.get(sort, SORTS["title"])
+    order = f"{expr} {'DESC' if (dir or default) == 'desc' else 'ASC'}"
     with db_of(request).session() as db:
         total = db.execute("SELECT COUNT(*) " + base, params).fetchone()[0]
         rows = db.execute(
@@ -314,11 +337,11 @@ def upsert_vocabulary(item: VocabularyItem, request: Request) -> dict:
 def jobs(request: Request) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
-        syncs = [dict(r) for r in db.execute("SELECT * FROM sync_runs WHERE spotify_user_id=? ORDER BY started_at DESC LIMIT 10", (uid,))]
+        syncs = [dict(r) for r in db.execute("SELECT * FROM sync_runs WHERE spotify_user_id=? ORDER BY started_at DESC LIMIT 50", (uid,))]
         audio = [dict(r) for r in db.execute(
             """SELECT r.track_id, r.status, r.attempts, r.matched_video_id, r.inference_time_ms, r.peak_rss_mb, r.error_message,
                       r.updated_at, t.title, t.artists FROM audio_analysis_runs r JOIN tracks t ON t.id=r.track_id
-               WHERE r.status != 'queued' ORDER BY r.updated_at DESC LIMIT 20""")]
+               WHERE r.status != 'queued' ORDER BY r.updated_at DESC LIMIT 200""")]
     return {"syncs": syncs, "audio": audio, "scheduler": request.app.state.jobs.describe()}
 
 

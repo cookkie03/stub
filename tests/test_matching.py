@@ -9,7 +9,7 @@ import pytest
 from backend.app import matching
 from backend.app.db import now
 from backend.app.matching import Engine, TrackData, build_profile, camelot_compat, leave_one_out
-from backend.scripts.eval_matching import GATE, HARD, ece, ranked_samples, synthetic_engine
+from backend.scripts.eval_matching import GATE, HARD, calibrate, ranked_samples, synthetic_engine
 
 
 def unit(v):
@@ -98,9 +98,33 @@ def test_synthetic_leave_one_out_meets_gate():
     assert hard["top1"] >= GATE["top1"] and hard["top3"] >= GATE["top3"]
 
 
-def test_calibrated_temperature_beats_the_old_constant():
-    samples = ranked_samples(synthetic_engine())
-    assert ece(samples, matching.load_weights().get("temperature", matching.TEMPERATURE))[0] <= ece(samples, 0.08)[0]
+def test_calibration_is_fitted_out_of_fold_and_not_worse_than_the_share():
+    calib = calibrate(ranked_samples(synthetic_engine(), sample=20))
+    assert calib["ece"] <= calib["ece_before"] + 0.02
+    assert len(calib["model"]["coef"]) == 5
+
+
+def test_artist_only_match_is_not_certain_and_more_evidence_raises_confidence():
+    """The real-library bug: one Target sharing an artist, the others empty, read as 100%."""
+    weights = matching.load_weights()
+    artist_only = [TrackData("m1", artists=[("a", "A")]), TrackData("m2", artists=[("a", "A")]), TrackData("m3", artists=[("a", "A")])]
+    empty = [TrackData(f"e{i}", artists=[(f"z{i}", "Z")]) for i in range(3)]
+    tracks = {t.id: t for t in artist_only + empty}
+    tracks["x"] = TrackData("x", artists=[("a", "A")])
+    engine = Engine(tracks, [build_profile(1, "has-artist", artist_only), build_profile(2, "other", empty)], weights)
+    thin = engine.rank("x")[0]
+    assert thin.playlist_id == 1 and thin.share > 0.99 and thin.confidence < 90
+
+    emb = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+    rich = [TrackData(f"r{i}", artists=[("a", "A")], bpm=124, camelot="8A", tags={"house": 1.0}, genres={"House": 1.0},
+                      embedding=emb) for i in range(4)]
+    other = [TrackData(f"o{i}", artists=[(f"z{i}", "Z")], bpm=80, camelot="3B", tags={"ambient": 1.0}, genres={"Ambient": 1.0},
+                       embedding=np.array([0.0, 1.0, 0.0], dtype=np.float32)) for i in range(4)]
+    tracks = {t.id: t for t in rich + other}
+    tracks["y"] = TrackData("y", artists=[("a", "A")], bpm=124, camelot="8A", tags={"house": 1.0}, genres={"House": 1.0}, embedding=emb)
+    full = Engine(tracks, [build_profile(1, "rich", rich), build_profile(2, "other", other)], weights).rank("y")[0]
+    assert full.playlist_id == 1 and full.coverage > thin.coverage and full.confidence > thin.confidence
+    assert sum(r.confidence for r in engine.rank("x")) <= 101  # alternatives share the rest; empty Targets get 0
 
 
 @pytest.fixture

@@ -28,7 +28,15 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from backend.app import matching  # noqa: E402
-from backend.app.matching import Engine, TrackData, build_profile, leave_one_out  # noqa: E402
+from backend.app.matching import (  # noqa: E402
+    Engine,
+    TrackData,
+    build_profile,
+    calibrated,
+    calibration_features,
+    held_out,
+    leave_one_out,
+)
 
 GATE = {"top1": 0.55, "top3": 0.80}
 GENERATOR = {
@@ -111,33 +119,38 @@ def real_engine(db_path: str, user: str | None) -> Engine:
     return Engine.load(db, uid)
 
 
-def ranked_samples(engine: Engine) -> list[tuple[list[float], bool]]:
-    """(scores of every Target, top-1 correct) for each held-out member, as leave_one_out sees them."""
+def ranked_samples(engine: Engine, sample: int | None = None) -> list[tuple[list[float], float, bool]]:
+    """(calibration features, uncalibrated share, top-1 correct) for each held-out member."""
     out = []
-    by_id = {p.playlist_id: p for p in engine.targets}
-    for profile in engine.targets:
-        members = [engine.tracks[m] for m in profile.members if m in engine.tracks]
-        if len(members) < 3:
+    for profile, _, ranked in held_out(engine, sample):
+        if not ranked:
             continue
-        for held in members:
-            reduced = build_profile(profile.playlist_id, profile.name, [m for m in members if m.id != held.id])
-            ranked = engine.rank(held.id, [reduced, *[p for pid, p in by_id.items() if pid != profile.playlist_id]], ignore_history=True)
-            out.append(([r.score for r in ranked], ranked[0].playlist_id == profile.playlist_id))
+        best = ranked[0]
+        margin = best.score - (ranked[1].score if len(ranked) > 1 else 0.0)
+        out.append((calibration_features(best.share, best.score, margin, best.coverage), best.share,
+                    best.playlist_id == profile.playlist_id))
     return out
 
 
-def confidence(scores: list[float], temperature: float) -> float:
-    exps = np.exp((np.array(scores) - max(scores)) / temperature)
-    return float(exps[0] / exps.sum())
+def fit_logistic(x: np.ndarray, y: np.ndarray, l2: float = 1e-2, steps: int = 50) -> dict:
+    """Newton-Raphson logistic regression with a small ridge; features standardised internally."""
+    mu, sd = x.mean(axis=0), x.std(axis=0) + 1e-9
+    z = np.hstack([np.ones((len(x), 1)), (x - mu) / sd])
+    w = np.zeros(z.shape[1])
+    for _ in range(steps):
+        p = 1 / (1 + np.exp(-np.clip(z @ w, -30, 30)))
+        grad = z.T @ (p - y) + l2 * np.r_[0, w[1:]]
+        hess = (z * (p * (1 - p))[:, None]).T @ z + l2 * np.diag(np.r_[0, np.ones(len(w) - 1)])
+        w -= np.linalg.solve(hess, grad)
+    coef = w[1:] / sd
+    return {"intercept": round(float(w[0] - (coef * mu).sum()), 6), "coef": [round(float(c), 6) for c in coef]}
 
 
-def ece(samples, temperature: float, bins: int = 10) -> tuple[float, list[dict]]:
-    conf = np.array([confidence(s, temperature) for s, _ in samples])
-    hit = np.array([c for _, c in samples], dtype=float)
+def ece(conf: np.ndarray, hit: np.ndarray, bins: int = 10) -> tuple[float, list[dict]]:
     edges = np.linspace(0, 1, bins + 1)
     err, table = 0.0, []
     for lo, hi in zip(edges[:-1], edges[1:], strict=True):
-        mask = (conf > lo) & (conf <= hi)
+        mask = (conf > lo) & (conf <= hi) if lo > 0 else (conf >= lo) & (conf <= hi)
         if mask.any():
             err += mask.mean() * abs(conf[mask].mean() - hit[mask].mean())
             table.append({"bin": f"{lo:.1f}-{hi:.1f}", "n": int(mask.sum()), "confidence": float(conf[mask].mean()),
@@ -145,11 +158,30 @@ def ece(samples, temperature: float, bins: int = 10) -> tuple[float, list[dict]]
     return float(err), table
 
 
-def ablation(build) -> dict[str, dict]:
+def calibrate(samples) -> dict:
+    """Fit on all samples; report ECE out-of-fold (two folds by index parity) so the number is not self-graded."""
+    x = np.array([f for f, _, _ in samples], dtype=float)
+    y = np.array([h for _, _, h in samples], dtype=float)
+    share = np.array([s for _, s, _ in samples], dtype=float)
+    oof = np.zeros(len(y))
+    idx = np.arange(len(y))
+    for fold in (0, 1):
+        train, test = idx % 2 != fold, idx % 2 == fold
+        model = fit_logistic(x[train], y[train])
+        oof[test] = [calibrated(list(row), model) for row in x[test]]
+    model = fit_logistic(x, y)
+    before, table_before = ece(share, y)
+    after, table = ece(oof, y)
+    return {"model": model, "ece_before": before, "ece": after, "table": table, "table_before": table_before,
+            "share_at_100": float((share >= 0.995).mean()), "calibrated_at_100": float((oof >= 0.995).mean()),
+            "accuracy": float(y.mean())}
+
+
+def ablation(build, sample: int | None = None) -> dict[str, dict]:
     out = {}
     base = matching.load_weights()
     for comp in ["clap", "artist", "tags", "bpm", "key"]:
-        result = leave_one_out(build({**base, comp: 0.0}))
+        result = leave_one_out(build({**base, comp: 0.0}), sample)
         out[comp] = {"top1": result["top1"], "top3": result["top3"]}
     return out
 
@@ -177,10 +209,16 @@ def report(name: str, result: dict, abl: dict, calib: dict, gen: dict | None, pa
     lines += [f"| {k} | {v['n']} | {v['top1']:.0%} | {v['top3']:.0%} |" for k, v in sorted(result["per_target"].items())]
     lines += ["", "## Ablazione (componente a peso 0)", "", "| Senza | top-1 | top-3 | Δ top-1 |", "|---|---|---|---|"]
     lines += [f"| {k} | {v['top1']:.1%} | {v['top3']:.1%} | {v['top1'] - result['top1']:+.1%} |" for k, v in abl.items()]
-    lines += ["", "## Calibrazione della fiducia", "",
-              f"Temperatura softmax scelta: **{calib['temperature']}** (ECE {calib['ece']:.3f}; con 0.08 era {calib['ece_before']:.3f}).", "",
+    lines += ["", "## Calibrazione della fiducia (D033)", "",
+              "La fiducia è la probabilità che la Target proposta sia giusta: regressione logistica su quota softmax, punteggio, "
+              "margine sulla seconda e copertura delle evidenze. ECE misurato fuori campione (due fold).", "",
+              f"- Accuratezza top-1 del campione: **{calib['accuracy']:.0%}**",
+              f"- ECE: **{calib['ece']:.3f}** calibrata, contro {calib['ece_before']:.3f} con la sola quota softmax",
+              f"- Proposte al 100%: {calib['calibrated_at_100']:.0%} calibrate, contro {calib['share_at_100']:.0%} prima", "",
               "| Fiducia | n | fiducia media | accuratezza |", "|---|---|---|---|"]
     lines += [f"| {b['bin']} | {b['n']} | {b['confidence']:.0%} | {b['accuracy']:.0%} |" for b in calib["table"]]
+    lines += ["", "Prima della calibrazione (quota softmax):", "", "| Fiducia | n | fiducia media | accuratezza |", "|---|---|---|---|"]
+    lines += [f"| {b['bin']} | {b['n']} | {b['confidence']:.0%} | {b['accuracy']:.0%} |" for b in calib["table_before"]]
     lines += ["", "## Pesi", "", "```json", json.dumps(matching.load_weights(), indent=2), "```"]
     if gen:
         lines += ["", "## Parametri del generatore", "", "```json", json.dumps(gen, indent=2), "```"]
@@ -193,7 +231,9 @@ def main() -> None:
     parser.add_argument("--user")
     parser.add_argument("--calibrate", action="store_true")
     parser.add_argument("--out", default=str(ROOT / "docs" / "eval"))
+    parser.add_argument("--sample", type=int, default=None, help="held-out members per Target (default: all; 120 with --db)")
     args = parser.parse_args()
+    sample = args.sample or (120 if args.db else None)
 
     if args.db:
         build = lambda w=None: (lambda e: (setattr(e, "weights", w or e.weights), e)[1])(real_engine(args.db, args.user))  # noqa: E731
@@ -202,16 +242,12 @@ def main() -> None:
         build = lambda w=None: synthetic_engine(GENERATOR, w)  # noqa: E731
         gen = GENERATOR
     engine = build()
-    samples = ranked_samples(engine)
-    grid = [0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15]
-    errors = {t: ece(samples, t)[0] for t in grid}
-    best = min(errors, key=errors.get)
-    calib = {"temperature": best, "ece": errors[best], "ece_before": errors[0.08], "table": ece(samples, best)[1]}
+    calib = calibrate(ranked_samples(engine, sample))
     if args.calibrate:
         current = json.loads(matching.WEIGHTS_FILE.read_text()) if matching.WEIGHTS_FILE.exists() else {}
-        matching.WEIGHTS_FILE.write_text(json.dumps({**current, "temperature": best}, indent=2) + "\n")
-    result = leave_one_out(engine)
-    abl = ablation(build)
+        matching.WEIGHTS_FILE.write_text(json.dumps({**current, "calibration": calib["model"]}, indent=2) + "\n")
+    result = leave_one_out(engine, sample)
+    abl = ablation(build, sample)
     hard = None if args.db else leave_one_out(synthetic_engine(HARD))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -220,7 +256,8 @@ def main() -> None:
     (out / f"{stem}.json").write_text(json.dumps({"result": result, "ablation": abl, "calibration": calib,
                                                    "generator": gen, "hard": hard}, indent=2, default=str) + "\n")
     print(json.dumps({"top1": round(result["top1"], 3), "top3": round(result["top3"], 3), "n": result["n"],
-                      "temperature": best, "ece": round(errors[best], 3)}))
+                      "ece_before": round(calib["ece_before"], 3), "ece": round(calib["ece"], 3),
+                      "at_100_before": round(calib["share_at_100"], 3), "at_100": round(calib["calibrated_at_100"], 3)}))
 
 
 if __name__ == "__main__":
