@@ -166,6 +166,18 @@ def _bpm_score(bpm: float, band: tuple[float, float, float]) -> float:
     return best
 
 
+def artist_score(profile: Profile, hits: list[tuple[str, str]]) -> float:
+    """How strongly shared artists tie a track to a Target.
+
+    The count term saturates around 7 tracks, so on its own a Target where the artist is 1 track in 500 ties with
+    one built around that artist. Scaling by the artist's share of the Target breaks those ties (on the real
+    library: +8 points of top-1 in leave-one-out, D035).
+    """
+    count = min(1.0, sum(math.log2(1 + profile.artists[a]) for a, _ in hits) / 3.0)
+    share = max(profile.artists[a] for a, _ in hits) / max(1, len(profile.members))
+    return count * (0.4 + 0.6 * min(1.0, 2 * share ** 0.5))
+
+
 class Engine:
     def __init__(self, tracks: dict[str, TrackData], profiles: list[Profile], weights: dict[str, float] | None = None,
                  rejected: set[tuple[str, int]] | None = None, approvals: dict[tuple[str, int], int] | None = None):
@@ -213,7 +225,7 @@ class Engine:
                 reasons.append(f"Suono simile a «{profile.name}» (CLAP {comp['clap']:.2f})")
         if profile.artists:
             hits = [(aid, name) for aid, name in track.artists if profile.artists.get(aid)]
-            comp["artist"] = min(1.0, sum(math.log2(1 + profile.artists[a]) for a, _ in hits) / 3.0) if hits else 0.0
+            comp["artist"] = artist_score(profile, hits) if hits else 0.0
             if hits:
                 aid, name = hits[0]
                 reasons.append(f"Artista già presente: {name} ({profile.artists[aid]} brani)")

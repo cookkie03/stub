@@ -195,3 +195,13 @@ def test_leave_one_out_hides_the_track_from_every_target_and_accepts_any_owner()
     for track_id, profiles in seen:
         assert all(track_id not in p.members for p in profiles)
     assert leave_one_out(engine)["top1"] == 1.0
+
+
+def test_artist_specific_to_a_target_beats_one_drowned_in_a_big_target():
+    focused = [TrackData(f"f{i}", artists=[("z", "Z")] if i < 8 else [("o", "O")]) for i in range(12)]
+    big = [TrackData(f"b{i}", artists=[("z", "Z")] if i < 8 else [(f"x{i}", "X")]) for i in range(400)]
+    tracks = {t.id: t for t in [*focused, *big]}
+    tracks["new"] = TrackData("new", artists=[("z", "Z")])
+    engine = Engine(tracks, [build_profile(1, "focused", focused), build_profile(2, "big", big)])
+    ranked = engine.rank("new", engine.targets)
+    assert ranked[0].playlist_id == 1
