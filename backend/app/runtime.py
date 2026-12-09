@@ -20,7 +20,7 @@ class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload = {"ts": datetime.now(UTC).isoformat(timespec="milliseconds"), "level": record.levelname,
                    "logger": record.name, "msg": record.getMessage()}
-        for key in ("job", "user", "track", "status", "duration_ms", "path", "method"):
+        for key in ("job", "user", "track", "status", "duration_ms", "path", "method", "seconds", "caller", "error"):
             if hasattr(record, key):
                 payload[key] = getattr(record, key)
         if record.exc_info:
