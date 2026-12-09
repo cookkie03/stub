@@ -1,6 +1,6 @@
 # Matching — valutazione leave-one-out sulla libreria reale (2026-12-09)
 
-Valutazione corretta (D035): la traccia esclusa è nascosta da tutte le Target che la contengono e conta come giusta qualunque Target a cui appartiene (il 59% delle tracce delle Target sta in più Target). Punteggio artista con la quota dell'artista nella Target (D035). Copertura audio delle Target: 1616 tracce su 8587 (19%). Storico sullo stesso campione: 54,3% / 66,3% con la valutazione distorta; 47,2% / 70,7% corretta col vecchio punteggio artista; 53,5% / 74,0% ora.
+Valutazione corretta (D035): la traccia esclusa è nascosta da tutte le Target che la contengono e conta come giusta qualunque Target a cui appartiene (il 59% delle tracce delle Target sta in più Target). Punteggio artista con la quota dell'artista nella Target (D035). Copertura audio delle Target: 712 tracce distinte su 8466 (8%; 19% contando ogni presenza in più Target). Storico sullo stesso campione: 54,3% / 66,3% con la valutazione distorta; 47,2% / 70,7% corretta col vecchio punteggio artista; 53,5% / 74,0% ora.
 
 Comando: `python backend/scripts/eval_matching.py --db /app/data/curator.db --calibrate --out /tmp/code/eval`
 
