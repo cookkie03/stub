@@ -101,7 +101,7 @@ def test_synthetic_leave_one_out_meets_gate():
 def test_calibration_is_fitted_out_of_fold_and_not_worse_than_the_share():
     calib = calibrate(ranked_samples(synthetic_engine(), sample=20))
     assert calib["ece"] <= calib["ece_before"] + 0.02
-    assert len(calib["model"]["coef"]) == 5
+    assert all(len(g["coef"]) == 5 for g in calib["model"]["groups"])
 
 
 def test_artist_only_match_is_not_certain_and_more_evidence_raises_confidence():
@@ -163,3 +163,16 @@ def test_engine_loads_profiles_history_and_overrides_from_db(seeded_db):
     assert engine.rejected == {("new", 2)} and engine.approvals[("fisher", 1)] == 1
     ranked = engine.rank("new")
     assert [r.name for r in ranked] == ["groove"] and ranked[0].components["history"] > 0
+
+
+def test_alternatives_never_outrank_the_best_target():
+    """Calibrated 6% for the best Target must not hand 94% to the runner-up (peaky softmax shares)."""
+    weights = matching.load_weights()
+    big = [TrackData(f"b{i}", artists=[("a", "A")]) for i in range(8)]
+    small = [TrackData(f"s{i}", artists=[("a", "A") if i == 0 else (f"z{i}", "Z")]) for i in range(4)]
+    tracks = {t.id: t for t in big + small}
+    tracks["x"] = TrackData("x", artists=[("a", "A")])
+    ranked = Engine(tracks, [build_profile(1, "big", big), build_profile(2, "small", small)], weights).rank("x")
+    assert ranked[0].playlist_id == 1
+    assert all(r.confidence <= ranked[0].confidence for r in ranked[1:])
+    assert sum(r.confidence for r in ranked) <= 101

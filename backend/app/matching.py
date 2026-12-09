@@ -35,10 +35,20 @@ def calibration_features(share: float, score: float, margin: float, coverage: fl
     return [math.log(share / (1 - share)), score, margin, coverage, score * coverage]
 
 
+COVERAGE_GROUPS = (0.3, 1.01)  # artist-only evidence vs evidence that includes audio: they calibrate very differently
+
+
 def calibrated(features: list[float], model: dict | None) -> float | None:
+    """P(best Target is right). One logistic per evidence group; features are clamped to the range seen
+    in training, so an unusual margin (e.g. 1.0 against empty Targets) cannot extrapolate to 100%."""
     if not model:
         return None
-    z = model["intercept"] + sum(c * f for c, f in zip(model["coef"], features, strict=True))
+    groups = model.get("groups") or [model]
+    coverage = features[3]
+    group = next((g for g in groups if coverage < g.get("max_coverage", 2.0)), groups[-1])
+    lo, hi = group.get("lo"), group.get("hi")
+    x = [min(max(f, a), b) for f, a, b in zip(features, lo, hi, strict=True)] if lo and hi else features
+    z = group["intercept"] + sum(c * f for c, f in zip(group["coef"], x, strict=True))
     return 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
 
 
@@ -265,10 +275,15 @@ class Engine:
         p_best = calibrated(features, self.weights.get("calibration"))
         if p_best is None:  # uncalibrated: plain softmax share
             p_best = shares[best]
-        rest = 1.0 - shares[best]
+        # Alternatives split what is left in proportion to their scores (softmax shares are too peaky: the runner-up
+        # would take it all), capped at the best Target's value so the order shown never contradicts the ranking.
+        alt_total = sum(s for i, (_, s, _, _) in enumerate(results) if i != best and s > 0)
         ranked = []
         for i, (p, s, c, r) in enumerate(results):
-            prob = p_best if i == best else (shares[i] * (1.0 - p_best) / rest if rest > 1e-9 else 0.0)
+            if i == best:
+                prob = p_best
+            else:
+                prob = min(p_best, (1.0 - p_best) * s / alt_total) if alt_total > 0 and s > 0 else 0.0
             ranked.append(Ranked(p.playlist_id, p.name, s, round(100 * prob) if s > 0 else 0, r or ["Nessun segnale forte"], c,
                                  shares[i], coverages[i]))
         return sorted(ranked, key=lambda r: -r.score)
