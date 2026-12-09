@@ -58,7 +58,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .models
-          key: essentia-models-v1
+          key: essentia-models-v2
       - name: Fetch Essentia models
         run: backend/scripts/fetch_models.sh --no-clap
       - name: Test (real DSP, EffNet, zero storage)
