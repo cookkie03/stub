@@ -9,7 +9,7 @@ mkdir -p "$DIR/essentia" "$DIR/laion"
 base=https://essentia.upf.edu/models
 get() { [ -s "$2" ] || curl -fsSL --retry 3 -o "$2.part" "$1" && { [ -s "$2" ] || mv "$2.part" "$2"; }; }
 for ext in pb json; do
-  get "$base/feature-extractors/discogs-effnet/discogs-effnet-bs64-1.$ext" "$DIR/essentia/discogs-effnet-bs64-1.$ext"
+  get "$base/feature-extractors/discogs-effnet/discogs-effnet-bs1-1.$ext" "$DIR/essentia/discogs-effnet-bs1-1.$ext"
   for head in genre_discogs400 danceability voice_instrumental mood_happy mood_sad mood_relaxed mood_aggressive mood_party; do
     get "$base/classification-heads/$head/$head-discogs-effnet-1.$ext" "$DIR/essentia/$head-discogs-effnet-1.$ext"
   done
