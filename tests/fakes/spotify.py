@@ -109,11 +109,14 @@ class FakeSpotify:
         self.saved.insert(0, {"added_at": added_at or self.tick(), "track": track})
 
     def add_playlist(self, playlist_id: str, name: str, tracks: list[dict] | None = None,
-                     owner_id: str | None = None, owner_name: str | None = None) -> FakePlaylist:
+                     owner_id: str | None = None, owner_name: str | None = None,
+                     added_by: list[str] | None = None, days_apart: bool = False) -> FakePlaylist:
+        """added_by cycles over the given user ids (default: the owner); days_apart spreads items over separate days."""
         owner = owner_id or self.user_id
         playlist = FakePlaylist(playlist_id, name, owner, owner_name or (self.display_name if owner == self.user_id else "Spotify"))
-        for track in tracks or []:
-            playlist.items.append({"added_at": self.tick(), "track": track})
+        for i, track in enumerate(tracks or []):
+            added_at = f"2025-{1 + i % 12:02d}-{1 + i % 28:02d}T10:00:00Z" if days_apart else self.tick()
+            playlist.items.append({"added_at": added_at, "track": track, "added_by": (added_by or [owner])[i % len(added_by or [owner])]})
         self.playlists[playlist_id] = playlist
         return playlist
 
@@ -264,7 +267,8 @@ class FakeSpotify:
                 return _Response(200, self._playlist_json(playlist))
             if len(parts) == 3 and parts[2] == "items":
                 if method == "GET":
-                    entries = [{"added_at": e["added_at"], "is_local": False, "item": e["track"]} for e in playlist.items]
+                    entries = [{"added_at": e["added_at"], "is_local": False, "item": e["track"],
+                                "added_by": {"id": e.get("added_by", playlist.owner_id), "type": "user"}} for e in playlist.items]
                     return _Response(200, self._page(entries, query, f"/v1/playlists/{playlist.id}/items"))
                 if playlist.owner_id != self.user_id and not playlist.collaborative:
                     self._raise(request, 403, {"error": {"status": 403, "message": "Not owner"}})

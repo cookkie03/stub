@@ -175,3 +175,56 @@ def test_long_retry_after_pauses_sync_without_calling_spotify(logged_in, fake, d
         assert [r[0] for r in db.execute("SELECT status FROM sync_runs")] == ["failed"]  # only the real attempt
     monkeypatch.setattr(sync_mod, "RATE_LIMITED_UNTIL", {})  # ban expired
     assert logged_in.post("/api/sync").status_code == 200
+
+
+def test_made_for_you_copy_is_recognised_and_never_an_auto_target(logged_in, fake, database):
+    fake.add_playlist("dm", "Daily Mix 1", tracks("dm", 49))  # saved copy: owned, every item added the same day
+    fake.add_playlist("hand", "This is my Avicii", tracks("av", 40), days_apart=True)
+    fake.add_playlist("rr", "Release Radar", tracks("r", 5), owner_id="spotify")
+    logged_in.post("/api/sync")
+    assert (playlist(database, "Daily Mix 1")["origin"], playlist(database, "Daily Mix 1")["role"]) == ("spotify", "intake")
+    assert (playlist(database, "This is my Avicii")["origin"], playlist(database, "This is my Avicii")["role"]) == ("mine", "target")
+    assert playlist(database, "Release Radar")["origin"] == "spotify"
+    shown = {p["name"]: p for p in logged_in.get("/api/playlists").json()["playlists"]}
+    assert shown["Daily Mix 1"]["origin"] == "spotify" and shown["Daily Mix 1"]["origin_source"] == "auto"
+
+
+def test_manual_origin_wins_over_the_heuristic(logged_in, fake, database):
+    fake.add_playlist("dm", "Daily Mix 2", tracks("dm", 40))
+    logged_in.post("/api/sync")
+    pid = playlist(database, "Daily Mix 2")["id"]
+    assert logged_in.patch(f"/api/playlists/{pid}", json={"origin": "mine"}).status_code == 200
+    assert (playlist(database, "Daily Mix 2")["origin"], playlist(database, "Daily Mix 2")["role"]) == ("mine", "target")
+    fake.remote_add("dm", make_track("dm-new", "new", ["A"]))
+    logged_in.post("/api/sync")
+    assert playlist(database, "Daily Mix 2")["origin"] == "mine"
+    liked = playlist(database, "Brani piaciuti")
+    assert logged_in.patch(f"/api/playlists/{liked['id']}", json={"origin": "spotify"}).status_code == 422
+
+
+def test_contributors_count_distinct_adders(logged_in, fake, database):
+    fake.add_playlist("solo", "solo", tracks("so", 4))
+    fake.add_playlist("duo", "duo", tracks("du", 6), added_by=[fake.user_id, "friend"])
+    fake.add_playlist("theirs", "theirs", tracks("th", 3), owner_id="dj", owner_name="DJ", added_by=["dj", "x", "y"])
+    logged_in.post("/api/sync")
+    assert playlist(database, "solo")["contributors"] == 1
+    assert playlist(database, "duo")["contributors"] == 2
+    assert playlist(database, "theirs")["contributors"] == 3
+    assert playlist(database, "Brani piaciuti")["contributors"] == 1
+
+
+def test_contributor_backfill_rereads_unchanged_playlists_a_few_per_sync(logged_in, fake, database, monkeypatch):
+    from backend.app import sync
+    monkeypatch.setattr(sync, "CONTRIBUTOR_BACKFILL", 2)
+    for i in range(5):
+        fake.add_playlist(f"p{i}", f"pl {i}", tracks(f"p{i}-", 3))
+    logged_in.post("/api/sync")
+    with database.session() as db:  # as after migration 003: items stored before added_by existed
+        db.execute("UPDATE playlist_items SET added_by=NULL")
+        db.execute("UPDATE playlists SET contributors=NULL WHERE kind='playlist'")
+    assert logged_in.post("/api/sync").json()["playlists_changed"] == 2
+    assert logged_in.post("/api/sync").json()["playlists_changed"] == 2
+    assert logged_in.post("/api/sync").json()["playlists_changed"] == 1
+    assert logged_in.post("/api/sync").json()["playlists_changed"] == 0
+    with database.session() as db:
+        assert db.execute("SELECT COUNT(*) FROM playlists WHERE contributors IS NULL").fetchone()[0] == 0
