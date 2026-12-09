@@ -37,6 +37,29 @@ def test_sync_generates_proposals_toward_target(logged_in, fake):
     assert all(p["target_playlist_id"] and p["confidence"] > 0 and p["match_reasons"] for p in proposals)
 
 
+def test_proposal_disappears_once_the_track_is_in_a_target(logged_in, fake):
+    """A track added to a Target outside Curator leaves nothing to decide: its stale proposal must go."""
+    setup_library(fake)
+    logged_in.post("/api/sync")
+    fake.remote_add("tgt", make_track("in0", artists=["T"]))
+    logged_in.post("/api/sync")
+    assert {p["track_id"] for p in logged_in.get("/api/proposals").json()["proposals"]} == {"in1", "in2"}
+
+
+def test_proposals_sort_and_filter_server_side(logged_in, fake):
+    setup_library(fake, inbox_size=5)
+    logged_in.post("/api/sync")
+    by_title = logged_in.get("/api/proposals?sort=title&dir=desc").json()
+    assert by_title["total"] == 5 and [p["track_id"] for p in by_title["proposals"]][0] == "in4"
+    assert logged_in.get("/api/proposals?q=in3").json()["total"] == 1
+    assert logged_in.get("/api/proposals?min_confidence=101").status_code == 422
+    target = by_title["proposals"][0]["target_playlist_id"]
+    assert logged_in.get(f"/api/proposals?target={target}").json()["total"] == 5
+    asc = [t["title"] for t in logged_in.get("/api/tracks?sort=title&dir=asc&limit=5").json()["tracks"]]
+    desc = [t["title"] for t in logged_in.get("/api/tracks?sort=title&dir=desc&limit=5").json()["tracks"]]
+    assert asc == sorted(asc, key=str.lower) and desc == sorted(desc, key=str.lower, reverse=True) and asc != desc
+
+
 def test_apply_appends_and_is_idempotent(logged_in, fake):
     setup_library(fake)
     logged_in.post("/api/sync")

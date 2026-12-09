@@ -32,7 +32,12 @@ def regenerate(database: Database, user_id: str) -> int:
             return 0
         existing = {(r["track_id"], r["source_playlist_id"]): r for r in db.execute(
             "SELECT id, track_id, source_playlist_id, status FROM proposals WHERE spotify_user_id=?", (user_id,))}
-        for cand in intake_candidates(db, user_id):
+        candidates = intake_candidates(db, user_id)
+        live = {(c["track_id"], c["source_id"]) for c in candidates}
+        for key, row in existing.items():  # already in a Target, or the source is no longer an Inbox: nothing to decide
+            if row["status"] == "pending" and key not in live:
+                db.execute("DELETE FROM proposals WHERE id=?", (row["id"],))
+        for cand in candidates:
             key = (cand["track_id"], cand["source_id"])
             row = existing.get(key)
             if row and row["status"] != "pending":
