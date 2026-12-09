@@ -116,7 +116,6 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
   const [history, setHistory] = useState([])
   const [approved, setApproved] = useState(0)
   const [applyOpen, setApplyOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
   const [queueTotal, setQueueTotal] = useState(0)
   const [queueQ, setQueueQ] = useState('')
   const [queueFilters, setQueueFilters] = useState({})
@@ -178,43 +177,59 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
 
   useEffect(() => { setPreview(false) }, [current?.id])
 
-  const decide = useCallback(async (status, targetId) => {
-    if (!current || busy) return
+  // Decisions are optimistic: the board moves on at once and the writes go out in order in the background.
+  // A refused write puts the track back where it was. Keys never wait for the network or the database.
+  const writes = useRef(Promise.resolve())
+  const [saving, setSaving] = useState(0)
+  const send = useCallback((id, body, onFail) => {
+    setSaving(n => n + 1)
+    writes.current = writes.current
+      .then(() => api(`/api/proposals/${id}`, { method: 'PATCH', body }))
+      .catch(err => { onFail(); notify(err.message, 'error') })
+      .finally(() => setSaving(n => n - 1))
+    return writes.current
+  }, [notify])
+
+  const openApply = useCallback(() => { writes.current.then(() => setApplyOpen(true)) }, [])  // preview after in-flight decisions
+
+  const decide = useCallback((status, targetId) => {
+    if (!current) return
     const target = targetId ?? current.target_playlist_id
     if (status === 'approved' && !target) { notify('Nessuna Target suggerita: scegli con 1–9', 'error'); return }
-    setBusy(true)
-    try {
-      const body = { status }
-      if (targetId && targetId !== current.target_playlist_id) body.target_playlist_id = targetId
-      await api(`/api/proposals/${current.id}`, { method: 'PATCH', body })
-      setHistory(h => [...h.slice(-49), { item: current, at: index, prevTarget: current.target_playlist_id }])
-      setItems(list => list.filter(p => p.id !== current.id))
-      setIndex(i => Math.min(i, Math.max(0, (items?.length || 1) - 2)))
-      if (status === 'approved') setApproved(n => n + 1)
-      const name = targets.find(t => t.id === target)?.name
-      notify(status === 'approved' ? `→ ${name || 'Target'} · ${current.title}` : `Scartato · ${current.title}`)
-    } catch (err) {
-      notify(err.message, 'error')
-    } finally { setBusy(false) }
-  }, [current, busy, index, items, targets, notify])
+    const item = current
+    const at = index
+    const body = { status }
+    if (targetId && targetId !== item.target_playlist_id) body.target_playlist_id = targetId
+    const entry = { item, at, prevTarget: item.target_playlist_id, status }
+    setHistory(h => [...h.slice(-49), entry])
+    setItems(list => list.filter(p => p.id !== item.id))
+    setIndex(i => Math.min(i, Math.max(0, (items?.length || 1) - 2)))
+    if (status === 'approved') setApproved(n => n + 1)
+    const name = targets.find(t => t.id === target)?.name
+    notify(status === 'approved' ? `→ ${name || 'Target'} · ${item.title}` : `Scartato · ${item.title}`)
+    send(item.id, body, () => {
+      setHistory(h => h.filter(x => x !== entry))
+      setItems(list => { const next = list.filter(p => p.id !== item.id); next.splice(Math.min(at, next.length), 0, item); return next })
+      if (status === 'approved') setApproved(n => n - 1)
+    })
+  }, [current, index, items, targets, notify, send])
 
-  const undo = useCallback(async () => {
+  const undo = useCallback(() => {
     const last = history[history.length - 1]
-    if (!last || busy) return
-    setBusy(true)
-    try {
-      const body = { status: 'pending' }
-      if (last.prevTarget) body.target_playlist_id = last.prevTarget
-      await api(`/api/proposals/${last.item.id}`, { method: 'PATCH', body })
-      setHistory(h => h.slice(0, -1))
-      setItems(list => { const next = [...list]; next.splice(Math.min(last.at, next.length), 0, last.item); return next })
-      setIndex(Math.min(last.at, items?.length || 0))
-      loadMeta()
-      notify(`Annullato · ${last.item.title}`)
-    } catch (err) {
-      notify(err.message, 'error')
-    } finally { setBusy(false) }
-  }, [history, busy, items, loadMeta, notify])
+    if (!last) return
+    const body = { status: 'pending' }
+    if (last.prevTarget) body.target_playlist_id = last.prevTarget
+    setHistory(h => h.slice(0, -1))
+    setItems(list => { const next = [...list]; next.splice(Math.min(last.at, next.length), 0, last.item); return next })
+    setIndex(Math.min(last.at, items?.length || 0))
+    if (last.status === 'approved') setApproved(n => n - 1)
+    notify(`Annullato · ${last.item.title}`)
+    send(last.item.id, body, () => {
+      setItems(list => list.filter(p => p.id !== last.item.id))
+      setHistory(h => [...h, last])
+      if (last.status === 'approved') setApproved(n => n + 1)
+    })
+  }, [history, items, notify, send])
 
   useEffect(() => {
     if (applyOpen) return undefined
@@ -230,11 +245,11 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
       else if (k === 'ArrowDown' || k === 'j') { e.preventDefault(); setIndex(i => Math.min(i + 1, (items?.length || 1) - 1)) }
       else if (k === 'ArrowUp' || k === 'k') { e.preventDefault(); setIndex(i => Math.max(i - 1, 0)) }
       else if (k === 'u' || k === 'U') { e.preventDefault(); undo() }
-      else if ((k === 'a' || k === 'A') && approved) { e.preventDefault(); setApplyOpen(true) }
+      else if ((k === 'a' || k === 'A') && approved) { e.preventDefault(); openApply() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [applyOpen, shownTargets, decide, undo, items, approved])
+  }, [applyOpen, shownTargets, decide, undo, items, approved, openApply])
 
   const appliedRef = useRef(false)
   const finishApply = useCallback(summary => {
@@ -283,7 +298,7 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
         <h2>{totalPending || items.length ? 'Coda vuota per questa sorgente' : 'Niente da smistare'}</h2>
         <p>{approved ? `${approved} proposte approvate aspettano di essere applicate su Spotify.` : 'Il sync gira da solo ogni 30 minuti. Puoi lanciarlo anche adesso.'}</p>
         <div className="card-actions" style={{ justifyContent: 'center' }}>
-          {approved ? <button className="btn primary" onClick={() => setApplyOpen(true)}>Applica {approved} <kbd>A</kbd></button>
+          {approved ? <button className="btn primary" onClick={() => openApply()}>Applica {approved} <kbd>A</kbd></button>
             : <button className="btn" onClick={onSync} disabled={syncing}>{syncing ? 'Sync…' : 'Sync ora'}</button>}
           {history.length ? <button className="btn ghost" onClick={undo}>Annulla ultima <kbd>U</kbd></button> : null}
         </div>
@@ -291,7 +306,8 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
         <article className="focus-card" aria-live="polite">
           <Artwork src={current.album_artwork_url} size={184} />
           <div style={{ minWidth: 0 }}>
-            <div className="label">{index + 1} / {items.length} · {intakes.find(p => p.id === current.source_playlist_id)?.name || 'Inbox'}</div>
+            <div className="label">{index + 1} / {items.length} · {intakes.find(p => p.id === current.source_playlist_id)?.name || 'Inbox'}
+              {saving ? <span className="saving" aria-label="Salvataggio in corso"> · salvo {saving}…</span> : null}</div>
             <h1>{current.title}</h1>
             <div className="muted">{current.artists}{current.album_name ? <span className="faint"> · {current.album_name}</span> : null}</div>
             <div className="metrics">
@@ -305,9 +321,9 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
               : <div className="faint" style={{ fontSize: 12 }}>{current.analysis_status === 'analyzed' ? 'Nessun tag' : `Analisi audio: ${current.analysis_status || 'in attesa'}`}</div>}
             {current.match_reasons?.length ? <ul className="reasons">{current.match_reasons.map(r => <li key={r}>{r}</li>)}</ul> : null}
             <div className="card-actions">
-              <button className="btn primary" onClick={() => decide('approved')} disabled={busy || !current.target_playlist_id}>
+              <button className="btn primary" onClick={() => decide('approved')} disabled={!current.target_playlist_id}>
                 Approva → {targets.find(t => t.id === current.target_playlist_id)?.name || '—'} <kbd>↵</kbd></button>
-              <button className="btn danger" onClick={() => decide('rejected')} disabled={busy}>Scarta <kbd>X</kbd></button>
+              <button className="btn danger" onClick={() => decide('rejected')}>Scarta <kbd>X</kbd></button>
               <button className="btn ghost" onClick={() => setPreview(p => !p)} aria-pressed={preview}>Ascolta <kbd>Space</kbd></button>
             </div>
           </div>
@@ -336,7 +352,7 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
     <section className="targets-col" aria-label="Target">
       <div className="col-head">
         <span className="label">Target</span>
-        <button className="btn primary" onClick={() => setApplyOpen(true)} disabled={!approved}>Applica {approved || ''}</button>
+        <button className="btn primary" onClick={() => openApply()} disabled={!approved}>Applica {approved || ''}</button>
       </div>
       {targets.length > 0 ? <ListTools list={rack} sorts={targetSorts} placeholder="Cerca Target" label="Target" compact /> : null}
       {targets.length > 0 && shownTargets.length === 0 ? <div className="empty-inline">Nessuna Target con questo filtro.</div> : null}
@@ -344,7 +360,7 @@ export default function Board({ notify, onApplied, onSync, syncing }) {
       {shownTargets.map((t, i) => {
         const fit = fitFor[t.id]
         const chosen = current && current.target_playlist_id === t.id
-        return <button key={t.id} className={`target ${chosen ? 'chosen' : ''}`} onClick={() => decide('approved', t.id)} disabled={!current || busy}
+        return <button key={t.id} className={`target ${chosen ? 'chosen' : ''}`} onClick={() => decide('approved', t.id)} disabled={!current}
           aria-label={i < 9 ? `Invia a ${t.name} (tasto ${i + 1})` : `Invia a ${t.name}`}>
           <kbd className={i < 9 ? '' : 'nokey'}>{i < 9 ? i + 1 : '·'}</kbd>
           <div style={{ minWidth: 0 }}>

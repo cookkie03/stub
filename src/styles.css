@@ -320,3 +320,4 @@ kbd {
 .badge { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 9px; font-size: 10.5px; letter-spacing: 0.02em; border: 1px solid; }
 .badge.spotify { color: #6fd39a; border-color: rgba(111, 211, 154, 0.35); background: rgba(111, 211, 154, 0.08); }
 .badge.shared { color: var(--amber); border-color: rgba(255, 176, 46, 0.35); background: rgba(255, 176, 46, 0.08); }
+.saving { color: var(--faint); text-transform: none; letter-spacing: 0; }

@@ -205,3 +205,33 @@ def test_approve_requires_target_and_applied_is_final(logged_in, fake):
     logged_in.post("/api/proposals/apply")
     assert logged_in.patch(f"/api/proposals/{p['id']}", json={"status": "rejected"}).status_code == 409
     assert logged_in.patch("/api/proposals/999", json={"status": "approved"}).status_code == 404
+
+
+def test_regenerate_ranks_without_holding_the_write_lock_and_decisions_win(logged_in, fake, database, monkeypatch):
+    """The Board's writes must never wait behind the matching engine, and a decision taken mid-run is kept."""
+    import sqlite3
+
+    from backend.app import matching, proposals
+    setup_library(fake)
+    logged_in.post("/api/sync")
+    first = logged_in.get("/api/proposals").json()["proposals"][0]
+    original = matching.Engine.rank
+    seen = []
+
+    def rank(self, track_id, *args, **kwargs):
+        if len(seen) == 1:  # a decision arrives mid-run, after the first candidate was ranked
+            other = sqlite3.connect(database.path, timeout=0.05)
+            other.execute("UPDATE proposals SET status='rejected' WHERE id=?", (first["id"],))
+            other.commit()
+            other.close()
+        seen.append(track_id)
+        return original(self, track_id, *args, **kwargs)
+
+    monkeypatch.setattr(matching.Engine, "rank", rank)
+    with database.session() as db:  # force every pending row to look stale so the write phase touches it
+        db.execute("UPDATE proposals SET confidence=0 WHERE status='pending'")
+    proposals.regenerate(database, fake.user_id)
+    assert seen
+    with database.session() as db:
+        assert db.execute("SELECT status FROM proposals WHERE id=?", (first["id"],)).fetchone()[0] == "rejected"
+        assert db.execute("SELECT MIN(confidence) FROM proposals WHERE status='pending'").fetchone()[0] > 0
