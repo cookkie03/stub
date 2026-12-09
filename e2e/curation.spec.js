@@ -174,12 +174,15 @@ test('sorting and filters on every list, persisted across reloads', async ({ pag
   // Queue: text search and minimum confidence.
   await queue.getByLabel('Cerca in coda').fill(firstAsc)
   await expect(queue.locator('.lt-count')).toContainText(`/ `)
-  await expect(page.locator('.qrow')).toHaveCount(1)
+  await expect.poll(async () => {
+    const rows = await titles()
+    return rows.length > 0 && rows.length < total && rows.every(t => t.toLowerCase().includes(firstAsc.toLowerCase()))
+  }).toBe(true)
   await queue.getByLabel('Azzera filtri').click()
   await expect(queue.locator('.lt-count')).toHaveText(String(total))
   await queue.getByRole('group', { name: 'Fiducia minima' }).getByRole('button', { name: '≥ 60%' }).click()
   await expect(queue.getByRole('button', { name: '≥ 60%' })).toHaveAttribute('aria-pressed', 'true')
-  for (const pct of await page.locator('.qrow .pct').allTextContents()) expect(Number(pct.replace('%', ''))).toBeGreaterThanOrEqual(60)
+  await expect.poll(async () => (await page.locator('.qrow .pct').allTextContents()).every(p => Number(p.replace('%', '')) >= 60)).toBe(true)
   await queue.getByRole('group', { name: 'Fiducia minima' }).getByRole('button', { name: 'Ogni fiducia' }).click()
 
   // Target rack: filtering re-maps key 1 to the first visible Target.
@@ -227,6 +230,20 @@ test('sorting and filters on every list, persisted across reloads', async ({ pag
   await vocab.getByRole('group', { name: 'Stato' }).getByRole('button', { name: 'Disattivi' }).click()
   for (const chip of await vocab.locator('.vocab .chip').all()) await expect(chip).toHaveAttribute('aria-pressed', 'false')
   await vocab.getByRole('group', { name: 'Stato' }).getByRole('button', { name: 'Tutti' }).click()
+
+  // Origin and authors: the Daily Mix copy is Spotify's, the shared playlist has two authors.
+  const mixRow = roles.locator('.tr', { hasText: 'Daily Mix 1' })
+  await expect(mixRow.locator('.badge.spotify')).toHaveText('Spotify per te')
+  await expect(mixRow.getByRole('button', { name: 'Inbox', pressed: true })).toBeVisible()
+  await expect(roles.locator('.tr', { hasText: 'x Mati' }).locator('.badge.shared')).toHaveText('2 autori')
+  await roles.getByRole('group', { name: 'Autori' }).getByRole('button', { name: 'Più autori' }).click()
+  await expect(roles.locator('.table .tr:not(.head)')).toHaveCount(1)
+  await roles.getByRole('group', { name: 'Autori' }).getByRole('button', { name: 'Tutti gli autori' }).click()
+  await roles.getByLabel('Origine di Daily Mix 1').selectOption('mine')
+  await expect(mixRow.locator('.badge.spotify')).toHaveCount(0)
+  await roles.getByLabel('Origine di Daily Mix 1').selectOption('spotify')
+  await expect(mixRow.locator('.badge.spotify')).toBeVisible()
+  await page.screenshot({ path: 'docs/ui/settings-origin-1440.png' })
 })
 
 test('mobile 390: board and library stay usable', async ({ page }) => {

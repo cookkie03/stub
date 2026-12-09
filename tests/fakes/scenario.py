@@ -31,6 +31,16 @@ def seeded_fake() -> FakeSpotify:
         n += 1
         radar.append(make_track(f"tr{n:04d}", f"Radar Song {i + 1}", ["Unknown Artist"]))
     fake.add_playlist("p-radar", "Release Radar", radar, owner_id="spotify", owner_name="Spotify")
+    mix = []  # a made-for-you mix saved as a copy: owned, every item added the same day
+    for i in range(5):
+        n += 1
+        mix.append(make_track(f"tr{n:04d}", f"Mix Song {i + 1}", ["Unknown Artist"]))
+    fake.add_playlist("p-mix", "Daily Mix 1", mix)
+    shared = []  # a playlist a friend adds to as well
+    for i in range(4):
+        n += 1
+        shared.append(make_track(f"tr{n:04d}", f"Shared Song {i + 1}", [TARGETS["p-groove"][1][i % 4]]))
+    fake.add_playlist("p-shared", "x Mati", shared, added_by=["luca", "mati"], days_apart=True)
     for i in range(8):
         n += 1
         fake.add_saved(make_track(f"tr{n:04d}", f"Liked Song {i + 1}", [list(TARGETS.values())[i % 3][1][0]]))

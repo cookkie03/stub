@@ -8,6 +8,7 @@ const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
 const plName = p => (p.kind === 'liked' ? 'Brani che ti piacciono' : p.name)
 const ORIGINS = [['mine', 'Mia'], ['spotify', 'Creata da Spotify per te'], ['others', 'Di altri']]
 const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
+const ORIGIN_LABEL = { mine: 'tua', spotify: 'creata da Spotify per te', others: 'di altri' }
 const sharedBy = p => (p.contributors > 1 ? p.contributors : p.collaborative ? 2 : 0)
 
 const PLAYLIST_SORTS = {
@@ -132,9 +133,10 @@ function Playlists({ notify, onChange }) {
           <div className="faint pl-meta">
             {p.is_owned && p.kind !== 'liked'
               ? <select className="origin-select" value={p.origin} aria-label={`Origine di ${p.name}`}
+                  style={{ width: `calc(${ORIGIN_LABEL[p.origin].length}ch + 14px)` }}
                   title={p.origin_source === 'auto' ? 'Rilevata automaticamente: cambiala se è sbagliata' : 'Impostata da te'}
                   onChange={e => patch(p, { origin: e.target.value })}>
-                  {ORIGINS.map(([v, l]) => <option key={v} value={v}>{v === 'mine' ? 'tua' : v === 'spotify' ? 'creata da Spotify per te' : 'di altri'}</option>)}
+                  {ORIGINS.map(([v]) => <option key={v} value={v}>{ORIGIN_LABEL[v]}</option>)}
                 </select>
               : <span>{p.kind === 'liked' ? 'tua' : p.origin === 'spotify' ? 'creata da Spotify · sola lettura' : `di ${p.owner_name || 'altri'} · sola lettura`}</span>}
             {p.origin === 'spotify' ? <span className="badge spotify" title="Playlist generata da Spotify: non diventa Target da sola">Spotify per te</span> : null}
