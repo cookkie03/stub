@@ -237,6 +237,29 @@ kbd {
 .connect .row { display: flex; gap: 8px; margin-top: 10px; }
 .connect .row .field { flex: 1; }
 
+
+/* ---------- list tools: sort + filter, shared by every list ---------- */
+.listtools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.listtools .field { height: 28px; font-size: 12px; padding: 0 8px; }
+.listtools .lt-search { flex: 1 1 140px; min-width: 120px; }
+.listtools .lt-search::-webkit-search-cancel-button { filter: invert(0.6); }
+.listtools .lt-sort { display: inline-flex; }
+.listtools .lt-sort select { border-top-right-radius: 0; border-bottom-right-radius: 0; max-width: 150px; }
+.listtools .lt-dir { height: 28px; width: 28px; padding: 0; justify-content: center; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; color: var(--muted); }
+.listtools .lt-dir:hover { color: var(--text); }
+.listtools .lt-select { max-width: 170px; }
+.listtools .segmented button { padding: 3px 9px; }
+.listtools .lt-count { margin-left: auto; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.listtools .lt-reset { border: 0; background: none; color: var(--muted); font-size: 14px; line-height: 1; padding: 0 2px; }
+.listtools .lt-reset:hover { color: var(--amber); }
+.listtools.compact { gap: 5px; }
+.listtools.compact .lt-search { flex-basis: 100%; }
+.listtools.compact .lt-sort { flex: 1; }
+.listtools.compact .lt-sort select { flex: 1; max-width: none; }
+.listtools.compact .lt-select { flex: 1; max-width: none; }
+.thead button .arrow { color: var(--amber); margin-left: 3px; }
+.empty-inline { color: var(--faint); font-size: 12px; padding: 10px 2px; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) {
   .board { grid-template-columns: 200px minmax(0, 1fr) 260px; }
@@ -278,3 +301,12 @@ kbd {
   .table .tr.head { display: none; }
   .settings { padding: 16px; }
 }
+.queue-head { margin-top: 18px; }
+.queue-head + .queue { margin-top: 0; }
+.queue-tools-only { display: grid; gap: 8px; }
+.target kbd.nokey { opacity: 0.35; }
+.table.scroll { max-height: 420px; overflow: auto; }
+.table.scroll .tr.head { position: sticky; top: 0; z-index: 1; }
+.th-sort { background: none; border: 0; padding: 0; color: var(--faint); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.th-sort:hover { color: var(--text); }
+.th-sort .arrow { color: var(--amber); margin-left: 3px; }

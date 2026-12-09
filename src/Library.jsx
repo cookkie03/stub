@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from './api.js'
+import { SortControl, useSortState } from './ListTools.jsx'
 
 // DB browser: virtualised table (40 px rows), server-side filters, detail with similar tracks.
 // ↑/↓ move · Enter open detail · Space preview · Esc close · / search
 
 const ROW = 40
 const PAGE = 200
-const COLUMNS = [['title', 'Brano'], ['bpm', 'BPM'], ['camelot', 'Key'], ['loudness', 'LUFS'], [null, 'Tag'], [null, 'Playlist'], [null, 'Analisi']]
+const COLUMNS = [['title', 'Brano'], ['bpm', 'BPM'], ['camelot', 'Key'], ['loudness', 'LUFS'], [null, 'Tag'], [null, 'Playlist'], ['analysis', 'Analisi']]
+const SORTS = {
+  title: { label: 'Titolo' }, artists: { label: 'Artista' }, bpm: { label: 'BPM' }, camelot: { label: 'Chiave' },
+  loudness: { label: 'LUFS' }, duration: { label: 'Durata' }, added: { label: 'Aggiunti di recente', dir: 'desc' }, analysis: { label: 'Analisi' },
+}
 const STATES = { analyzed: 'analizzato', queued: 'in coda', streaming: 'in analisi', failed: 'errore', unmatched: 'non trovato' }
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 
@@ -63,7 +68,10 @@ export default function Library({ notify }) {
   const [tag, setTag] = useState('')
   const [role, setRole] = useState('')
   const [analysis, setAnalysis] = useState('')
-  const [sort, setSort] = useState('title')
+  const sortState = useSortState('library', SORTS, 'title')
+  const { sort, dir, setSort } = sortState
+  const [playlist, setPlaylist] = useState('')
+  const [playlists, setPlaylists] = useState([])
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(null)
   const [selected, setSelected] = useState(0)
@@ -75,9 +83,11 @@ export default function Library({ notify }) {
   const searchRef = useRef(null)
   const loading = useRef(false)
 
-  const filters = useDebounced({ q, bpmMin, bpmMax, camelot, tag, role, analysis, sort })
+  useEffect(() => { api('/api/playlists').then(d => setPlaylists(d.playlists)).catch(() => {}) }, [])
+  const filters = useDebounced({ q, bpmMin, bpmMax, camelot, tag, role, analysis, sort, dir, playlist })
   const query = useMemo(() => {
-    const p = new URLSearchParams({ sort: filters.sort, limit: String(PAGE) })
+    const p = new URLSearchParams({ sort: filters.sort, dir: filters.dir, limit: String(PAGE) })
+    if (filters.playlist) p.set('playlist', filters.playlist)
     if (filters.q) p.set('q', filters.q)
     if (filters.bpmMin) p.set('bpm_min', filters.bpmMin)
     if (filters.bpmMax) p.set('bpm_max', filters.bpmMax)
@@ -147,8 +157,8 @@ export default function Library({ notify }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [rows, selected, openId, reveal])
 
-  const clear = () => { setQ(''); setBpmMin(''); setBpmMax(''); setCamelot(''); setTag(''); setRole(''); setAnalysis('') }
-  const filtered = q || bpmMin || bpmMax || camelot || tag || role || analysis
+  const clear = () => { setQ(''); setBpmMin(''); setBpmMax(''); setCamelot(''); setTag(''); setRole(''); setAnalysis(''); setPlaylist('') }
+  const filtered = q || bpmMin || bpmMax || camelot || tag || role || analysis || playlist
 
   return <div className={`library ${openId ? 'with-detail' : ''}`}>
     <div className="lib-main">
@@ -167,12 +177,20 @@ export default function Library({ notify }) {
           {Object.entries(STATES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           <option value="none">non in coda</option>
         </select>
+        <select className="field" value={playlist} onChange={e => setPlaylist(e.target.value)} aria-label="Playlist" style={{ maxWidth: 200 }}>
+          <option value="">Tutte le playlist</option>
+          {[...playlists].sort((a, b) => a.name.localeCompare(b.name, 'it')).map(p =>
+            <option key={p.id} value={p.id}>{p.kind === 'liked' ? 'Brani che ti piacciono' : p.name}</option>)}
+        </select>
+        <div className="listtools" style={{ margin: 0 }}><SortControl list={sortState} sorts={SORTS} /></div>
         {filtered ? <button className="btn ghost" onClick={clear}>Azzera</button> : null}
         <span className="faint num" style={{ marginLeft: 'auto', fontSize: 12 }}>{total === null ? '…' : `${total.toLocaleString('it-IT')} brani`}</span>
       </div>
       <div className="thead" role="row">
         {COLUMNS.map(([key, label]) => key
-          ? <button key={label} className={sort === key ? 'on' : ''} onClick={() => setSort(key)} aria-sort={sort === key ? 'ascending' : 'none'}>{label}{sort === key ? ' ↓' : ''}</button>
+          ? <button key={label} className={sort === key ? 'on' : ''} onClick={() => setSort(key)}
+            aria-sort={sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} title="Ordina; di nuovo per invertire">
+            {label}{sort === key ? <span className="arrow">{dir === 'asc' ? '↑' : '↓'}</span> : null}</button>
           : <span key={label}>{label}</span>)}
       </div>
       <div className="viewport" ref={viewport} onScroll={e => setScrollTop(e.currentTarget.scrollTop)} role="grid" aria-rowcount={total || 0} tabIndex={-1}>
