@@ -6,18 +6,24 @@ const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archivio'
 const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom']
 const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
 const plName = p => (p.kind === 'liked' ? 'Brani che ti piacciono' : p.name)
+const ORIGINS = [['mine', 'Mia'], ['spotify', 'Creata da Spotify per te'], ['others', 'Di altri']]
+const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
+const sharedBy = p => (p.contributors > 1 ? p.contributors : p.collaborative ? 2 : 0)
 
 const PLAYLIST_SORTS = {
   name: { label: 'Nome', get: plName },
   tracks: { label: 'Brani', get: p => p.item_total ?? null, dir: 'desc' },
   pending: { label: 'Da smistare', get: p => p.pending || 0, dir: 'desc' },
   role: { label: 'Ruolo', get: p => ROLE_ORDER[p.role] ?? 9 },
-  owner: { label: 'Proprietario', get: p => (p.is_owned || p.kind === 'liked' ? '' : p.owner_name || 'altri') },
+  origin: { label: 'Origine', get: p => ORIGIN_ORDER[p.origin] ?? 9 },
+  authors: { label: 'Autori', get: p => p.contributors ?? null, dir: 'desc' },
 }
 const PLAYLIST_FILTERS = {
   role: { label: 'Filtra per ruolo', options: [['', 'Tutti'], ...ROLES], test: (p, v) => p.role === v },
-  owner: { label: 'Proprietà', options: [['', 'Tutte'], ['mine', 'Mie'], ['others', 'Di altri']],
-    test: (p, v) => (v === 'mine') === Boolean(p.is_owned || p.kind === 'liked') },
+  origin: { label: 'Origine', options: [['', 'Ogni origine'], ['mine', 'Mie'], ['spotify', 'Spotify per te'], ['others', 'Di altri']],
+    test: (p, v) => p.origin === v },
+  authors: { label: 'Autori', options: [['', 'Tutti gli autori'], ['many', 'Più autori'], ['one', 'Solo un autore']],
+    test: (p, v) => (v === 'many') === Boolean(sharedBy(p)) },
 }
 const TAG_SORTS = { name: { label: 'Nome', get: t => t.tag_name }, category: { label: 'Categoria', get: t => t.category } }
 const TAG_FILTERS = {
@@ -123,8 +129,18 @@ function Playlists({ notify, onChange }) {
       return <div className="tr" role="row" key={p.id}>
         <div style={{ minWidth: 0 }}>
           <div className="ellipsis" style={{ fontWeight: 600 }}>{p.kind === 'liked' ? 'Brani che ti piacciono' : p.name}</div>
-          <div className="faint" style={{ fontSize: 12 }}>{p.is_owned || p.kind === 'liked' ? 'tua' : `di ${p.owner_name || 'altri'} · sola lettura`}
-            {p.role_source === 'auto' ? ' · ruolo automatico' : ''}{p.removed_remotely_at ? ' · rimossa da Spotify' : ''}</div>
+          <div className="faint pl-meta">
+            {p.is_owned && p.kind !== 'liked'
+              ? <select className="origin-select" value={p.origin} aria-label={`Origine di ${p.name}`}
+                  title={p.origin_source === 'auto' ? 'Rilevata automaticamente: cambiala se è sbagliata' : 'Impostata da te'}
+                  onChange={e => patch(p, { origin: e.target.value })}>
+                  {ORIGINS.map(([v, l]) => <option key={v} value={v}>{v === 'mine' ? 'tua' : v === 'spotify' ? 'creata da Spotify per te' : 'di altri'}</option>)}
+                </select>
+              : <span>{p.kind === 'liked' ? 'tua' : p.origin === 'spotify' ? 'creata da Spotify · sola lettura' : `di ${p.owner_name || 'altri'} · sola lettura`}</span>}
+            {p.origin === 'spotify' ? <span className="badge spotify" title="Playlist generata da Spotify: non diventa Target da sola">Spotify per te</span> : null}
+            {sharedBy(p) ? <span className="badge shared" title={p.contributors > 1 ? `Brani aggiunti da ${p.contributors} persone` : 'Playlist collaborativa'}>
+              {p.contributors > 1 ? `${p.contributors} autori` : 'collaborativa'}</span> : null}
+            {p.role_source === 'auto' ? <span>ruolo automatico</span> : null}{p.removed_remotely_at ? <span>rimossa da Spotify</span> : null}</div>
         </div>
         <span className="num muted">{p.item_total ?? '—'}{p.pending ? <span style={{ color: 'var(--amber)' }}> · {p.pending} da smistare</span> : null}</span>
         <div className="segmented" role="group" aria-label={`Ruolo di ${p.name}`}>

@@ -7,10 +7,14 @@
   a full rescan happens only when Spotify's ``total`` disagrees with the local count
   (i.e. something was removed remotely).
 - Playlists missing from ``/me/playlists`` are flagged ``removed_remotely_at``.
+- Origin (D034): Spotify no longer lists the playlists it owns, so "made for you" ones
+  arrive as copies the user owns. They are recognised by name pattern plus all items
+  added on one day; ``contributors`` counts distinct ``added_by`` users.
 """
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 import uuid
@@ -23,6 +27,17 @@ TARGET_MIN_ITEMS = 30
 INTAKE_PRIORITY = 10
 TARGET_SEED_PRIORITY = 20  # a few members per Target first: profiles need them before any Inbox track can match on audio
 TARGET_SEED_SIZE = 25
+CONTRIBUTOR_BACKFILL = 10  # playlists re-read per sync to learn added_by, so the backfill never bursts into a 429
+
+# Personalised playlists Spotify generates (English and Italian names). A copy saved under the user's account
+# keeps the name and gets every item in one go, which is what tells it apart from a playlist built by hand.
+MADE_FOR_YOU = re.compile(
+    r"^(daily mix \d+|discover weekly|scopri ogni settimana|release radar|radar delle novit[aà]|on repeat|in repeat|"
+    r"repeat rewind|time capsule|capsula del tempo|daylist|your top songs \d{4}|i tuoi brani preferiti( del)? \d{4}|"
+    r"this is .+|.+ radio|.+ mix|mix .+|blend|[^()]+ \+ [^()]+|my playlist in a bottle( \d{4})?|la mia playlist futuristica( \d{4})?|"
+    r"brani piaciuti mix|discover weekly archive)$",
+    re.IGNORECASE,
+)
 
 
 def upsert_track(db: sqlite3.Connection, track: dict | None) -> tuple[str | None, bool]:
@@ -52,10 +67,32 @@ def upsert_track(db: sqlite3.Connection, track: dict | None) -> tuple[str | None
     return track["id"], not existed
 
 
-def auto_role(kind: str, is_owned: bool, item_total: int) -> str:
-    if kind == "liked" or not is_owned:
+def auto_role(kind: str, is_owned: bool, item_total: int, origin: str = "mine") -> str:
+    if kind == "liked" or not is_owned or origin != "mine":
         return "intake"
     return "target" if item_total > TARGET_MIN_ITEMS else "intake"
+
+
+def detect_origin(kind: str, owner_id: str | None, is_owned: bool, name: str, added_days: int) -> str:
+    if kind == "liked":
+        return "mine"
+    if (owner_id or "").lower() == "spotify":
+        return "spotify"
+    if not is_owned:
+        return "others"
+    return "spotify" if added_days == 1 and MADE_FOR_YOU.match(name.strip()) else "mine"
+
+
+def classify(db: sqlite3.Connection, playlist_id: int) -> None:
+    """Refresh origin and contributors from the stored items; an auto role follows the origin (same transaction)."""
+    p = db.execute("SELECT * FROM playlists WHERE id=?", (playlist_id,)).fetchone()
+    days, adders, unknown = db.execute(
+        """SELECT COUNT(DISTINCT substr(added_at, 1, 10)), COUNT(DISTINCT NULLIF(added_by, '')),
+                  SUM(added_by IS NULL) FROM playlist_items WHERE playlist_id=?""", (playlist_id,)).fetchone()
+    origin = p["origin"] if p["origin_source"] == "manual" else detect_origin(p["kind"], p["owner_id"], bool(p["is_owned"]), p["name"], days)
+    contributors = 1 if p["kind"] == "liked" else (None if unknown else adders)
+    role = auto_role(p["kind"], bool(p["is_owned"]), p["item_total"] or 0, origin) if p["role_source"] == "auto" else p["role"]
+    db.execute("UPDATE playlists SET origin=?, contributors=?, role=? WHERE id=?", (origin, contributors, role, playlist_id))
 
 
 def _ensure_playlist(db: sqlite3.Connection, user_id: str, spotify_id: str, kind: str, meta: dict, sync_id: str) -> sqlite3.Row:
@@ -76,18 +113,19 @@ def _ensure_playlist(db: sqlite3.Connection, user_id: str, spotify_id: str, kind
     return db.execute("SELECT * FROM playlists WHERE spotify_user_id=? AND spotify_id=?", (user_id, spotify_id)).fetchone()
 
 
-def _replace_items(db: sqlite3.Connection, playlist_id: int, entries: list[tuple[str, str | None]], sync_id: str) -> int:
+def _replace_items(db: sqlite3.Connection, playlist_id: int, entries: list[tuple], sync_id: str) -> int:
+    """entries: (track_id, added_at) or (track_id, added_at, added_by)."""
     before = {r[0] for r in db.execute("SELECT track_id FROM playlist_items WHERE playlist_id=?", (playlist_id,))}
     db.execute("DELETE FROM playlist_items WHERE playlist_id=?", (playlist_id,))
     db.executemany(
-        "INSERT INTO playlist_items(playlist_id, position, track_id, added_at, last_seen_sync) VALUES (?, ?, ?, ?, ?)",
-        [(playlist_id, pos, track_id, added_at, sync_id) for pos, (track_id, added_at) in enumerate(entries)],
+        "INSERT INTO playlist_items(playlist_id, position, track_id, added_at, added_by, last_seen_sync) VALUES (?, ?, ?, ?, ?, ?)",
+        [(playlist_id, pos, e[0], e[1], e[2] if len(e) > 2 else None, sync_id) for pos, e in enumerate(entries)],
     )
-    return len(before - {track_id for track_id, _ in entries})
+    return len(before - {e[0] for e in entries})
 
 
-def _read_entries(db: sqlite3.Connection, pages, stats: dict, stop_at: set[str] | None = None) -> list[tuple[str, str | None]]:
-    entries: list[tuple[str, str | None]] = []
+def _read_entries(db: sqlite3.Connection, pages, stats: dict, stop_at: set[str] | None = None, adders: bool = False) -> list[tuple]:
+    entries: list[tuple] = []
     for entry in pages:
         track_id, created = upsert_track(db, entry.get("item") or entry.get("track"))
         if not track_id:
@@ -95,7 +133,10 @@ def _read_entries(db: sqlite3.Connection, pages, stats: dict, stop_at: set[str] 
         if stop_at is not None and track_id in stop_at:
             break
         stats["new_tracks"] += int(created)
-        entries.append((track_id, entry.get("added_at")))
+        if adders:  # '' when Spotify gives no adder (old or generated items): known, but nobody
+            entries.append((track_id, entry.get("added_at"), (entry.get("added_by") or {}).get("id") or ""))
+        else:
+            entries.append((track_id, entry.get("added_at")))
     return entries
 
 
@@ -115,12 +156,14 @@ def sync_liked(database: Database, client: SpotifyClient, user_id: str, sync_id:
             merged = fresh + known
         stats["removed_items"] += _replace_items(db, liked["id"], merged, sync_id)
         db.execute("UPDATE playlists SET item_total=?, snapshot_id=? WHERE id=?", (len(merged), f"liked-{len(merged)}", liked["id"]))
+        classify(db, liked["id"])
         stats["saved_tracks"] = len(merged)
         stats["playlist_items"] += len(fresh)
 
 
 def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync_id: str, stats: dict) -> None:
     seen: set[str] = set()
+    backfill = CONTRIBUTOR_BACKFILL
     for remote in client.pages("/me/playlists"):
         playlist_id = remote.get("id")
         if not playlist_id:
@@ -135,13 +178,18 @@ def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync
         stats["playlists"] += 1
         with database.session() as db:
             local = _ensure_playlist(db, user_id, playlist_id, "playlist", meta, sync_id)
-            if local["snapshot_id"] and local["snapshot_id"] == snapshot:
+            classify(db, local["id"])
+            unchanged = local["snapshot_id"] and local["snapshot_id"] == snapshot
+            if unchanged and (local["contributors"] is not None or backfill <= 0):
                 continue
+            if unchanged:
+                backfill -= 1
         # Read outside the write transaction, then store items + snapshot atomically.
         with database.session() as db:
-            entries = _read_entries(db, client.pages(f"/playlists/{playlist_id}/items"), stats)
+            entries = _read_entries(db, client.pages(f"/playlists/{playlist_id}/items"), stats, adders=True)
             stats["removed_items"] += _replace_items(db, local["id"], entries, sync_id)
             db.execute("UPDATE playlists SET snapshot_id=?, item_total=? WHERE id=?", (snapshot, len(entries), local["id"]))
+            classify(db, local["id"])
             stats["playlists_changed"] += 1
             stats["playlist_items"] += len(entries)
     with database.session() as db:

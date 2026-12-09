@@ -32,8 +32,8 @@ oauth_pending (PKCE in corso)   tag_vocabulary (prompt CLAP)   job_locks
 | `spotify_users` | Profilo e token OAuth (unica copia, D020) | PK `spotify_id`; `email` sempre NULL (scope non richiesto) | `auth.complete`, refresh |
 | `oauth_pending` | `state` → `verifier` PKCE, `flow` web/manual, TTL 15 min | PK `state` | `auth.start` |
 | `tracks` | Metadati Spotify del brano | PK id Spotify; indice `isrc`; `artists` stringa + `artists_json` | `sync.upsert_track` |
-| `playlists` | Playlist e Brani piaciuti (`kind='liked'`, `spotify_id='liked'`) con ruolo | UNIQUE (`spotify_user_id`, `spotify_id`); `role`, `role_source` auto/manual, `remove_after_move`, `profile_override` JSON, `snapshot_id`, `removed_remotely_at` | sync, `PATCH /api/playlists` |
-| `playlist_items` | Contenuto per posizione | PK (`playlist_id`, `position`); `last_seen_sync` | sync (sostituzione per snapshot) |
+| `playlists` | Playlist e Brani piaciuti (`kind='liked'`, `spotify_id='liked'`) con ruolo | UNIQUE (`spotify_user_id`, `spotify_id`); `role`, `role_source` auto/manual, `remove_after_move`, `profile_override` JSON, `snapshot_id`, `removed_remotely_at`; `origin` mine/spotify/others con `origin_source` auto/manual e `contributors` (D034, migrazione 003) | sync, `PATCH /api/playlists` |
+| `playlist_items` | Contenuto per posizione | PK (`playlist_id`, `position`); `last_seen_sync`; `added_by` (id utente, `''` se Spotify non lo indica, NULL se letto prima della 003) | sync (sostituzione per snapshot) |
 | `sync_runs` | Un record per sync: contatori ed errore | `trigger` manual/scheduler, `status` | `sync.run_sync` |
 | `track_audio_features` | Essentia: BPM, chiave, Camelot, LUFS, LRA, danceability, instrumentalness, generi top 5 e mood | PK `track_id`; indici BPM e Camelot; `analyzer_version` | worker audio |
 | `track_tags` | Tag con fonte e confidenza | `model_source` manual / clap_zero_shot / essentia_effnet / essentia; UNIQUE (traccia, tag, fonte) | worker, utente |

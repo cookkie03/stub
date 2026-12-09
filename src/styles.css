@@ -310,3 +310,10 @@ kbd {
 .th-sort { background: none; border: 0; padding: 0; color: var(--faint); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
 .th-sort:hover { color: var(--text); }
 .th-sort .arrow { color: var(--amber); margin-left: 3px; }
+.pl-meta { font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; }
+.pl-meta > span + span:not(.badge)::before { content: '·'; margin-right: 8px; color: var(--faint); }
+.origin-select { background: none; border: 0; border-bottom: 1px dashed var(--line, #333); color: inherit; font: inherit; padding: 0 2px; cursor: pointer; }
+.origin-select:hover, .origin-select:focus-visible { color: var(--text); border-bottom-color: var(--amber); outline: none; }
+.badge { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 9px; font-size: 10.5px; letter-spacing: 0.02em; border: 1px solid; }
+.badge.spotify { color: #6fd39a; border-color: rgba(111, 211, 154, 0.35); background: rgba(111, 211, 154, 0.08); }
+.badge.shared { color: var(--amber); border-color: rgba(255, 176, 46, 0.35); background: rgba(255, 176, 46, 0.08); }

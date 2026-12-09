@@ -22,6 +22,7 @@ class PlaylistPatch(BaseModel):
     role: Literal["target", "intake", "archive"] | None = None
     remove_after_move: bool | None = None
     profile_override: dict | None = None
+    origin: Literal["mine", "spotify", "others"] | None = None
 
 
 class ProposalPatch(BaseModel):
@@ -64,6 +65,7 @@ def playlists(request: Request) -> dict:
     with db_of(request).session() as db:
         rows = db.execute(
             """SELECT p.id, p.spotify_id, p.kind, p.name, p.owner_name, p.is_owned, p.collaborative, p.role, p.role_source,
+                      p.origin, p.origin_source, p.contributors,
                       p.remove_after_move, p.profile_override, p.item_total, p.removed_remotely_at,
                       (SELECT COUNT(*) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending,
                       (SELECT COUNT(*) FROM proposals q WHERE q.target_playlist_id=p.id AND q.status IN ('pending','approved')) AS incoming
@@ -83,6 +85,11 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request) -> d
             if body.role == "target" and row["kind"] == "liked":
                 raise HTTPException(422, "Brani piaciuti non può essere una Target")
             db.execute("UPDATE playlists SET role=?, role_source='manual', updated_at=? WHERE id=?", (body.role, now(), playlist_id))
+        if body.origin:
+            if row["kind"] == "liked" and body.origin != "mine":
+                raise HTTPException(422, "Brani piaciuti è sempre tua")
+            db.execute("UPDATE playlists SET origin=?, origin_source='manual', updated_at=? WHERE id=?", (body.origin, now(), playlist_id))
+            sync_mod.classify(db, playlist_id)  # an automatic role follows: made for you / others never become Targets
         if body.remove_after_move is not None:
             if body.remove_after_move and not (row["is_owned"] or row["kind"] == "liked"):
                 raise HTTPException(422, "Le playlist di terzi non vengono mai modificate (D017)")
