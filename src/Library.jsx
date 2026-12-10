@@ -7,12 +7,12 @@ import { SortControl, useSortState } from './ListTools.jsx'
 
 const ROW = 40
 const PAGE = 200
-const COLUMNS = [['title', 'Brano'], ['bpm', 'BPM'], ['camelot', 'Key'], ['loudness', 'LUFS'], [null, 'Tag'], [null, 'Playlist'], ['analysis', 'Analisi']]
+const COLUMNS = [['title', 'Track'], ['bpm', 'BPM'], ['camelot', 'Key'], ['loudness', 'LUFS'], [null, 'Tag'], [null, 'Playlist'], ['analysis', 'Analysis']]
 const SORTS = {
-  title: { label: 'Titolo' }, artists: { label: 'Artista' }, bpm: { label: 'BPM' }, camelot: { label: 'Chiave' },
-  loudness: { label: 'LUFS' }, duration: { label: 'Durata' }, added: { label: 'Aggiunti di recente', dir: 'desc' }, analysis: { label: 'Analisi' },
+  title: { label: 'Title' }, artists: { label: 'Artist' }, bpm: { label: 'BPM' }, camelot: { label: 'Key' },
+  loudness: { label: 'LUFS' }, duration: { label: 'Duration' }, added: { label: 'Recently added', dir: 'desc' }, analysis: { label: 'Analysis' },
 }
-const STATES = { analyzed: 'analizzato', queued: 'in coda', streaming: 'in analisi', failed: 'errore', unmatched: 'non trovato' }
+const STATES = { analyzed: 'analyzed', queued: 'queued', streaming: 'analyzing', failed: 'error', unmatched: 'not found' }
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 
 function useDebounced(value, ms = 250) {
@@ -29,34 +29,34 @@ function Detail({ id, onOpen, onClose, preview, notify }) {
   }, [id, notify])
   if (!data) return <aside className="detail" aria-busy="true"><div className="skeleton" style={{ height: 180 }} /></aside>
   const t = data.track
-  return <aside className="detail" aria-label="Dettaglio brano">
+  return <aside className="detail" aria-label="Track detail">
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <span className="label">Dettaglio</span><button className="btn ghost" onClick={onClose}>Chiudi <kbd>Esc</kbd></button>
+      <span className="label">Detail</span><button className="btn ghost" onClick={onClose}>Close <kbd>Esc</kbd></button>
     </div>
     {t.album_artwork_url ? <img className="artwork" src={t.album_artwork_url} alt="" style={{ width: '100%', height: 'auto', aspectRatio: 1, marginTop: 12 }} /> : null}
     <h2>{t.title}</h2>
     <div className="muted">{t.artists}{t.album_name ? <span className="faint"> · {t.album_name}</span> : null}</div>
-    {preview && <div className="embed"><iframe title={`Anteprima ${t.title}`} src={`https://open.spotify.com/embed/track/${t.id}?utm_source=curator`}
+    {preview && <div className="embed"><iframe title={`Preview of ${t.title}`} src={`https://open.spotify.com/embed/track/${t.id}?utm_source=curator`}
       allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" /></div>}
     <div className="kv">
       <div><b>{fmt.bpm(t.bpm)}</b><small>BPM{t.bpm_confidence ? ` · conf. ${t.bpm_confidence.toFixed(1)}` : ''}</small></div>
-      <div><b>{t.camelot_key || '—'}</b><small>{t.musical_key ? `${t.musical_key} ${t.scale}` : 'Chiave'}</small></div>
-      <div><b>{fmt.lufs(t.loudness_lufs)}</b><small>LUFS integrati</small></div>
+      <div><b>{t.camelot_key || '—'}</b><small>{t.musical_key ? `${t.musical_key} ${t.scale}` : 'Key'}</small></div>
+      <div><b>{fmt.lufs(t.loudness_lufs)}</b><small>Integrated LUFS</small></div>
       <div><b>{fmt.lufs(t.loudness_range_lra)}</b><small>Loudness range</small></div>
-      <div><b>{fmt.pct(t.danceability * 100)}</b><small>Ballabilità</small></div>
-      <div><b>{fmt.pct(t.instrumentalness * 100)}</b><small>Strumentale</small></div>
+      <div><b>{fmt.pct(t.danceability * 100)}</b><small>Danceability</small></div>
+      <div><b>{fmt.pct(t.instrumentalness * 100)}</b><small>Instrumental</small></div>
     </div>
-    <div className={`state ${t.analysis_status || ''}`}>{STATES[t.analysis_status] || 'non in coda'}{t.analysis_error ? ` · ${t.analysis_error}` : ''}</div>
+    <div className={`state ${t.analysis_status || ''}`}>{STATES[t.analysis_status] || 'not queued'}{t.analysis_error ? ` · ${t.analysis_error}` : ''}</div>
     {t.source_title ? <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>Fonte audio: {t.source_title}</div> : null}
     <div className="label" style={{ margin: '18px 0 8px' }}>Tag</div>
     <div className="tags">{data.tags.length ? data.tags.map(g => <span key={g.tag_name + g.model_source} className={`chip ${g.category === 'technical' ? 'data' : ''}`}
-      title={`${g.category} · ${g.model_source}`}>{g.tag_name}<span className="num">{Math.round(g.confidence * 100)}</span></span>) : <span className="faint">Nessuno</span>}</div>
+      title={`${g.category} · ${g.model_source}`}>{g.tag_name}<span className="num">{Math.round(g.confidence * 100)}</span></span>) : <span className="faint">None</span>}</div>
     <div className="label" style={{ margin: '18px 0 8px' }}>Playlist</div>
     <div className="tags">{data.playlists.map(p => <span key={p.id} className="chip">{p.name}<span className="num">{p.role}</span></span>)}</div>
-    <div className="label" style={{ margin: '18px 0 4px' }}>Simili (CLAP)</div>
+    <div className="label" style={{ margin: '18px 0 4px' }}>Similar (CLAP)</div>
     <div className="similar">{data.similar.length ? data.similar.map(s => <button key={s.id} onClick={() => onOpen(s.id)}>
       <span className="ellipsis">{s.title} <span className="faint">· {s.artists}</span></span><span className="num muted">{s.similarity.toFixed(2)}</span></button>)
-      : <span className="faint">Disponibili dopo l’analisi audio.</span>}</div>
+      : <span className="faint">Available after audio analysis.</span>}</div>
   </aside>
 }
 
@@ -163,38 +163,38 @@ export default function Library({ notify }) {
   return <div className={`library ${openId ? 'with-detail' : ''}`}>
     <div className="lib-main">
       <div className="filters" role="search">
-        <input ref={searchRef} className="field search" placeholder="Cerca titolo, artista, album  ( / )" value={q} onChange={e => setQ(e.target.value)} aria-label="Cerca" />
-        <input className="field small num" placeholder="BPM min" inputMode="numeric" value={bpmMin} onChange={e => setBpmMin(e.target.value.replace(/[^\d.]/g, ''))} aria-label="BPM minimo" />
-        <input className="field small num" placeholder="max" inputMode="numeric" value={bpmMax} onChange={e => setBpmMax(e.target.value.replace(/[^\d.]/g, ''))} aria-label="BPM massimo" />
-        <input className="field small num" placeholder="8A,9A" value={camelot} onChange={e => setCamelot(e.target.value)} aria-label="Chiavi Camelot" />
+        <input ref={searchRef} className="field search" placeholder="Search title, artist, album  ( / )" value={q} onChange={e => setQ(e.target.value)} aria-label="Search" />
+        <input className="field small num" placeholder="BPM min" inputMode="numeric" value={bpmMin} onChange={e => setBpmMin(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Minimum BPM" />
+        <input className="field small num" placeholder="max" inputMode="numeric" value={bpmMax} onChange={e => setBpmMax(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Maximum BPM" />
+        <input className="field small num" placeholder="8A,9A" value={camelot} onChange={e => setCamelot(e.target.value)} aria-label="Camelot keys" />
         <input className="field small" placeholder="tag" value={tag} onChange={e => setTag(e.target.value)} aria-label="Tag" style={{ width: 110 }} />
-        <div className="segmented" role="group" aria-label="Ruolo playlist">
-          {[['', 'Tutte'], ['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archivio']].map(([v, l]) =>
+        <div className="segmented" role="group" aria-label="Playlist role">
+          {[['', 'All'], ['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archive']].map(([v, l]) =>
             <button key={v} className={role === v ? 'on' : ''} onClick={() => setRole(v)} aria-pressed={role === v}>{l}</button>)}
         </div>
-        <select className="field" value={analysis} onChange={e => setAnalysis(e.target.value)} aria-label="Stato analisi">
-          <option value="">Qualsiasi analisi</option>
+        <select className="field" value={analysis} onChange={e => setAnalysis(e.target.value)} aria-label="Analysis status">
+          <option value="">Any analysis</option>
           {Object.entries(STATES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          <option value="none">non in coda</option>
+          <option value="none">not queued</option>
         </select>
         <select className="field" value={playlist} onChange={e => setPlaylist(e.target.value)} aria-label="Playlist" style={{ maxWidth: 200 }}>
-          <option value="">Tutte le playlist</option>
-          {[...playlists].sort((a, b) => a.name.localeCompare(b.name, 'it')).map(p =>
-            <option key={p.id} value={p.id}>{p.kind === 'liked' ? 'Brani che ti piacciono' : p.name}</option>)}
+          <option value="">All playlists</option>
+          {[...playlists].sort((a, b) => a.name.localeCompare(b.name, 'en')).map(p =>
+            <option key={p.id} value={p.id}>{p.kind === 'liked' ? 'Liked Songs' : p.name}</option>)}
         </select>
         <div className="listtools" style={{ margin: 0 }}><SortControl list={sortState} sorts={SORTS} /></div>
-        {filtered ? <button className="btn ghost" onClick={clear}>Azzera</button> : null}
-        <span className="faint num" style={{ marginLeft: 'auto', fontSize: 12 }}>{total === null ? '…' : `${total.toLocaleString('it-IT')} brani`}</span>
+        {filtered ? <button className="btn ghost" onClick={clear}>Clear</button> : null}
+        <span className="faint num" style={{ marginLeft: 'auto', fontSize: 12 }}>{total === null ? '…' : `${total.toLocaleString('en-US')} tracks`}</span>
       </div>
       <div className="thead" role="row">
         {COLUMNS.map(([key, label]) => key
           ? <button key={label} className={sort === key ? 'on' : ''} onClick={() => setSort(key)}
-            aria-sort={sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} title="Ordina; di nuovo per invertire">
+            aria-sort={sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} title="Sort; click again to reverse">
             {label}{sort === key ? <span className="arrow">{dir === 'asc' ? '↑' : '↓'}</span> : null}</button>
           : <span key={label}>{label}</span>)}
       </div>
       <div className="viewport" ref={viewport} onScroll={e => setScrollTop(e.currentTarget.scrollTop)} role="grid" aria-rowcount={total || 0} tabIndex={-1}>
-        {total === 0 ? <div className="empty"><h2>Nessun brano</h2><p>{filtered ? 'Nessun risultato con questi filtri.' : 'Lancia un sync per importare la libreria.'}</p></div> : null}
+        {total === 0 ? <div className="empty"><h2>No tracks</h2><p>{filtered ? 'Nothing matches these filters.' : 'Run a sync to import your library.'}</p></div> : null}
         <div style={{ height: rows.length * ROW, position: 'relative' }}>
           {rows.slice(first, last).map((t, k) => {
             const i = first + k

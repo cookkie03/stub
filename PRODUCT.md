@@ -38,7 +38,8 @@ A deck of real proposals backed by audio analysis of the user's own library, jud
 - Zero storage for audio: temporary audio lives only in RAM or tmpfs.
 - No mutation reaches Spotify without explicit approval and a reconciliation log (D004, D016).
 - Terminology from CONTEXT.md: Target, Intake/Inbox, Proposal, confidence, match reasons, Approved and Applied.
-- Open decision: **the product name** (today "CURATOR"). It may change during the visual work.
+- Everything ships in English: UI copy, the product name, docs and code.
+- Open decision: **the product name** (today "Curator"), to be chosen in English. It may change during the visual work.
 
 ## Brand Commitments
 

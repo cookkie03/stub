@@ -7,7 +7,7 @@ import Library from './Library.jsx'
 import Settings, { Connect } from './Settings.jsx'
 import './styles.css'
 
-const TABS = [['board', 'Mazzo'], ['library', 'Libreria'], ['settings', 'Impostazioni']]
+const TABS = [['board', 'Deck'], ['library', 'Library'], ['settings', 'Settings']]
 
 function useHashRoute() {
   const read = () => (window.location.hash.replace('#', '') || 'board')
@@ -51,10 +51,10 @@ function App() {
   }, [])
 
   useEffect(() => {
-    api('/api/session').then(setSession).catch(err => setError(`Backend non raggiungibile: ${err.message}`))
+    api('/api/session').then(setSession).catch(err => setError(`Backend unreachable: ${err.message}`))
     const params = new URLSearchParams(window.location.search)
     if (params.get('spotify_error')) {
-      setError('Spotify ha negato l’accesso. Riprova quando vuoi.')
+      setError('Spotify denied access. Try again whenever you like.')
       window.history.replaceState(null, '', window.location.pathname + window.location.hash)
     }
   }, [])
@@ -70,10 +70,10 @@ function App() {
     setSyncing(true)
     try {
       const result = await api('/api/sync', { method: 'POST' })
-      notify(`Sync completato · ${result.new_tracks} nuovi brani · ${result.playlists_changed} playlist aggiornate · ${result.proposals_created} proposte`)
+      notify(`Sync done · ${result.new_tracks} new tracks · ${result.playlists_changed} playlists updated · ${result.proposals_created} proposals`)
       setRevision(r => r + 1)
     } catch (err) {
-      notify(`Sync non riuscito: ${err.message}`, 'error')
+      notify(`Sync failed: ${err.message}`, 'error')
     } finally {
       setSyncing(false)
       loadOverview()
@@ -88,20 +88,20 @@ function App() {
   return <div className="shell">
     <header className="topbar">
       <div className="brand"><Logo /><span>Curator</span></div>
-      <nav className="tabs" aria-label="Sezioni">
+      <nav className="tabs" aria-label="Sections">
         {TABS.map(([id, label]) => <a key={id} href={`#${id}`} className={route === id ? 'on' : ''} aria-current={route === id ? 'page' : undefined}>{label}</a>)}
       </nav>
       {connected && <div className="status" aria-live="polite">
         <span className="status-text" title={last?.error || ''}>
-          Sync {syncing ? 'in corso…' : fmt.ago(last?.completed_at || last?.started_at)}
-          {' · '}Analisi <span className="num">{queue.analyzed || 0}</span>{queued ? <span className="faint"> · {queued} in coda</span> : null}</span>
+          Sync {syncing ? 'running…' : fmt.ago(last?.completed_at || last?.started_at)}
+          {' · '}Analyzed <span className="num">{queue.analyzed || 0}</span>{queued ? <span className="faint"> · {queued} queued</span> : null}</span>
         <button type="button" className={`sync ${syncing || last?.status === 'running' ? 'busy' : last?.status === 'failed' ? 'err' : ''}`}
-          onClick={runSync} disabled={syncing} aria-label={syncing ? 'Sync in corso' : `Sync ora (ultimo: ${fmt.ago(last?.completed_at || last?.started_at)})`}>
+          onClick={runSync} disabled={syncing} aria-label={syncing ? 'Syncing' : `Sync now (last: ${fmt.ago(last?.completed_at || last?.started_at)})`}>
           <IconSync size={20} /><i className="sync-dot" aria-hidden="true" /></button>
       </div>}
     </header>
     <main className={route === 'library' || route === 'settings' ? 'main' : 'main deck-route'}>
-      {error && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Chiudi</button></div>}
+      {error && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Close</button></div>}
       {session === null && !error ? <div className="empty"><div className="skeleton" style={{ width: 280, height: 18 }} /></div>
         : !connected && session ? <Connect session={session} onConnected={() => window.location.reload()} notify={notify} />
           : route === 'library' ? <Library key={revision} notify={notify} />

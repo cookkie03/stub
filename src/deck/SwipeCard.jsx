@@ -13,7 +13,7 @@ const clamp01 = v => Math.min(1, Math.max(0, v))
 
 function BandText({ band, snapped }) {
   return <>
-    <span className="band-label">{snapped ? <IconCheck size={22} /> : null}<b>{band.name || 'Scegli una Target'}</b></span>
+    <span className="band-label">{snapped ? <IconCheck size={22} /> : null}<b>{band.name || 'Pick a Target'}</b></span>
     <span className="band-fit num">{band.fit === undefined || band.fit === null ? '' : fmt.pct(band.fit)}</span>
   </>
 }
@@ -29,20 +29,20 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
   return <>
     <div className="card-art" data-nodrag={listening ? '' : undefined}>
       {listening
-        ? <iframe title={`Anteprima ${item.title}`} src={`https://open.spotify.com/embed/track/${item.track_id}?utm_source=curator`}
+        ? <iframe title={`Preview of ${item.title}`} src={`https://open.spotify.com/embed/track/${item.track_id}?utm_source=curator`}
           allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />
         : <Artwork src={item.album_artwork_url} />}
       {interactive && <button type="button" className={`listen ${listening ? 'on' : ''}`} data-nodrag onClick={onListen}
-        aria-pressed={listening} aria-label={listening ? 'Chiudi anteprima' : 'Ascolta anteprima'}>
+        aria-pressed={listening} aria-label={listening ? 'Close preview' : 'Play preview'}>
         <IconHeadphones size={20} /></button>}
-      {upOpacity && <motion.div className="hint hint-up" style={{ opacity: upOpacity }} aria-hidden="true"><IconUp size={18} />Altra Target</motion.div>}
-      {downOpacity && <motion.div className="hint hint-down" style={{ opacity: downOpacity }} aria-hidden="true">Dopo</motion.div>}
+      {upOpacity && <motion.div className="hint hint-up" style={{ opacity: upOpacity }} aria-hidden="true"><IconUp size={18} />Another Target</motion.div>}
+      {downOpacity && <motion.div className="hint hint-down" style={{ opacity: downOpacity }} aria-hidden="true">Later</motion.div>}
     </div>
 
     <div className="band" style={{ '--hue': band.bg, '--hue-ink': band.ink }}>
       <BandText band={band} />
       <motion.div className="band-fill" style={{ clipPath: clip }} aria-hidden="true"><BandText band={band} snapped /></motion.div>
-      {voidOpacity && <motion.span className="void" style={{ opacity: voidOpacity }} aria-hidden="true">Scartato</motion.span>}
+      {voidOpacity && <motion.span className="void" style={{ opacity: voidOpacity }} aria-hidden="true">Rejected</motion.span>}
     </div>
 
     <div className="card-meta">
@@ -57,10 +57,10 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
 
     {interactive && alternatives.length > 0 && <div className="alts" data-nodrag>
       {alternatives.map(a => <button type="button" key={a.id} className="alt" style={{ '--hue': a.bg, '--hue-ink': a.ink }}
-        onClick={() => onSendTo(a.id)} aria-label={`Invia a ${a.name}, affinità ${fmt.pct(a.fit)}`}>
+        onClick={() => onSendTo(a.id)} aria-label={`Send to ${a.name}, fit ${fmt.pct(a.fit)}`}>
         <i aria-hidden="true" /><span className="alt-text"><span className="alt-name">{a.name}</span><span className="alt-fit num">{fmt.pct(a.fit)}</span></span>
       </button>)}
-      <button type="button" className="alt more" onClick={onMore} aria-label="Tutte le Target"><IconMore size={20} /></button>
+      <button type="button" className="alt more" onClick={onMore} aria-label="All Targets"><IconMore size={20} /></button>
     </div>}
   </>
 }
@@ -112,8 +112,8 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
       else if (!horizontal && (o.y > COMMIT_DOWN || v.y > FLICK)) onCommit('down', v)
       else settle(v.x, v.y)
     }}
-    aria-roledescription="carta del brano"
-    aria-label={`${item.title}, ${item.artists}. Proposta: ${band.name || 'nessuna'}`}>
+    aria-roledescription="track card"
+    aria-label={`${item.title}, ${item.artists}. Proposed: ${band.name || 'none'}`}>
     <CardFace item={item} band={band} alternatives={alternatives} clip={clip} voidOpacity={voidOpacity}
       upOpacity={upOpacity} downOpacity={downOpacity} listening={listening} onListen={onListen} onSendTo={onSendTo} onMore={onMore} />
   </motion.article>

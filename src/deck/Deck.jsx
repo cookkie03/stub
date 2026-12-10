@@ -10,7 +10,7 @@ import { LeavingCard, NextCard, SwipeCard } from './SwipeCard.jsx'
 // right approve · left reject · up pick a Target · down later. Keys: ← → ↑ ↓, Enter, X, 1–9, U, A, Space, I.
 
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
-const intakeName = p => (p.kind === 'liked' ? 'Brani che ti piacciono' : p.name)
+const intakeName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 
 export default function Deck({ notify, onApplied, onSync, syncing }) {
   const [playlists, setPlaylists] = useState(null)
@@ -107,7 +107,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   }, [current, fly, hues, byId, fitFor, bandFor, send])
 
   const later = useCallback(velocity => {
-    if (!current || items.length < 2) { notify('È l’ultima carta del mazzo'); return }
+    if (!current || items.length < 2) { notify('This is the last card in the deck'); return }
     const item = current
     fly(item, 'down', velocity, bandFor(item))
     setHistory(h => [...h.slice(-49), { kind: 'later', item, dir: 'down' }])
@@ -126,7 +126,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     }
     setItems(list => [last.item, ...list])
     if (last.status === 'approved') setGroups(g => ({ ...g, [last.target]: Math.max(0, (g[last.target] || 1) - 1) }))
-    notify(`Annullato · ${last.item.title}`)
+    notify(`Undone · ${last.item.title}`)
     const body = { status: 'pending' }
     if (last.prevTarget) body.target_playlist_id = last.prevTarget
     send(last.item.id, body, () => {
@@ -173,7 +173,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   const finishApply = useCallback(summary => {
     setGroups({})
     setHistory([])
-    notify(`Applicate ${summary.applied} proposte${summary.conflicts ? ` · ${summary.conflicts} conflitti` : ''}`, summary.conflicts ? 'error' : 'info')
+    notify(`Applied ${summary.applied} proposals${summary.conflicts ? ` · ${summary.conflicts} conflicts` : ''}`, summary.conflicts ? 'error' : 'info')
   }, [notify])
 
   if (!playlists || !items) return <div className="deck" aria-busy="true"><DeckSkeleton /></div>
@@ -183,15 +183,15 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   return <div className="deck">
     <div className="deck-bar">
       <label className="source">
-        <span className="sr-only">Sorgente</span>
+        <span className="sr-only">Source</span>
         <select value={source} onChange={e => setSource(e.target.value)}>
-          <option value="">Tutte le Inbox{source === '' ? ` · ${items.length}` : ''}</option>
+          <option value="">All Inboxes{source === '' ? ` · ${items.length}` : ''}</option>
           {intakes.map(p => <option key={p.id} value={p.id}>{intakeName(p)} · {String(p.id) === String(source) ? items.length : p.pending || 0}</option>)}
         </select>
         <IconChevron size={18} />
       </label>
       <button type="button" className="stubs" onClick={openCounter} disabled={!approved}
-        aria-label={approved ? `${approved} brani approvati: apri il riepilogo per applicarli su Spotify` : 'Nessun brano approvato'}>
+        aria-label={approved ? `${approved} approved tracks: open the summary to apply them on Spotify` : 'No approved tracks'}>
         <span className="stubs-n num">{approved}</span>
         <span ref={pileRef} className={`pile pile-${Math.min(approved, 3)}`} aria-hidden="true">
           <span className="stub back2" /><span className="stub back1" />
@@ -219,26 +219,26 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
         onDone={() => setLeaving(list => list.filter(v => v.id !== l.id))} />)}
     </div>
 
-    {current && !upLearned ? <p className="up-hint" aria-hidden="true"><IconUp size={16} /> Trascina in su per un’altra Target</p> : null}
+    {current && !upLearned ? <p className="up-hint" aria-hidden="true"><IconUp size={16} /> Drag up for another Target</p> : null}
     <div className="thumbs" role="toolbar" aria-label="Decisione">
-      <button type="button" className="tb small" onClick={undo} disabled={!history.length} aria-label="Annulla ultima decisione (U)"><IconRewind size={20} /></button>
-      <button type="button" className="tb reject" onClick={() => decide('rejected')} disabled={!current} aria-label="Scarta (←)"><IconX size={28} /></button>
+      <button type="button" className="tb small" onClick={undo} disabled={!history.length} aria-label="Undo last decision (U)"><IconRewind size={20} /></button>
+      <button type="button" className="tb reject" onClick={() => decide('rejected')} disabled={!current} aria-label="Reject (←)"><IconX size={28} /></button>
       <button type="button" className="tb approve" onClick={() => decide('approved')} disabled={!current}
-        aria-label={current?.target_playlist_id ? `Approva in ${byId[current.target_playlist_id]?.name} (→)` : 'Scegli una Target'}>
+        aria-label={current?.target_playlist_id ? `Approve into ${byId[current.target_playlist_id]?.name} (→)` : 'Pick a Target'}>
         <IconCheck size={34} /></button>
-      <button type="button" className="tb small" onClick={() => later()} disabled={!current || items.length < 2} aria-label="Rimanda in fondo al mazzo (↓)"><IconLater size={20} /></button>
+      <button type="button" className="tb small" onClick={() => later()} disabled={!current || items.length < 2} aria-label="Move to the end of the deck (↓)"><IconLater size={20} /></button>
     </div>
-    <p className="keys" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd> decidi</span><span><kbd>↑</kbd> Target</span>
-      <span><kbd>↓</kbd> dopo</span><span><kbd>1</kbd>–<kbd>9</kbd> invia</span><span><kbd>Space</kbd> ascolta</span><span><kbd>U</kbd> annulla</span></p>
+    <p className="keys" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd> decide</span><span><kbd>↑</kbd> Target</span>
+      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> listen</span><span><kbd>U</kbd> undo</span></p>
 
-    <Sheet open={sheet === 'targets'} onClose={() => setSheet(null)} label="Scegli la Target">
+    <Sheet open={sheet === 'targets'} onClose={() => setSheet(null)} label="Pick a Target">
       {close => <TargetList targets={targets} keyed={keyed} hues={hues} fitFor={fitFor} groups={groups}
         onPick={id => { close(); decide('approved', id) }} />}
     </Sheet>
-    <Sheet open={sheet === 'details'} onClose={() => setSheet(null)} label="Dettagli del brano">
+    <Sheet open={sheet === 'details'} onClose={() => setSheet(null)} label="Track details">
       {current && <Details item={current} band={bandFor(current)} />}
     </Sheet>
-    <Sheet open={sheet === 'counter'} onClose={() => setSheet(null)} label="Applica su Spotify" className="counter-sheet">
+    <Sheet open={sheet === 'counter'} onClose={() => setSheet(null)} label="Apply on Spotify" className="counter-sheet">
       {close => <Counter hues={hues} notify={notify} onApplied={finishApply} onClose={() => close()}
         onDone={() => { onApplied?.() }} reload={() => { loadMeta(); loadQueue() }} />}
     </Sheet>
@@ -246,10 +246,10 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
 }
 
 function TargetList({ targets, keyed, hues, fitFor, groups, onPick }) {
-  const ranked = [...targets].sort((a, b) => (fitFor[b.id] ?? -1) - (fitFor[a.id] ?? -1) || a.name.localeCompare(b.name, 'it'))
+  const ranked = [...targets].sort((a, b) => (fitFor[b.id] ?? -1) - (fitFor[a.id] ?? -1) || a.name.localeCompare(b.name, 'en'))
   return <div className="sheet-body">
-    <h2>Dove va?</h2>
-    {targets.length === 0 ? <p className="muted">Nessuna Target. Le tue playlist con più di 30 brani lo diventano da sole; puoi cambiarlo in Impostazioni.</p> : null}
+    <h2>Where does it go?</h2>
+    {targets.length === 0 ? <p className="muted">No Targets yet. Playlists with more than 30 tracks become Targets on their own; you can change that in Settings.</p> : null}
     <ul className="target-list">
       {ranked.map(t => {
         const key = keyed.indexOf(t) + 1
@@ -257,7 +257,7 @@ function TargetList({ targets, keyed, hues, fitFor, groups, onPick }) {
         return <li key={t.id}><button type="button" className="wrist" style={{ '--hue': hues[t.id].bg, '--hue-ink': hues[t.id].ink }}
           onClick={() => onPick(t.id)}>
           <span className="wrist-name">{t.name}</span>
-          <span className="wrist-meta num">{t.tracks} brani{t.bpm_band ? ` · ${t.bpm_band[0]}–${t.bpm_band[1]} bpm` : ''}{groups[t.id] ? ` · +${groups[t.id]}` : ''}</span>
+          <span className="wrist-meta num">{t.tracks} tracks{t.bpm_band ? ` · ${t.bpm_band[0]}–${t.bpm_band[1]} bpm` : ''}{groups[t.id] ? ` · +${groups[t.id]}` : ''}</span>
           <span className="wrist-fit num">{fit === undefined ? '' : fmt.pct(fit)}</span>
           {key > 0 && key < 10 ? <kbd className="wrist-key">{key}</kbd> : null}
         </button></li>
@@ -274,12 +274,12 @@ function Details({ item, band }) {
       <div><dt>BPM</dt><dd>{fmt.bpm(item.bpm)}</dd></div>
       <div><dt>Camelot</dt><dd>{item.camelot_key || '—'}</dd></div>
       <div><dt>LUFS</dt><dd>{fmt.lufs(item.loudness_lufs)}</dd></div>
-      <div><dt>Durata</dt><dd>{fmt.duration(item.duration_ms)}</dd></div>
+      <div><dt>Length</dt><dd>{fmt.duration(item.duration_ms)}</dd></div>
     </dl>
-    {band.name ? <p className="why">Proposta: <b>{band.name}</b> con affinità <b className="num">{fmt.pct(band.fit)}</b></p> : null}
+    {band.name ? <p className="why">Proposed: <b>{band.name}</b> at <b className="num">{fmt.pct(band.fit)}</b></p> : null}
     {item.match_reasons?.length ? <ul className="reasons">{item.match_reasons.map(r => <li key={r}>{r}</li>)}</ul> : null}
     {item.tags?.length ? <div className="tags">{item.tags.map(t => <span key={t.tag} className="chip">{t.tag}</span>)}</div>
-      : <p className="faint">{item.analysis_status === 'analyzed' ? 'Nessun tag' : `Analisi audio: ${item.analysis_status || 'in attesa'}`}</p>}
+      : <p className="faint">{item.analysis_status === 'analyzed' ? 'No tags' : `Audio analysis: ${item.analysis_status || 'waiting'}`}</p>}
   </div>
 }
 
@@ -294,47 +294,47 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
       const summary = await api('/api/proposals/apply', { method: 'POST' })
       setResult(summary)
       onApplied(summary)
-    } catch (err) { notify(`Applicazione non riuscita: ${err.message}`, 'error') } finally { setBusy(false) }
+    } catch (err) { notify(`Apply failed: ${err.message}`, 'error') } finally { setBusy(false) }
   }
   if (result) {
     return <div className="sheet-body">
-      <h2>Fatto</h2>
-      <p className="muted">Spotify aggiornato. Ogni scrittura è nel log di riconciliazione.</p>
+      <h2>Done</h2>
+      <p className="muted">Spotify updated. Every write is in the reconciliation log.</p>
       <dl className="tally num">
-        <div><dt>Aggiunti</dt><dd>{result.applied}</dd></div>
-        <div><dt>Già presenti</dt><dd>{result.skipped}</dd></div>
-        <div><dt>Tolti dalla sorgente</dt><dd>{result.removed_from_source}</dd></div>
-        <div><dt>Conflitti</dt><dd>{result.conflicts}</dd></div>
+        <div><dt>Added</dt><dd>{result.applied}</dd></div>
+        <div><dt>Already there</dt><dd>{result.skipped}</dd></div>
+        <div><dt>Removed from source</dt><dd>{result.removed_from_source}</dd></div>
+        <div><dt>Conflicts</dt><dd>{result.conflicts}</dd></div>
       </dl>
-      <button type="button" className="cta" onClick={() => { onClose(); onDone() }}>Chiudi</button>
+      <button type="button" className="cta" onClick={() => { onClose(); onDone() }}>Close</button>
     </div>
   }
   return <div className="sheet-body">
-    <h2>Guardaroba</h2>
-    <p className="muted">Prima di scrivere rileggo sorgente e destinazione: i brani già presenti vengono saltati, i cambiamenti remoti finiscono tra i conflitti.</p>
+    <h2>Cloakroom</h2>
+    <p className="muted">Source and destination are re-read before writing: tracks already there are skipped, remote changes end up as conflicts.</p>
     {!preview ? <div className="skeleton" style={{ height: 120 }} />
-      : preview.total === 0 ? <p>Nessun brano approvato.</p>
+      : preview.total === 0 ? <p>No approved tracks.</p>
         : <ul className="claim-list">
           {[...preview.groups].sort((a, b) => b.tracks - a.tracks).map(g => <li key={g.target_id} className="claim"
             style={{ '--hue': (hues[g.target_id] || NO_HUE).bg, '--hue-ink': (hues[g.target_id] || NO_HUE).ink }}>
             <span className="claim-name">{g.target}</span>
             <span className="claim-n num">+{g.tracks}</span>
-            {g.removals ? <span className="claim-sub num">−{g.removals} dalla sorgente</span> : null}
+            {g.removals ? <span className="claim-sub num">−{g.removals} from source</span> : null}
           </li>)}
         </ul>}
     <button type="button" className="cta" onClick={run} disabled={busy || !preview?.total}>
-      {busy ? 'Scrivo su Spotify…' : `Applica ${preview?.total || ''} su Spotify`}</button>
-    <button type="button" className="cta ghost" onClick={() => { onClose(); reload() }}>Non ora</button>
+      {busy ? 'Writing to Spotify…' : `Apply ${preview?.total || ''} on Spotify`}</button>
+    <button type="button" className="cta ghost" onClick={() => { onClose(); reload() }}>Not now</button>
   </div>
 }
 
 function DeckEmpty({ approved, onApply, onSync, syncing, canUndo, onUndo }) {
   return <div className="deck-empty">
-    <h2>{approved ? 'Mazzo finito' : 'Niente da smistare'}</h2>
-    <p>{approved ? `${approved} brani aspettano al guardaroba: applicali su Spotify quando vuoi.` : 'Il sync gira da solo ogni 30 minuti. Puoi lanciarlo anche adesso.'}</p>
-    {approved ? <button type="button" className="cta" onClick={onApply}>Applica {approved} su Spotify</button>
-      : <button type="button" className="cta" onClick={onSync} disabled={syncing}>{syncing ? 'Sync in corso…' : 'Sync ora'}</button>}
-    {canUndo ? <button type="button" className="cta ghost" onClick={onUndo}><IconRewind size={18} /> Annulla ultima</button> : null}
+    <h2>{approved ? 'Deck done' : 'Nothing to sort'}</h2>
+    <p>{approved ? `${approved} tracks are waiting at the cloakroom: apply them on Spotify whenever you like.` : 'Sync runs on its own every 30 minutes. You can also run it now.'}</p>
+    {approved ? <button type="button" className="cta" onClick={onApply}>Apply {approved} on Spotify</button>
+      : <button type="button" className="cta" onClick={onSync} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>}
+    {canUndo ? <button type="button" className="cta ghost" onClick={onUndo}><IconRewind size={18} /> Undo last</button> : null}
   </div>
 }
 
