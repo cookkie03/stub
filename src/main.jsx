@@ -21,8 +21,11 @@ function useHashRoute() {
 }
 
 // Mark: a cloakroom stub with its punched notch.
+// Same drawing as public/icon.svg: wristband stripes cross the stub diagonally and fold behind it at both edges.
+const LOGO_MARK = '<defs><clipPath id="logo-t"><rect x="156" y="96" width="200" height="320"/></clipPath><clipPath id="logo-f"><path d="M140 96h16v320h-16zM356 96h16v320h-16z"/></clipPath></defs><g clip-path="url(#logo-f)"><g transform="rotate(-24 256 290)"><rect x="40" y="242" width="432" height="24" fill="#FF5A1F"/><rect x="40" y="266" width="432" height="24" fill="#2B47FF"/><rect x="40" y="290" width="432" height="24" fill="#B9E22E"/><rect x="40" y="314" width="432" height="24" fill="#D02A77"/></g><g transform="rotate(-24 256 290)"><rect x="40" y="242" width="432" height="96" fill="#121212" fill-opacity=".38"/></g></g><path d="M156 96h200v320H156z" fill="#121212"/><g clip-path="url(#logo-t)"><g transform="rotate(-24 256 290)"><rect x="40" y="242" width="432" height="24" fill="#FF5A1F"/><rect x="40" y="266" width="432" height="24" fill="#2B47FF"/><rect x="40" y="290" width="432" height="24" fill="#B9E22E"/><rect x="40" y="314" width="432" height="24" fill="#D02A77"/></g></g><circle cx="256" cy="96" r="34" fill="#F2F1EC"/>'
+
 function Logo() {
-  return <svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 1h18v24H2z" fill="#121212" /><circle cx="11" cy="1" r="3.2" fill="#F2F1EC" />{['#FF5A1F', '#2B47FF', '#B9E22E', '#D02A77'].map((c, i) => <rect key={c} x={5 + i * 3} y="15" width="3" height="5" fill={c} />)}</svg>
+  return <svg width="22" height="30" viewBox="130 76 252 352" aria-hidden="true" dangerouslySetInnerHTML={{ __html: LOGO_MARK }} />
 }
 
 function App() {
