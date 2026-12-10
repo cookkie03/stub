@@ -22,7 +22,7 @@ function useHashRoute() {
 
 // Mark: a cloakroom stub with its punched notch.
 function Logo() {
-  return <svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 1h18v24H2z" fill="#121212" /><circle cx="11" cy="1" r="3.2" fill="#F2F1EC" /><path d="M5 17h12" stroke="#FF5A1F" strokeWidth="3" /></svg>
+  return <svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 1h18v24H2z" fill="#121212" /><circle cx="11" cy="1" r="3.2" fill="#F2F1EC" />{['#FF5A1F', '#2B47FF', '#B9E22E', '#D02A77'].map((c, i) => <rect key={c} x={5 + i * 3} y="15" width="3" height="5" fill={c} />)}</svg>
 }
 
 function App() {
