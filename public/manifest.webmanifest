@@ -1,0 +1,17 @@
+{
+  "name": "Curator",
+  "short_name": "Curator",
+  "description": "Smista i brani delle tue Inbox Spotify con uno swipe.",
+  "lang": "it",
+  "start_url": "/#board",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F1EC",
+  "theme_color": "#F2F1EC",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

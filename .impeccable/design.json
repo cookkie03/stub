@@ -1,0 +1,639 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T16:05:36+00:00",
+  "title": "Design System: Curator",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "primary",
+        "displayName": "Ink",
+        "canonical": "#121212",
+        "oklch": "oklch(18.2% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "tyvek": {
+        "role": "neutral",
+        "displayName": "Tyvek",
+        "canonical": "#F2F1EC",
+        "oklch": "oklch(95.8% 0.007 97.4)",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#42423F",
+          "#62615E",
+          "#83827F",
+          "#A6A5A1",
+          "#CAC9C5",
+          "#EFEEEB"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#FFFFFF",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "raise": {
+        "role": "neutral",
+        "displayName": "Raise",
+        "canonical": "#E9E7E0",
+        "oklch": "oklch(92.8% 0.010 93.6)",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#262522",
+          "#43423E",
+          "#62615D",
+          "#84827D",
+          "#A7A59F",
+          "#CBC9C3",
+          "#F0EEEA"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#DCD9D0",
+        "oklch": "oklch(88.5% 0.013 91.5)",
+        "tonalRamp": [
+          "#0C0B09",
+          "#262521",
+          "#43423D",
+          "#63615B",
+          "#84827C",
+          "#A7A59D",
+          "#CCC9C0",
+          "#F0EEE9"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Line Strong",
+        "canonical": "#C3BFB4",
+        "oklch": "oklch(80.5% 0.016 90.3)",
+        "tonalRamp": [
+          "#0C0B09",
+          "#272520",
+          "#44423C",
+          "#64615A",
+          "#858279",
+          "#A8A59B",
+          "#CDC9BE",
+          "#F0EEE8"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#55534C",
+        "oklch": "oklch(44.2% 0.011 93.7)",
+        "tonalRamp": [
+          "#0C0B09",
+          "#262520",
+          "#44423C",
+          "#63615A",
+          "#84827C",
+          "#A7A59F",
+          "#CAC9C4",
+          "#EFEEEC"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint",
+        "canonical": "#67645B",
+        "oklch": "oklch(50.3% 0.014 91.6)",
+        "tonalRamp": [
+          "#0C0B09",
+          "#27251F",
+          "#44423B",
+          "#646158",
+          "#85827A",
+          "#A7A59E",
+          "#CBC9C3",
+          "#EFEEEB"
+        ]
+      },
+      "art-well": {
+        "role": "neutral",
+        "displayName": "Art Well",
+        "canonical": "#1E1E1C",
+        "oklch": "oklch(23.4% 0.004 106.7)",
+        "tonalRamp": [
+          "#0B0B0A",
+          "#252523",
+          "#424240",
+          "#61615F",
+          "#828281",
+          "#A5A5A3",
+          "#C9C9C8",
+          "#EEEEEE"
+        ]
+      },
+      "data-ink": {
+        "role": "tertiary",
+        "displayName": "Data Ink",
+        "canonical": "#2E4A6B",
+        "oklch": "oklch(40.3% 0.066 253.4)",
+        "tonalRamp": [
+          "#040C17",
+          "#0F2640",
+          "#284363",
+          "#496383",
+          "#6D85A1",
+          "#92A7C1",
+          "#B9CBE1",
+          "#E6EFFA"
+        ]
+      },
+      "no-hue": {
+        "role": "secondary",
+        "displayName": "Unbanded",
+        "canonical": "#DAD7CE",
+        "oklch": "oklch(87.9% 0.013 91.5)",
+        "tonalRamp": [
+          "#0C0B09",
+          "#262521",
+          "#43423D",
+          "#63615B",
+          "#84827B",
+          "#A7A59D",
+          "#CCC9C0",
+          "#F0EEE9"
+        ]
+      },
+      "hue-fluo-orange": {
+        "role": "secondary",
+        "displayName": "Fluo Orange",
+        "canonical": "#FF5A1F",
+        "oklch": "oklch(68.2% 0.211 37.7)",
+        "tonalRamp": [
+          "#200000",
+          "#540000",
+          "#800900",
+          "#AE2A00",
+          "#DE4708",
+          "#FF6B37",
+          "#FF996D",
+          "#FFD8C0"
+        ]
+      },
+      "hue-cobalt": {
+        "role": "secondary",
+        "displayName": "Cobalt",
+        "canonical": "#2B47FF",
+        "oklch": "oklch(51.9% 0.268 267.4)",
+        "tonalRamp": [
+          "#020231",
+          "#0B007E",
+          "#171FB6",
+          "#2740F1",
+          "#446EFF",
+          "#6C9AFF",
+          "#98C3FF",
+          "#D7EEFF"
+        ]
+      },
+      "hue-acid-lime": {
+        "role": "secondary",
+        "displayName": "Acid Lime",
+        "canonical": "#B9E22E",
+        "oklch": "oklch(85.4% 0.196 122.4)",
+        "tonalRamp": [
+          "#070E00",
+          "#1C2C00",
+          "#374B00",
+          "#536D00",
+          "#729000",
+          "#92B500",
+          "#B4DC29",
+          "#E1FBA8"
+        ]
+      },
+      "hue-magenta": {
+        "role": "secondary",
+        "displayName": "Magenta",
+        "canonical": "#D02A77",
+        "oklch": "oklch(57.5% 0.207 358.5)",
+        "tonalRamp": [
+          "#1F000B",
+          "#520024",
+          "#7E0041",
+          "#AD1460",
+          "#D93C81",
+          "#F96FA3",
+          "#FF9DC8",
+          "#FFDAEE"
+        ]
+      },
+      "hue-teal": {
+        "role": "secondary",
+        "displayName": "Teal",
+        "canonical": "#0B7F79",
+        "oklch": "oklch(53.9% 0.091 188.9)",
+        "tonalRamp": [
+          "#000F0E",
+          "#002E2B",
+          "#004E4A",
+          "#00716B",
+          "#3A938C",
+          "#6DB4AE",
+          "#9BD7D1",
+          "#D9F5F2"
+        ]
+      },
+      "hue-signal-yellow": {
+        "role": "secondary",
+        "displayName": "Signal Yellow",
+        "canonical": "#FFC21A",
+        "oklch": "oklch(84.6% 0.169 84.9)",
+        "tonalRamp": [
+          "#150800",
+          "#3A1E00",
+          "#5D3A00",
+          "#825900",
+          "#A97900",
+          "#D19B00",
+          "#FBBF16",
+          "#FFEAA5"
+        ]
+      },
+      "hue-violet": {
+        "role": "secondary",
+        "displayName": "Violet",
+        "canonical": "#8E5BD9",
+        "oklch": "oklch(58.7% 0.186 299.3)",
+        "tonalRamp": [
+          "#100321",
+          "#300A57",
+          "#4F2783",
+          "#7143B1",
+          "#9462DE",
+          "#B48BFA",
+          "#D6B4FF",
+          "#F5E5FF"
+        ]
+      },
+      "hue-sky": {
+        "role": "secondary",
+        "displayName": "Sky",
+        "canonical": "#3FA7F5",
+        "oklch": "oklch(70.4% 0.148 245.1)",
+        "tonalRamp": [
+          "#000C1D",
+          "#00264E",
+          "#004576",
+          "#0866A1",
+          "#2889CE",
+          "#48ADFA",
+          "#7BD2FF",
+          "#C8F4FF"
+        ]
+      },
+      "hue-sienna": {
+        "role": "secondary",
+        "displayName": "Sienna",
+        "canonical": "#A0522D",
+        "oklch": "oklch(52.6% 0.115 44.6)",
+        "tonalRamp": [
+          "#180501",
+          "#431400",
+          "#6A2E0F",
+          "#934A26",
+          "#B66D4C",
+          "#D59376",
+          "#F3BAA2",
+          "#FFE8DB"
+        ]
+      },
+      "error-red": {
+        "role": "tertiary",
+        "displayName": "Error Red",
+        "canonical": "#C8261C",
+        "oklch": "oklch(54.0% 0.198 29.2)",
+        "tonalRamp": [
+          "#200000",
+          "#560000",
+          "#830000",
+          "#B41912",
+          "#DA4A3B",
+          "#F87A69",
+          "#FFA796",
+          "#FFDFD6"
+        ]
+      },
+      "applied-green": {
+        "role": "tertiary",
+        "displayName": "Applied Green",
+        "canonical": "#1F7A44",
+        "oklch": "oklch(51.4% 0.119 152.6)",
+        "tonalRamp": [
+          "#001004",
+          "#00300E",
+          "#005026",
+          "#1A733F",
+          "#4B9563",
+          "#78B68A",
+          "#A5D8B2",
+          "#DEF6E3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Empty and end-of-deck states."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Track title on the card; sheet titles at 24px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Target name on the wristband; 20px on wrist rows and claim tickets, 14px in alternative pills."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Every number: fit %, counts, serials, BPM, key, duration, metrics."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text in sheets and lists."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Button, pill, hint and selector text (600-700)."
+      },
+      "brand": {
+        "displayName": "Brand",
+        "purpose": "The wordmark beside the logo only."
+      },
+      "unit": {
+        "displayName": "Unit",
+        "purpose": "Uppercase unit beside a numeral and metric term labels; never a kicker."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-lift",
+        "value": "0 1px 0 rgba(18,18,18,0.06), 0 22px 44px -26px rgba(18,18,18,0.45)",
+        "purpose": "The proposal card only."
+      },
+      {
+        "name": "sheet-lift",
+        "value": "0 -12px 40px -24px rgba(18,18,18,0.5)",
+        "purpose": "Bottom sheet panel."
+      },
+      {
+        "name": "toast-lift",
+        "value": "0 10px 30px -12px rgba(18,18,18,0.5)",
+        "purpose": "Toasts."
+      },
+      {
+        "name": "ground-ring",
+        "value": "0 0 0 2px #F2F1EC",
+        "purpose": "Separates the sync status dot from its icon."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Default easing: 140ms press, 160ms colour, 200ms opacity, 260ms stub pile, 320ms rail growth."
+      },
+      {
+        "name": "ease-sheet",
+        "value": "cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "Sheet open, 500ms."
+      },
+      {
+        "name": "spring-settle",
+        "value": "spring 0.35s bounce 0.2, seeded with release velocity",
+        "purpose": "Card snap-back below threshold."
+      },
+      {
+        "name": "spring-enter",
+        "value": "spring 0.45s bounce 0.12",
+        "purpose": "Card entrance after undo."
+      },
+      {
+        "name": "spring-exit",
+        "value": "spring 0.5s bounce 0",
+        "purpose": "Reject and postpone exits."
+      },
+      {
+        "name": "spring-fly-to-pile",
+        "value": "spring 0.55s bounce 0, scale to 0.08, fade 0.2s after 0.32s",
+        "purpose": "Approved card flies into the stub pile."
+      },
+      {
+        "name": "spring-sheet-close",
+        "value": "spring 0.4s bounce 0; snap back 0.35s bounce 0.15",
+        "purpose": "Sheet dismiss past 30% height or 500px/s."
+      },
+      {
+        "name": "commit-thresholds",
+        "value": "x 36% of width, up 110px, down 140px, flick 650px/s",
+        "purpose": "Card decision on distance or velocity."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "opacity 0 over 180ms",
+        "purpose": "Exits under prefers-reduced-motion; tracking stays, rotation and bounce go."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "max-width: 360px"
+      },
+      {
+        "name": "compact",
+        "value": "max-width: 560px"
+      },
+      {
+        "name": "status",
+        "value": "max-width: 760px"
+      },
+      {
+        "name": "short",
+        "value": "max-height: 700px"
+      },
+      {
+        "name": "very-short",
+        "value": "max-height: 640px"
+      },
+      {
+        "name": "fine-pointer",
+        "value": "(hover: hover) and (pointer: fine)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Thumb Row",
+      "kind": "button",
+      "refersTo": "button-approve",
+      "description": "Rewind, reject, approve (largest, ink) and postpone circles in the bottom thumb zone.",
+      "html": "<div class=\"ds-thumbs\"><button class=\"ds-tb ds-tb-small\" aria-label=\"Annulla\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12a8 8 0 1 0 2.4-5.7\"/><path d=\"M4 4.5v4.2h4.2\"/></svg></button><button class=\"ds-tb\" aria-label=\"Scarta\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></svg></button><button class=\"ds-tb ds-tb-approve\" aria-label=\"Approva\"><svg width=\"34\" height=\"34\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></button><button class=\"ds-tb ds-tb-small\" aria-label=\"Rimanda\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v12\"/><path d=\"M6.5 11.5L12 17l5.5-5.5\"/><path d=\"M6 20h12\"/></svg></button></div>",
+      "css": ".ds-thumbs { display: flex; justify-content: center; align-items: center; gap: 18px; } .ds-tb { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; border: 2px solid var(--text, #121212); background: var(--panel, #FFFFFF); color: var(--text, #121212); cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-tb-small { width: 50px; height: 50px; border: 1.5px solid var(--line-strong, #C3BFB4); } .ds-tb-approve { width: 82px; height: 82px; background: var(--text, #121212); color: var(--bg, #F2F1EC); } .ds-tb:active { transform: scale(0.93); } .ds-tb:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } @media (hover: hover) and (pointer: fine) { .ds-tb-small:hover { border-color: var(--text, #121212); } }"
+    },
+    {
+      "name": "CTA",
+      "kind": "button",
+      "refersTo": "cta",
+      "description": "Full-width ink pill for the one decisive action in a sheet, with a ghost sibling.",
+      "html": "<div class=\"ds-cta-wrap\"><button class=\"ds-cta\">Applica 6 su Spotify</button><button class=\"ds-cta ds-cta-ghost\">Non ora</button></div>",
+      "css": ".ds-cta-wrap { display: grid; gap: 6px; width: 320px; } .ds-cta { font-family: 'Archivo Variable', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 56px; border: 0; border-radius: 999px; background: var(--text, #121212); color: var(--bg, #F2F1EC); font-size: 16px; font-weight: 700; cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-cta-ghost { background: transparent; color: var(--text, #121212); } .ds-cta:active { transform: scale(0.98); } .ds-cta:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; }"
+    },
+    {
+      "name": "Standard Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "40px outline pill with primary, ghost and danger variants.",
+      "html": "<div class=\"ds-row\"><button class=\"ds-btn\">Sync ora</button><button class=\"ds-btn ds-btn-primary\">Salva</button><button class=\"ds-btn ds-btn-ghost\">Chiudi</button><button class=\"ds-btn ds-btn-danger\">Scollega</button></div>",
+      "css": ".ds-row { display: flex; gap: 8px; flex-wrap: wrap; } .ds-btn { font-family: 'Archivo Variable', system-ui, sans-serif; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line-strong, #C3BFB4); background: var(--panel, #FFFFFF); color: var(--text, #121212); font-size: 14px; font-weight: 600; cursor: pointer; transition: background 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-btn-primary { background: var(--text, #121212); color: var(--bg, #F2F1EC); border-color: var(--text, #121212); } .ds-btn-ghost { background: transparent; border-color: transparent; color: var(--muted, #55534C); } .ds-btn-danger { color: var(--red, #C8261C); } .ds-btn:active { transform: scale(0.97); } .ds-btn:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } @media (hover: hover) and (pointer: fine) { .ds-btn:hover { border-color: var(--text, #121212); } .ds-btn-ghost:hover { color: var(--text, #121212); background: var(--raise, #E9E7E0); border-color: transparent; } }"
+    },
+    {
+      "name": "Source Selector",
+      "kind": "input",
+      "refersTo": "source-select",
+      "description": "Native select as a 44px paper pill with a 2px ink outline and chevron.",
+      "html": "<label class=\"ds-source\"><select><option>Tutte le Inbox · 35</option></select><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 10l5 5 5-5\"/></svg></label>",
+      "css": ".ds-source { position: relative; display: inline-flex; align-items: center; color: var(--text, #121212); } .ds-source select { font-family: 'Archivo Variable', system-ui, sans-serif; appearance: none; -webkit-appearance: none; min-height: 44px; padding: 0 40px 0 16px; border: 2px solid var(--text, #121212); border-radius: 999px; background: var(--panel, #FFFFFF); color: inherit; font-size: 15px; font-weight: 700; cursor: pointer; } .ds-source select:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } .ds-source svg { position: absolute; right: 13px; pointer-events: none; }"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "Top-bar pill tabs; the active one is solid ink.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-on\" href=\"#\">Mazzo</a><a href=\"#\">Libreria</a><a href=\"#\">Impostazioni</a></nav>",
+      "css": ".ds-tabs { display: flex; gap: 2px; } .ds-tabs a { font-family: 'Archivo Variable', system-ui, sans-serif; display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; text-decoration: none; color: var(--muted, #55534C); font-size: 14px; font-weight: 600; transition: background 160ms cubic-bezier(0.23, 1, 0.32, 1), color 160ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-tabs a.ds-on { color: var(--bg, #F2F1EC); background: var(--text, #121212); } .ds-tabs a:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } @media (hover: hover) and (pointer: fine) { .ds-tabs a:not(.ds-on):hover { color: var(--text, #121212); background: var(--raise, #E9E7E0); } }"
+    },
+    {
+      "name": "Alternative-Target Pills",
+      "kind": "chip",
+      "refersTo": "alt-target",
+      "description": "Hue swatch, name stacked over fit %, closed by a three-dot circle that opens every Target.",
+      "html": "<div class=\"ds-alts\"><button class=\"ds-alt\" style=\"--hue:#FF5A1F\"><i></i><span class=\"ds-alt-text\"><span class=\"ds-alt-name\">Warm-up</span><span class=\"ds-alt-fit\">41%</span></span></button><button class=\"ds-alt\" style=\"--hue:#B9E22E\"><i></i><span class=\"ds-alt-text\"><span class=\"ds-alt-name\">Slow burn</span><span class=\"ds-alt-fit\">18%</span></span></button><button class=\"ds-alt ds-alt-more\" aria-label=\"Tutte le Target\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><circle cx=\"5.5\" cy=\"12\" r=\"1.2\"/><circle cx=\"12\" cy=\"12\" r=\"1.2\"/><circle cx=\"18.5\" cy=\"12\" r=\"1.2\"/></svg></button></div>",
+      "css": ".ds-alts { display: flex; gap: 8px; width: 360px; } .ds-alt { font-family: 'Archivo Variable', system-ui, sans-serif; flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 5px 12px 5px 9px; text-align: left; border: 1.5px solid var(--line-strong, #C3BFB4); border-radius: 999px; background: var(--panel, #FFFFFF); color: var(--text, #121212); font-weight: 700; cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-alt i { flex: none; width: 22px; height: 12px; border-radius: 6px; background: var(--hue); } .ds-alt-text { display: grid; min-width: 0; line-height: 1.15; } .ds-alt-name { font-size: 14px; font-stretch: 80%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-alt-fit { color: var(--muted, #55534C); font-size: 13px; font-stretch: 72%; font-variant-numeric: tabular-nums; } .ds-alt-more { flex: none; justify-content: center; width: 48px; padding: 0; } .ds-alt:active { transform: scale(0.96); } .ds-alt:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } @media (hover: hover) and (pointer: fine) { .ds-alt:hover { border-color: var(--text, #121212); } }"
+    },
+    {
+      "name": "Wristband (snapped)",
+      "kind": "custom",
+      "refersTo": "wristband",
+      "description": "The Target band under the cover art; snapped on it stays flat and gains a check and a dashed clasp seam.",
+      "html": "<div class=\"ds-band-wrap\"><div class=\"ds-band\" style=\"--hue:#2B47FF;--hue-ink:#FFFFFF\"><span class=\"ds-band-label\"><b>groove club</b></span><span class=\"ds-band-fit\">95%</span></div><div class=\"ds-band ds-band-snapped\" style=\"--hue:#2B47FF;--hue-ink:#FFFFFF\"><span class=\"ds-band-label\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg><b>groove club</b></span><span class=\"ds-band-fit\">95%</span></div></div>",
+      "css": ".ds-band-wrap { display: grid; gap: 10px; width: 380px; } .ds-band { font-family: 'Archivo Variable', system-ui, sans-serif; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 10px 16px; background: var(--hue); color: var(--hue-ink); } .ds-band-snapped::after { content: \"\"; position: absolute; top: 8px; bottom: 8px; right: 84px; border-left: 2px dashed color-mix(in srgb, var(--hue-ink) 55%, transparent); } .ds-band-label { display: flex; align-items: center; gap: 8px; min-width: 0; } .ds-band-label b { font-size: 24px; line-height: 1.05; font-weight: 800; font-stretch: 78%; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-band-fit { font-size: 26px; line-height: 1; font-weight: 700; font-stretch: 72%; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Stub Counter",
+      "kind": "custom",
+      "refersTo": "stub",
+      "description": "Approved count beside a pile of punched ink stubs; the front stub prints the latest serial.",
+      "html": "<button class=\"ds-stubs\"><span class=\"ds-stubs-n\">6</span><span class=\"ds-pile\"><span class=\"ds-stub ds-b2\"></span><span class=\"ds-stub ds-b1\"></span><span class=\"ds-stub ds-front\">006</span></span></button>",
+      "css": ".ds-stubs { font-family: 'Archivo Variable', system-ui, sans-serif; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px 0 10px; border: 0; background: none; color: var(--text, #121212); cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-stubs:active { transform: scale(0.96); } .ds-stubs:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } .ds-stubs-n { font-size: 28px; line-height: 1; font-weight: 700; font-stretch: 72%; font-variant-numeric: tabular-nums; } .ds-pile { position: relative; display: block; width: 36px; height: 46px; } .ds-stub { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 6px; border-radius: 3px; background: var(--text, #121212); color: var(--bg, #F2F1EC); font-size: 12px; font-weight: 700; font-stretch: 72%; font-variant-numeric: tabular-nums; -webkit-mask: radial-gradient(circle at 50% 0, transparent 5px, #000 5.5px); mask: radial-gradient(circle at 50% 0, transparent 5px, #000 5.5px); transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-b1 { opacity: 0.5; transform: translate(5px, -3px) rotate(6deg); } .ds-b2 { opacity: 0.25; transform: translate(9px, -5px) rotate(11deg); } .ds-front::after { content: \"\"; position: absolute; left: 5px; right: 5px; top: 13px; border-top: 2px dotted var(--bg, #F2F1EC); opacity: 0.7; }"
+    },
+    {
+      "name": "Wrist Row and Claim Ticket",
+      "kind": "card",
+      "refersTo": "wrist-row",
+      "description": "Target sheet row as a solid hue band; counter-sheet claim ticket with a left notch.",
+      "html": "<div class=\"ds-sheetrows\"><button class=\"ds-wrist\" style=\"--hue:#0B7F79;--hue-ink:#FFFFFF\"><span class=\"ds-wrist-name\">Late night</span><span class=\"ds-wrist-meta\">124 brani</span><span class=\"ds-wrist-fit\">72%</span></button><div class=\"ds-claim\" style=\"--hue:#FFC21A;--hue-ink:#121212\"><span class=\"ds-claim-name\">Sunday roast</span><span class=\"ds-claim-n\">+4</span></div></div>",
+      "css": ".ds-sheetrows { display: grid; gap: 8px; width: 380px; } .ds-wrist { font-family: 'Archivo Variable', system-ui, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: \"name fit\" \"meta fit\"; align-items: center; column-gap: 12px; min-height: 64px; padding: 10px 16px; border: 0; border-radius: 16px; background: var(--hue); color: var(--hue-ink); text-align: left; cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-wrist:active { transform: scale(0.98); } .ds-wrist:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } .ds-wrist-name { grid-area: name; font-size: 20px; font-weight: 800; font-stretch: 80%; } .ds-wrist-meta { grid-area: meta; font-size: 12.5px; font-weight: 600; opacity: 0.82; } .ds-wrist-fit { grid-area: fit; font-size: 24px; font-weight: 700; font-stretch: 72%; font-variant-numeric: tabular-nums; } .ds-claim { font-family: 'Archivo Variable', system-ui, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 14px 18px 14px 22px; border-radius: 12px; background: var(--hue); color: var(--hue-ink); -webkit-mask: radial-gradient(circle at 0 50%, transparent 7px, #000 7.5px); mask: radial-gradient(circle at 0 50%, transparent 7px, #000 7.5px); } .ds-claim-name { font-size: 20px; font-weight: 800; font-stretch: 80%; } .ds-claim-n { font-size: 26px; font-weight: 700; font-stretch: 72%; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "Ink pill pinned at the top edge; Error Red only for failures.",
+      "html": "<div class=\"ds-toasts\"><div class=\"ds-toast\">Approvato in groove club</div><div class=\"ds-toast ds-toast-error\">Sync non riuscito</div></div>",
+      "css": ".ds-toasts { display: grid; gap: 10px; justify-items: start; } .ds-toast { font-family: 'Archivo Variable', system-ui, sans-serif; padding: 12px 18px; border-radius: 999px; background: var(--text, #121212); color: var(--bg, #F2F1EC); font-weight: 600; font-size: 13.5px; box-shadow: 0 10px 30px -12px rgba(18, 18, 18, 0.5); } .ds-toast-error { background: var(--red, #C8261C); color: #FFFFFF; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Night-Out Cloakroom",
+    "overview": "Curator is a cloakroom counter for tracks. The ground is Tyvek white, the action colour is ink, and every Target playlist wears one wristband hue for life. Approving a track snaps its band shut and sends the card into the stub pile, where it becomes one more numbered stub; rejecting stamps it \"Scartato\"; at the end of the session the counter shows claim tickets grouped by Target, and one confirm writes them to Spotify. The look borrows from club-night ephemera (wristbands, clasps, perforated stubs, serial numbers, rubber stamps), never from a streaming or dating app.\n\nThe system is light because the app is used outdoors, one-handed, on a phone in daylight. Density is low and the hierarchy is blunt: one card, one band, one bottom zone of thumb-sized buttons. Type is a single variable family (Archivo) that does its work through the width axis: wide for the wordmark, condensed for numerals and Target names, normal for reading. Motion follows the finger 1:1 and hands over to velocity-seeded springs; nothing a gesture touches runs on keyframes.\n\nIt replaces the earlier dark \"mixing desk\" look, and it rejects the dark card stack with one neon accent and a heart button, Spotify green, and any imitation of Tinder.",
+    "keyCharacteristics": [
+      "Tyvek-white ground, ink as the only UI accent, never pure black.",
+      "A fixed nine-hue wristband wheel, used only as Target identity.",
+      "Archivo Variable across the board; the width axis carries the hierarchy.",
+      "Ticket material as structure: punched and perforated stubs, serial numbers, a clasp seam, a stamp.",
+      "Pills and circles for controls, generous rounding for the card and sheets.",
+      "Flat ground, one soft ambient shadow per floating layer.",
+      "Gesture-linked motion, interruptible everywhere, reduced-motion safe."
+    ],
+    "rules": [
+      {
+        "name": "The One Ink Rule",
+        "body": "Ink is the only UI accent. Every action, focus, selection and selected state is ink on Tyvek or Tyvek on ink. No second brand colour exists.",
+        "section": "colors"
+      },
+      {
+        "name": "The Wristband Rule",
+        "body": "A wheel hue means one Target and nothing else. Hues never signal state (success, warning, progress, busy), never glow, never tint cover art, and a Target keeps its hue for life.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Broken Rule",
+        "body": "Error Red appears only when something failed. Rejecting a track is not an error: it is the ink stamp.",
+        "section": "colors"
+      },
+      {
+        "name": "The Width Axis Rule",
+        "body": "Hierarchy comes from width and weight, not from new families. Condensed (72–80%) is for numerals and Target names; wide (118%) is for the wordmark; everything else reads at 100%.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every number on screen is a tabular, condensed Archivo numeral so counts and percentages never jitter as they change.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Glow Rule",
+        "body": "No coloured shadows, no glows, no gradient text. A hue is a flat, printed colour.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use ink (#121212) as the single action colour: approve, CTA, active tab, focus, selection, stamps, hint pills.",
+      "**Do** give every Target exactly one wheel hue, assigned by id, with its paired ink, and show that hue wherever the Target appears.",
+      "**Do** keep the snapped band flat: the hue, a check and the clasp seam are the whole state change.",
+      "**Do** set every number as a condensed (width 72%), tabular Archivo numeral.",
+      "**Do** keep cover art square, untinted, capped at 44dvh and unobstructed at rest except for the listen button.",
+      "**Do** build ticket details (punches, notches, tear lines, serials) with masks and real data, never as decoration without meaning.",
+      "**Do** keep hit targets at 44px or more, inputs at 16px or more, and respect safe-area insets.",
+      "**Do** scale controls on `:active` (0.93–0.98) and gate hover styles behind `(hover: hover) and (pointer: fine)`.",
+      "**Do** drive gesture visuals from the one drag value, and keep every animation interruptible."
+    ],
+    "donts": [
+      "**Don't** use a wheel hue for state, progress, success, warning, selection or decoration.",
+      "**Don't** print patterns on a band; no stripes or security print on the wristband.",
+      "**Don't** use pure black, Spotify green, or a heart for approval.",
+      "**Don't** use glows, coloured shadows or gradient text.",
+      "**Don't** put uppercase labels or kickers above headings; small uppercase text exists only as a unit beside a number.",
+      "**Don't** introduce a second font family; JetBrains Mono survives only in legacy Library and Settings styles.",
+      "**Don't** use Error Red for rejection; rejection is the ink stamp.",
+      "**Don't** put keyframe animations on anything a gesture moves.",
+      "**Don't** show spinners for loading content; use skeletons sized to the card."
+    ]
+  }
+}

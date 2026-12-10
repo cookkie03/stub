@@ -32,6 +32,19 @@ function artwork(url) {
     <circle cx="${200 + (h % 240)}" cy="${180 + (h % 200)}" r="${90 + (h % 80)}" fill="rgba(255,255,255,0.08)"/></svg>`
 }
 
+const remaining = async page => Number((await page.locator('.source select option:checked').textContent()).match(/(\d+)\s*$/)[1])
+const title = page => page.locator('.card.top h1')
+
+async function swipe(page, dx, dy = 0) {
+  const box = await page.locator('.card.top').boundingBox()
+  const x = box.x + box.width / 2, y = box.y + box.height * 0.3
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + dx * 0.3, y + dy * 0.3, { steps: 4 })
+  await page.mouse.move(x + dx, y + dy, { steps: 6 })
+  await page.mouse.up()
+}
+
 test.beforeEach(async ({ page }) => { await prepare(page) })
 test.afterEach(async () => {
   await expect.poll(() => writes, { message: 'writes still in flight at the end of the test' }).toBe(0)
@@ -49,51 +62,57 @@ test('connect screen, then login, sync and synthetic analysis', async ({ page })
   expect((await analyzed.json()).analysis.analyzed).toBeGreaterThan(100)
 })
 
-test('board: keyboard triage with 1–9, Enter, X, Space, arrows and undo', async ({ page }) => {
+test('deck: keys and gestures decide, postpone, pick a Target and undo', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/__e2e/login')
-  const card = page.locator('.focus-card')
-  await expect(card).toBeVisible()
-  const counter = card.locator('.label').first()
-  const total = Number((await counter.textContent()).split('/')[1].split('·')[0].trim())
+  await expect(page.locator('.card.top')).toBeVisible()
+  const total = await remaining(page)
   expect(total).toBeGreaterThan(10)
-  await expect(page.locator('.target')).toHaveCount(3)
   await page.screenshot({ path: 'docs/ui/board-1440.png' })
 
-  // Arrows move the focus without deciding.
-  const first = await card.locator('h1').textContent()
+  // Down postpones: the card goes to the back, nothing is decided.
+  const first = await title(page).textContent()
   await page.keyboard.press('ArrowDown')
-  await expect(card.locator('h1')).not.toHaveText(first)
-  await page.keyboard.press('ArrowUp')
-  await expect(card.locator('h1')).toHaveText(first)
+  await expect(title(page)).not.toHaveText(first)
+  expect(await remaining(page)).toBe(total)
+  await page.keyboard.press('u')
+  await expect(title(page)).toHaveText(first)
 
-  // Space opens the official Spotify embed (D022).
+  // Space opens the official Spotify embed inside the card (D022).
   await page.keyboard.press(' ')
-  await expect(page.locator('.embed iframe')).toBeVisible()
+  await expect(page.locator('.card.top .card-art iframe')).toBeVisible()
   await page.keyboard.press(' ')
-  await expect(page.locator('.embed iframe')).toHaveCount(0)
+  await expect(page.locator('.card.top .card-art iframe')).toHaveCount(0)
 
-  // Enter approves the suggestion, X rejects, 2 sends to the second target, U undoes.
-  await page.keyboard.press('Enter')
-  await expect(page.locator('.toast')).toContainText('→')
-  await page.keyboard.press('x')
-  await expect(page.locator('.toast')).toContainText('Scartato')
-  const second = await page.locator('.target').nth(1).locator('.name').textContent()
+  // → approves the suggestion, ← rejects, 2 sends to the second Target of the wheel, U undoes.
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => remaining(page)).toBe(total - 1)
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => remaining(page)).toBe(total - 2)
   await page.keyboard.press('2')
-  await expect(page.locator('.toast')).toContainText(second)
+  await expect.poll(() => remaining(page)).toBe(total - 3)
   await page.keyboard.press('u')
   await expect(page.locator('.toast')).toContainText('Annullato')
-  await expect(counter).toContainText(`/ ${total - 2}`)
+  await expect.poll(() => remaining(page)).toBe(total - 2)
 
-  // Approve a few more with digits so the apply has several targets (one decision at a time).
-  await page.keyboard.press('1')
-  await expect(counter).toContainText(`/ ${total - 3}`)
-  await page.keyboard.press('3')
-  await expect(counter).toContainText(`/ ${total - 4}`)
-  await expect(page.getByRole('button', { name: /^Applica \d+$/ })).toHaveText('Applica 3')
+  // ↑ opens the Target sheet; a wristband sends the track there.
+  await page.keyboard.press('ArrowUp')
+  const sheet = page.getByRole('dialog', { name: 'Scegli la Target' })
+  await expect(sheet.locator('.wrist').first()).toBeVisible()
+  await sheet.locator('.wrist').nth(2).click()
+  await expect(sheet).toBeHidden()
+  await expect.poll(() => remaining(page)).toBe(total - 3)
+
+  // A real drag to the right approves; a short drag snaps back.
+  const before = await title(page).textContent()
+  await swipe(page, 40)
+  await expect(title(page)).toHaveText(before)
+  await swipe(page, 260)
+  await expect.poll(() => remaining(page)).toBe(total - 4)
+  await expect(page.locator('.stubs-n')).toHaveText('3')
 })
 
-test('board: apply approved proposals against the fake, with a conflict', async ({ page }) => {
+test('deck: apply approved proposals against the fake, with a conflict', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/__e2e/login')
   // Simulate a remote change: one approved track is already in its target on Spotify.
@@ -102,18 +121,18 @@ test('board: apply approved proposals against the fake, with a conflict', async 
   const conflict = await page.request.post('/__e2e/remote-add', { headers: CSRF, data: { proposal_id: approved.proposals[0].id } })
   expect(conflict.ok()).toBeTruthy()
 
-  await expect(page.getByRole('button', { name: /^Applica \d+$/ })).toHaveText('Applica 3')
+  await expect(page.locator('.stubs-n')).toHaveText('3')
   await page.keyboard.press('a')
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Applica su Spotify')
-  await expect(dialog.getByRole('button', { name: 'Applica 3' })).toBeFocused()
+  const dialog = page.getByRole('dialog', { name: 'Applica su Spotify' })
+  await expect(dialog).toContainText('Guardaroba')
+  await expect(dialog.locator('.claim')).not.toHaveCount(0)
   await page.screenshot({ path: 'docs/ui/apply-1440.png' })
-  await page.keyboard.press('Enter')
+  await dialog.getByRole('button', { name: 'Applica 3 su Spotify' }).click()
   await expect(dialog).toContainText('Fatto')
-  await expect(dialog.locator('tr', { hasText: 'Brani aggiunti' })).toContainText('2')
-  await expect(dialog.locator('tr', { hasText: 'Già presenti' })).toContainText('1')
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+  await expect(dialog.locator('.tally div', { hasText: 'Aggiunti' })).toContainText('2')
+  await expect(dialog.locator('.tally div', { hasText: 'Già presenti' })).toContainText('1')
+  await dialog.getByRole('button', { name: 'Chiudi' }).click()
+  await expect(page.locator('.stubs-n')).toHaveText('0')
 
   const state = await (await page.request.get('/__e2e/state')).json()
   for (const p of approved.proposals) expect(state.playlists[p.target_playlist_id]).toContain(p.track_id)
@@ -165,55 +184,11 @@ test('settings: roles, vocabulary and jobs render', async ({ page }) => {
   await page.screenshot({ path: 'docs/ui/settings-1440.png', fullPage: true })
 })
 
-test('sorting and filters on every list, persisted across reloads', async ({ page }) => {
+test('sorting and filters on library and settings lists, persisted across reloads', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/__e2e/login')
-  const queue = page.locator('.queue-head .listtools')
-  await expect(queue).toBeVisible()
-  const total = Number((await queue.locator('.lt-count').textContent()).replace(/\D/g, ''))
-
-  // Queue: server-side sort by title, ascending, then flipped.
-  await queue.getByLabel('Ordina per').selectOption('title')
-  const titles = async () => (await page.locator('.qrow .t').allTextContents()).map(t => t.split(' · ')[0].trim())
-  await expect.poll(async () => { const t = await titles(); const key = x => x.toLowerCase(); return t.length > 1 && t.every((v, i) => i === 0 || key(t[i - 1]) <= key(v)) }).toBe(true) // SQLite NOCASE order
-  const firstAsc = (await titles())[0]
-  await queue.getByRole('button', { name: /inverti/ }).click()
-  await expect.poll(async () => (await titles())[0]).not.toBe(firstAsc)
-
-  // Queue: text search and minimum confidence.
-  await queue.getByLabel('Cerca in coda').fill(firstAsc)
-  await expect(queue.locator('.lt-count')).toContainText(`/ `)
-  await expect.poll(async () => {
-    const rows = await titles()
-    return rows.length > 0 && rows.length < total && rows.every(t => t.toLowerCase().includes(firstAsc.toLowerCase()))
-  }).toBe(true)
-  await queue.getByLabel('Azzera filtri').click()
-  await expect(queue.locator('.lt-count')).toHaveText(String(total))
-  await queue.getByRole('group', { name: 'Fiducia minima' }).getByRole('button', { name: '≥ 60%' }).click()
-  await expect(queue.getByRole('button', { name: '≥ 60%' })).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(async () => (await page.locator('.qrow .pct').allTextContents()).every(p => Number(p.replace('%', '')) >= 60)).toBe(true)
-  await queue.getByRole('group', { name: 'Fiducia minima' }).getByRole('button', { name: 'Ogni fiducia' }).click()
-
-  // Target rack: filtering re-maps key 1 to the first visible Target.
-  const rack = page.locator('.targets-col .listtools')
-  const names = await page.locator('.target .name').allTextContents()
-  await rack.getByLabel('Cerca in Target').fill(names[names.length - 1])
-  await expect(page.locator('.target')).toHaveCount(1)
-  await expect(page.locator('.target kbd')).toHaveText('1')
-  const card = page.locator('.focus-card h1')
-  const before = await card.textContent()
-  await page.locator('body').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('1')
-  await expect(page.locator('.toast').last()).toContainText(names[names.length - 1])
-  await expect(card).not.toHaveText(before)
-  await page.keyboard.press('u')
-  await expect(card).toHaveText(before)
-  await rack.getByLabel('Cerca in Target').fill('')
-
-  // Persisted: the queue sort survives a reload.
-  await page.reload()
-  await expect(page.locator('.queue-head').getByLabel('Ordina per')).toHaveValue('title')
-  await page.screenshot({ path: 'docs/ui/board-filters-1440.png' })
+  await page.goto('/#library')
+  await expect(page.locator('.trow').first()).toBeVisible()
 
   // Library: clicking the active header flips the direction.
   await page.goto('/#library')
@@ -255,39 +230,39 @@ test('sorting and filters on every list, persisted across reloads', async ({ pag
   await page.screenshot({ path: 'docs/ui/settings-origin-1440.png' })
 })
 
-test('board: keys never wait for a slow server', async ({ page }) => {
+test('deck: decisions never wait for a slow server', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/__e2e/login')
   await page.route('**/api/proposals/*', async route => {
     if (route.request().method() === 'PATCH') await new Promise(r => setTimeout(r, 1500))
     await route.continue()
   })
-  const card = page.locator('.focus-card')
-  const counter = card.locator('.label').first()
-  await expect(card).toBeVisible()
-  const total = Number((await counter.textContent()).split('/')[1].split('·')[0].trim())
+  await expect(page.locator('.card.top')).toBeVisible()
+  const total = await remaining(page)
   const started = Date.now()
   await page.keyboard.press('x')
   await page.keyboard.press('x')
-  await expect(counter).toContainText(`/ ${total - 2}`)
+  await expect.poll(() => remaining(page)).toBe(total - 2)
   expect(Date.now() - started).toBeLessThan(1000)  // both decisions shown before the first save even returned
-  await expect(counter).toContainText('salvo')
   await page.keyboard.press('u')
   await page.keyboard.press('u')
-  await expect(counter).toContainText(`/ ${total}`)
-  await expect(counter).not.toContainText('salvo', { timeout: 10000 })
-  await page.reload()  // the server agrees once the queue drained: nothing was lost or doubled
-  await expect(page.locator('.focus-card .label').first()).toContainText(`/ ${total}`)
+  await expect.poll(() => remaining(page)).toBe(total)
+  await page.waitForTimeout(6500)  // let the ordered writes drain
+  await page.reload()  // the server agrees: nothing was lost or doubled
+  await expect(page.locator('.card.top')).toBeVisible()
+  expect(await remaining(page)).toBe(total)
 })
 
-test('mobile 390: board and library stay usable', async ({ page }) => {
+test('mobile 390: deck and library stay usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/__e2e/login')
-  await expect(page.locator('.focus-card')).toBeVisible()
+  await expect(page.locator('.card.top')).toBeVisible()
+  const thumbs = await page.locator('.thumbs').boundingBox()
+  expect(thumbs.y + thumbs.height).toBeLessThanOrEqual(844)  // the thumb row is always on screen
   await page.screenshot({ path: 'docs/ui/board-390.png', fullPage: false })
-  const before = await page.locator('.focus-card h1').textContent()
-  await page.locator('.target').first().click()
-  await expect(page.locator('.focus-card h1')).not.toHaveText(before)
+  const before = await title(page).textContent()
+  await page.locator('.card.top .alt:not(.more)').first().click()
+  await expect(title(page)).not.toHaveText(before)
   await page.goto('/#library')
   await expect(page.locator('.trow').first()).toBeVisible()
   await page.screenshot({ path: 'docs/ui/library-390.png' })

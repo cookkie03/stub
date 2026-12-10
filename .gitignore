@@ -15,3 +15,12 @@ playwright-report/
 .coverage
 .venv*/
 .models/
+
+# Impeccable runtime (briefs, design.json and config stay tracked)
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/review/
+.impeccable/tmp/
+.impeccable/hook.cache.json
+# Taste 2.5 ships ~40 MB of stock photos for marketing sites: kept local, reinstall from github.com/Leonxlnx/taste-skill
+.claude/skills/design-taste-frontend/
