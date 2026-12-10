@@ -2,56 +2,56 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, fmt } from './api.js'
 import { ListTools, useListView } from './ListTools.jsx'
 
-const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archivio']]
+const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archive']]
 const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom']
 const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
-const plName = p => (p.kind === 'liked' ? 'Brani che ti piacciono' : p.name)
-const ORIGINS = [['mine', 'Mia'], ['spotify', 'Creata da Spotify per te'], ['others', 'Di altri']]
+const plName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
+const ORIGINS = [['mine', 'Mine'], ['spotify', 'Made by Spotify for you'], ['others', 'Someone else’s']]
 const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
-const ORIGIN_LABEL = { mine: 'tua', spotify: 'creata da Spotify per te', others: 'di altri' }
+const ORIGIN_LABEL = { mine: 'yours', spotify: 'made by Spotify for you', others: 'someone else’s' }
 const sharedBy = p => (p.contributors > 1 ? p.contributors : p.collaborative ? 2 : 0)
 
 const PLAYLIST_SORTS = {
-  name: { label: 'Nome', get: plName },
-  tracks: { label: 'Brani', get: p => p.item_total ?? null, dir: 'desc' },
-  pending: { label: 'Da smistare', get: p => p.pending || 0, dir: 'desc' },
-  role: { label: 'Ruolo', get: p => ROLE_ORDER[p.role] ?? 9 },
-  origin: { label: 'Origine', get: p => ORIGIN_ORDER[p.origin] ?? 9 },
-  authors: { label: 'Autori', get: p => p.contributors ?? null, dir: 'desc' },
+  name: { label: 'Name', get: plName },
+  tracks: { label: 'Tracks', get: p => p.item_total ?? null, dir: 'desc' },
+  pending: { label: 'To sort', get: p => p.pending || 0, dir: 'desc' },
+  role: { label: 'Role', get: p => ROLE_ORDER[p.role] ?? 9 },
+  origin: { label: 'Origin', get: p => ORIGIN_ORDER[p.origin] ?? 9 },
+  authors: { label: 'Authors', get: p => p.contributors ?? null, dir: 'desc' },
 }
 const PLAYLIST_FILTERS = {
-  role: { label: 'Filtra per ruolo', options: [['', 'Tutti'], ...ROLES], test: (p, v) => p.role === v },
-  origin: { label: 'Origine', options: [['', 'Ogni origine'], ['mine', 'Mie'], ['spotify', 'Spotify per te'], ['others', 'Di altri']],
+  role: { label: 'Filter by role', options: [['', 'All'], ...ROLES], test: (p, v) => p.role === v },
+  origin: { label: 'Origin', options: [['', 'Any origin'], ['mine', 'Mine'], ['spotify', 'Spotify for you'], ['others', 'Someone else’s']],
     test: (p, v) => p.origin === v },
-  authors: { label: 'Autori', options: [['', 'Tutti gli autori'], ['many', 'Più autori'], ['one', 'Solo un autore']],
+  authors: { label: 'Authors', options: [['', 'Any authors'], ['many', 'Several authors'], ['one', 'One author']],
     test: (p, v) => (v === 'many') === Boolean(sharedBy(p)) },
 }
-const TAG_SORTS = { name: { label: 'Nome', get: t => t.tag_name }, category: { label: 'Categoria', get: t => t.category } }
+const TAG_SORTS = { name: { label: 'Name', get: t => t.tag_name }, category: { label: 'Category', get: t => t.category } }
 const TAG_FILTERS = {
-  enabled: { label: 'Stato', options: [['', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivi']], test: (t, v) => (v === 'on') === Boolean(t.enabled) },
-  category: { label: 'Categoria', options: [['', 'Ogni categoria'], ...CATEGORIES.map(c => [c, c])], test: (t, v) => t.category === v },
+  enabled: { label: 'Status', options: [['', 'All'], ['on', 'On'], ['off', 'Off']], test: (t, v) => (v === 'on') === Boolean(t.enabled) },
+  category: { label: 'Category', options: [['', 'Any category'], ...CATEGORIES.map(c => [c, c])], test: (t, v) => t.category === v },
 }
-const SYNC_STATES = [['', 'Ogni stato'], ['completed', 'completati'], ['failed', 'falliti'], ['running', 'in corso']]
+const SYNC_STATES = [['', 'Any status'], ['completed', 'completed'], ['failed', 'failed'], ['running', 'running']]
 const SYNC_SORTS = {
-  when: { label: 'Data', get: s => s.started_at, dir: 'desc' },
-  news: { label: 'Nuovi brani', get: s => s.new_tracks ?? 0, dir: 'desc' },
-  duration: { label: 'Durata', get: s => (s.completed_at ? Date.parse(s.completed_at) - Date.parse(s.started_at) : null), dir: 'desc' },
+  when: { label: 'Date', get: s => s.started_at, dir: 'desc' },
+  news: { label: 'New tracks', get: s => s.new_tracks ?? 0, dir: 'desc' },
+  duration: { label: 'Duration', get: s => (s.completed_at ? Date.parse(s.completed_at) - Date.parse(s.started_at) : null), dir: 'desc' },
 }
 const SYNC_FILTERS = {
-  status: { label: 'Stato', options: SYNC_STATES, test: (s, v) => s.status === v },
-  trigger: { label: 'Origine', options: [['', 'Ogni origine'], ['scheduler', 'pianificati'], ['manual', 'manuali']], test: (s, v) => s.trigger === v },
+  status: { label: 'Status', options: SYNC_STATES, test: (s, v) => s.status === v },
+  trigger: { label: 'Trigger', options: [['', 'Any trigger'], ['scheduler', 'scheduled'], ['manual', 'manual']], test: (s, v) => s.trigger === v },
 }
 const AUDIO_SORTS = {
-  when: { label: 'Data', get: a => a.updated_at, dir: 'desc' },
-  title: { label: 'Titolo', get: a => a.title },
-  time: { label: 'Tempo', get: a => a.inference_time_ms ?? null, dir: 'desc' },
+  when: { label: 'Date', get: a => a.updated_at, dir: 'desc' },
+  title: { label: 'Title', get: a => a.title },
+  time: { label: 'Time', get: a => a.inference_time_ms ?? null, dir: 'desc' },
   ram: { label: 'RAM', get: a => a.peak_rss_mb ?? null, dir: 'desc' },
 }
 const AUDIO_FILTERS = {
-  status: { label: 'Stato', options: [['', 'Ogni stato'], ['analyzed', 'analizzati'], ['unmatched', 'non trovati'], ['failed', 'errori'], ['streaming', 'in analisi']],
+  status: { label: 'Status', options: [['', 'Any status'], ['analyzed', 'analyzed'], ['unmatched', 'not found'], ['failed', 'errors'], ['streaming', 'analyzing']],
     test: (a, v) => a.status === v },
 }
-const CONFLICT_SORTS = { when: { label: 'Data', get: c => c.created_at, dir: 'desc' }, type: { label: 'Tipo', get: c => c.conflict_type || c.kind } }
+const CONFLICT_SORTS = { when: { label: 'Date', get: c => c.created_at, dir: 'desc' }, type: { label: 'Type', get: c => c.conflict_type || c.kind } }
 
 export function Connect({ session, onConnected, notify }) {
   const [manual, setManual] = useState(null)
@@ -60,12 +60,12 @@ export function Connect({ session, onConnected, notify }) {
 
   if (!session.configured) {
     return <div className="connect">
-      <h1>Collega Spotify</h1>
-      <p className="muted">Manca il Client ID dell’app Spotify. Servono due minuti, una volta sola:</p>
+      <h1>Connect Spotify</h1>
+      <p className="muted">The Spotify app Client ID is missing. It takes two minutes, once:</p>
       <ol>
-        <li>Crea un’app su developer.spotify.com/dashboard (Web API).</li>
-        <li>Redirect URI: <code>https://curator.your-tailnet.ts.net/auth/callback</code> e <code>http://127.0.0.1:8090/auth/callback</code>.</li>
-        <li>Scrivi <code>SPOTIFY_CLIENT_ID=…</code> nel file <code>.env</code> e riavvia il container.</li>
+        <li>Create an app at developer.spotify.com/dashboard (Web API).</li>
+        <li>Redirect URI: <code>https://curator.your-tailnet.ts.net/auth/callback</code> and <code>http://127.0.0.1:8090/auth/callback</code>.</li>
+        <li>Put <code>SPOTIFY_CLIENT_ID=…</code> in the <code>.env</code> file and restart the container.</li>
       </ol>
     </div>
   }
@@ -84,20 +84,20 @@ export function Connect({ session, onConnected, notify }) {
   }
 
   return <div className="connect">
-    <h1>Collega Spotify</h1>
-    <p className="muted">Curator legge la libreria e scrive su Spotify solo quando approvi un’applicazione. Il token resta nel database locale.</p>
-    <div className="row"><a className="btn primary" href="/auth/login">Accedi con Spotify</a></div>
+    <h1>Connect Spotify</h1>
+    <p className="muted">Curator reads your library and writes to Spotify only when you approve an apply. The token stays in the local database.</p>
+    <div className="row"><a className="btn primary" href="/auth/login">Log in with Spotify</a></div>
     <details style={{ marginTop: 22 }}>
-      <summary className="muted" style={{ cursor: 'pointer' }}>Il redirect non funziona da questo dispositivo?</summary>
-      {!manual ? <div className="row"><button className="btn" onClick={startManual} disabled={busy}>Avvia accesso manuale</button></div> : <form onSubmit={completeManual}>
+      <summary className="muted" style={{ cursor: 'pointer' }}>Redirect not working from this device?</summary>
+      {!manual ? <div className="row"><button className="btn" onClick={startManual} disabled={busy}>Start manual login</button></div> : <form onSubmit={completeManual}>
         <ol>
-          <li>Apri <a href={manual.auth_url} target="_blank" rel="noreferrer">questo link</a> e accetta.</li>
-          <li>Il browser finirà su <code>{manual.redirect_uri}</code> e mostrerà un errore: è normale.</li>
-          <li>Copia l’URL completo dalla barra degli indirizzi e incollalo qui (valido {Math.round(manual.expires_in / 60)} minuti).</li>
+          <li>Open <a href={manual.auth_url} target="_blank" rel="noreferrer">this link</a> and accept.</li>
+          <li>The browser will land on <code>{manual.redirect_uri}</code> and show an error: that’s expected.</li>
+          <li>Copy the full URL from the address bar and paste it here (valid for {Math.round(manual.expires_in / 60)} minutes).</li>
         </ol>
         <div className="row">
-          <input className="field" value={pasted} onChange={e => setPasted(e.target.value)} placeholder="http://127.0.0.1:8090/auth/callback?code=…" aria-label="URL di callback" />
-          <button className="btn primary" disabled={busy || !pasted.trim()}>Collega</button>
+          <input className="field" value={pasted} onChange={e => setPasted(e.target.value)} placeholder="http://127.0.0.1:8090/auth/callback?code=…" aria-label="Callback URL" />
+          <button className="btn primary" disabled={busy || !pasted.trim()}>Connect</button>
         </div>
       </form>}
     </details>
@@ -121,38 +121,38 @@ function Playlists({ notify, onChange }) {
 
   if (!rows) return <div className="skeleton" style={{ height: 160 }} />
   return <>
-  <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Cerca playlist o proprietario" label="playlist" />
+  <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Search playlists or owners" label="playlist" />
   <div className="table scroll" role="table">
-    <div className="tr head" role="row"><span>Playlist</span><span>Brani</span><span>Ruolo</span><span>Dopo lo spostamento</span></div>
-    {list.view.length === 0 ? <div className="tr"><span className="faint">Nessuna playlist con questi filtri.</span></div> : null}
+    <div className="tr head" role="row"><span>Playlist</span><span>Tracks</span><span>Role</span><span>After the move</span></div>
+    {list.view.length === 0 ? <div className="tr"><span className="faint">No playlists match these filters.</span></div> : null}
     {list.view.map(p => {
       const editable = p.is_owned || p.kind === 'liked'
       return <div className="tr" role="row" key={p.id}>
         <div style={{ minWidth: 0 }}>
-          <div className="ellipsis" style={{ fontWeight: 600 }}>{p.kind === 'liked' ? 'Brani che ti piacciono' : p.name}</div>
+          <div className="ellipsis" style={{ fontWeight: 600 }}>{p.kind === 'liked' ? 'Liked Songs' : p.name}</div>
           <div className="faint pl-meta">
             {p.is_owned && p.kind !== 'liked'
-              ? <select className="origin-select" value={p.origin} aria-label={`Origine di ${p.name}`}
+              ? <select className="origin-select" value={p.origin} aria-label={`Origin of ${p.name}`}
                   style={{ width: `calc(${ORIGIN_LABEL[p.origin].length}ch + 14px)` }}
-                  title={p.origin_source === 'auto' ? 'Rilevata automaticamente: cambiala se è sbagliata' : 'Impostata da te'}
+                  title={p.origin_source === 'auto' ? 'Detected automatically: change it if it’s wrong' : 'Set by you'}
                   onChange={e => patch(p, { origin: e.target.value })}>
                   {ORIGINS.map(([v]) => <option key={v} value={v}>{ORIGIN_LABEL[v]}</option>)}
                 </select>
-              : <span>{p.kind === 'liked' ? 'tua' : p.origin === 'spotify' ? 'creata da Spotify · sola lettura' : `di ${p.owner_name || 'altri'} · sola lettura`}</span>}
-            {p.origin === 'spotify' ? <span className="badge spotify" title="Playlist generata da Spotify: non diventa Target da sola">Spotify per te</span> : null}
-            {sharedBy(p) ? <span className="badge shared" title={p.contributors > 1 ? `Brani aggiunti da ${p.contributors} persone` : 'Playlist collaborativa'}>
-              {p.contributors > 1 ? `${p.contributors} autori` : 'collaborativa'}</span> : null}
-            {p.role_source === 'auto' ? <span>ruolo automatico</span> : null}{p.removed_remotely_at ? <span>rimossa da Spotify</span> : null}</div>
+              : <span>{p.kind === 'liked' ? 'yours' : p.origin === 'spotify' ? 'made by Spotify · read-only' : `by ${p.owner_name || 'someone else'} · read-only`}</span>}
+            {p.origin === 'spotify' ? <span className="badge spotify" title="Generated by Spotify: never becomes a Target on its own">Spotify for you</span> : null}
+            {sharedBy(p) ? <span className="badge shared" title={p.contributors > 1 ? `Tracks added by ${p.contributors} people` : 'Collaborative playlist'}>
+              {p.contributors > 1 ? `${p.contributors} authors` : 'collaborative'}</span> : null}
+            {p.role_source === 'auto' ? <span>automatic role</span> : null}{p.removed_remotely_at ? <span>removed on Spotify</span> : null}</div>
         </div>
-        <span className="num muted">{p.item_total ?? '—'}{p.pending ? <span style={{ color: 'var(--amber)' }}> · {p.pending} da smistare</span> : null}</span>
-        <div className="segmented" role="group" aria-label={`Ruolo di ${p.name}`}>
+        <span className="num muted">{p.item_total ?? '—'}{p.pending ? <span style={{ color: 'var(--amber)' }}> · {p.pending} to sort</span> : null}</span>
+        <div className="segmented" role="group" aria-label={`Role of ${p.name}`}>
           {ROLES.map(([v, l]) => <button key={v} className={p.role === v ? 'on' : ''} aria-pressed={p.role === v}
             disabled={v === 'target' && p.kind === 'liked'} onClick={() => p.role !== v && patch(p, { role: v })}>{l}</button>)}
         </div>
-        <label className="switch" title={editable ? '' : 'Le playlist di terzi non vengono mai modificate'}>
+        <label className="switch" title={editable ? '' : 'Other people’s playlists are never modified'}>
           <input type="checkbox" checked={Boolean(p.remove_after_move)} disabled={!editable || p.role !== 'intake'}
             onChange={e => patch(p, { remove_after_move: e.target.checked })} />
-          rimuovi dalla sorgente
+          remove from source
         </label>
       </div>
     })}
@@ -177,7 +177,7 @@ function Vocabulary({ notify }) {
     e.preventDefault()
     await save({ tag_name: name, category, prompt: prompt || undefined, enabled: true })
     setName(''); setPrompt('')
-    notify('Tag aggiunto: verrà usato dalle prossime analisi')
+    notify('Tag added: the next analyses will use it')
   }
 
   if (!tags) return <div className="skeleton" style={{ height: 120 }} />
@@ -186,19 +186,19 @@ function Vocabulary({ notify }) {
     ? { '': list.view }
     : list.view.reduce((acc, t) => ({ ...acc, [t.category]: [...(acc[t.category] || []), t] }), {})
   return <div style={{ display: 'grid', gap: 14 }}>
-    <ListTools list={list} sorts={TAG_SORTS} filters={TAG_FILTERS} placeholder="Cerca tag o prompt" label="tag" />
-    {list.view.length === 0 ? <div className="empty-inline">Nessun tag con questi filtri.</div> : null}
+    <ListTools list={list} sorts={TAG_SORTS} filters={TAG_FILTERS} placeholder="Search tags or prompts" label="tag" />
+    {list.view.length === 0 ? <div className="empty-inline">No tags match these filters.</div> : null}
     {Object.entries(groups).map(([cat, items]) => <div key={cat || 'all'}>
       {cat ? <div className="label" style={{ marginBottom: 6 }}>{cat}</div> : null}
       <div className="vocab">{items.map(t => <button key={t.tag_name} className={`chip ${t.enabled ? '' : 'off'}`} title={t.prompt}
         aria-pressed={Boolean(t.enabled)} onClick={() => save({ tag_name: t.tag_name, category: t.category, prompt: t.prompt, enabled: !t.enabled })}>{t.tag_name}</button>)}</div>
     </div>)}
     <form onSubmit={add} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      <input className="field" placeholder="nuovo tag" value={name} onChange={e => setName(e.target.value)} aria-label="Nome del tag" />
-      <select className="field" value={category} onChange={e => setCategory(e.target.value)} aria-label="Categoria">
+      <input className="field" placeholder="new tag" value={name} onChange={e => setName(e.target.value)} aria-label="Tag name" />
+      <select className="field" value={category} onChange={e => setCategory(e.target.value)} aria-label="Category">
         {CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
-      <input className="field" style={{ flex: 1, minWidth: 220 }} placeholder="prompt CLAP (facoltativo), es. “dark rolling techno with heavy kick”" value={prompt} onChange={e => setPrompt(e.target.value)} aria-label="Prompt CLAP" />
-      <button className="btn" disabled={!name.trim()}>Aggiungi</button>
+      <input className="field" style={{ flex: 1, minWidth: 220 }} placeholder="CLAP prompt (optional), e.g. “dark rolling techno with heavy kick”" value={prompt} onChange={e => setPrompt(e.target.value)} aria-label="Prompt CLAP" />
+      <button className="btn" disabled={!name.trim()}>Add</button>
     </form>
   </div>
 }
@@ -211,7 +211,7 @@ function Jobs({ notify }) {
   const audio = useListView('settings.audio', data?.audio, { sorts: AUDIO_SORTS, defaultSort: 'when', filters: AUDIO_FILTERS,
     text: a => `${a.title} ${a.artists} ${a.error_message || ''}` })
   const conflictTypes = [...new Set(conflicts.map(c => c.conflict_type || c.kind))]
-  const conflictFilters = { type: { label: 'Tipo', options: [['', 'Ogni tipo'], ...conflictTypes.map(t => [t, t])], test: (c, v) => (c.conflict_type || c.kind) === v } }
+  const conflictFilters = { type: { label: 'Type', options: [['', 'Any type'], ...conflictTypes.map(t => [t, t])], test: (c, v) => (c.conflict_type || c.kind) === v } }
   const conflictList = useListView('settings.conflicts', conflicts, { sorts: CONFLICT_SORTS, defaultSort: 'when', filters: conflictFilters,
     text: c => `${c.track_id} ${JSON.stringify(c.detail || '')}` })
   useEffect(() => {
@@ -225,29 +225,29 @@ function Jobs({ notify }) {
   const jobs = data.scheduler?.jobs || {}
   return <div style={{ display: 'grid', gap: 16 }}>
     <div className="jobs">
-      {Object.keys(jobs).length === 0 ? <div className="job"><b>Scheduler spento</b><div className="faint">CURATOR_SCHEDULER=0</div></div> : null}
+      {Object.keys(jobs).length === 0 ? <div className="job"><b>Scheduler off</b><div className="faint">CURATOR_SCHEDULER=0</div></div> : null}
       {Object.entries(jobs).map(([name, s]) => <div className="job" key={name}>
-        <b>{name}</b> <span className={`state ${s.last_error && (!s.last_ok || s.last_error_at > s.last_ok) ? 'failed' : 'analyzed'}`}>{s.running ? 'in corso' : ''}</span>
-        <div className="muted" style={{ fontSize: 12 }}>ultimo ok: {fmt.ago(s.last_ok)}</div>
-        {s.last_error ? <div className="faint ellipsis" style={{ fontSize: 12 }} title={s.last_error}>errore: {s.last_error}</div> : null}
+        <b>{name}</b> <span className={`state ${s.last_error && (!s.last_ok || s.last_error_at > s.last_ok) ? 'failed' : 'analyzed'}`}>{s.running ? 'running' : ''}</span>
+        <div className="muted" style={{ fontSize: 12 }}>last ok: {fmt.ago(s.last_ok)}</div>
+        {s.last_error ? <div className="faint ellipsis" style={{ fontSize: 12 }} title={s.last_error}>error: {s.last_error}</div> : null}
       </div>)}
     </div>
     <div>
-    <ListTools list={syncs} sorts={SYNC_SORTS} filters={SYNC_FILTERS} placeholder="Cerca nei sync" label="sync" />
+    <ListTools list={syncs} sorts={SYNC_SORTS} filters={SYNC_FILTERS} placeholder="Search syncs" label="sync" />
     <div className="table scroll">
-      <div className="tr head"><span>Sync</span><span>Stato</span><span>Novità</span><span>Quando</span></div>
-      {syncs.view.length === 0 ? <div className="tr"><span className="faint">Nessun sync con questi filtri.</span></div> : null}
+      <div className="tr head"><span>Sync</span><span>Status</span><span>New</span><span>When</span></div>
+      {syncs.view.length === 0 ? <div className="tr"><span className="faint">No syncs match these filters.</span></div> : null}
       {syncs.view.map(s => <div className="tr" key={s.id}>
         <span className="muted">{s.trigger}</span><span className={`state ${s.status === 'completed' ? 'analyzed' : s.status}`}>{s.status}</span>
-        <span className="num muted">+{s.new_tracks ?? 0} brani · {s.playlists_changed ?? 0} playlist</span><span className="muted">{fmt.ago(s.completed_at || s.started_at)}</span>
+        <span className="num muted">+{s.new_tracks ?? 0} tracks · {s.playlists_changed ?? 0} playlists</span><span className="muted">{fmt.ago(s.completed_at || s.started_at)}</span>
       </div>)}
     </div>
     </div>
     <div>
-    <ListTools list={audio} sorts={AUDIO_SORTS} filters={AUDIO_FILTERS} placeholder="Cerca brano o errore" label="analisi audio" />
+    <ListTools list={audio} sorts={AUDIO_SORTS} filters={AUDIO_FILTERS} placeholder="Search tracks or errors" label="audio analyses" />
     <div className="table scroll">
-      <div className="tr head"><span>Analisi audio</span><span>Stato</span><span>Tempo · RAM</span><span>Quando</span></div>
-      {audio.view.length === 0 ? <div className="tr"><span className="faint">{data.audio.length ? 'Nessuna analisi con questi filtri.' : 'Nessuna analisi ancora'}</span></div> : null}
+      <div className="tr head"><span>Audio analysis</span><span>Status</span><span>Time · RAM</span><span>When</span></div>
+      {audio.view.length === 0 ? <div className="tr"><span className="faint">{data.audio.length ? 'No analyses match these filters.' : 'No analyses yet'}</span></div> : null}
       {audio.view.map(a => <div className="tr" key={a.track_id}>
         <span className="ellipsis" title={a.error_message || ''}>{a.title} <span className="faint">· {a.artists}</span></span>
         <span className={`state ${a.status}`}>{a.status}</span>
@@ -257,9 +257,9 @@ function Jobs({ notify }) {
     </div>
     </div>
     {conflicts.length ? <div>
-    <ListTools list={conflictList} sorts={CONFLICT_SORTS} filters={conflictFilters} placeholder="Cerca nei conflitti" label="conflitti" />
+    <ListTools list={conflictList} sorts={CONFLICT_SORTS} filters={conflictFilters} placeholder="Search conflicts" label="conflicts" />
     <div className="table scroll">
-      <div className="tr head"><span>Conflitti di applicazione</span><span>Tipo</span><span>Dettaglio</span><span>Quando</span></div>
+      <div className="tr head"><span>Apply conflicts</span><span>Type</span><span>Detail</span><span>When</span></div>
       {conflictList.view.map(c => <div className="tr" key={c.id}>
         <span className="ellipsis">{c.track_id}</span><span className="state failed">{c.conflict_type || c.kind}</span>
         <span className="faint ellipsis">{typeof c.detail === 'object' ? Object.entries(c.detail || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') : String(c.detail)}</span>
@@ -277,24 +277,24 @@ export default function Settings({ notify, session, onChange }) {
   }
   return <div className="settings">
     <section>
-      <h2>Playlist e ruoli</h2>
-      <p className="hint">Le Inbox vengono smistate, le Target ricevono i brani. “Rimuovi dalla sorgente” vale solo per playlist tue e per i Brani che ti piacciono.</p>
+      <h2>Playlists and roles</h2>
+      <p className="hint">Inboxes get sorted, Targets receive the tracks. “Remove from source” only applies to your own playlists and to Liked Songs.</p>
       <Playlists notify={notify} onChange={onChange} />
     </section>
     <section>
-      <h2>Vocabolario dei tag</h2>
-      <p className="hint">Etichette che CLAP assegna in zero-shot. Clic per attivare o disattivare; il prompt descrive il suono in inglese.</p>
+      <h2>Tag vocabulary</h2>
+      <p className="hint">Labels CLAP assigns zero-shot. Click to turn one on or off; the prompt describes the sound.</p>
       <Vocabulary notify={notify} />
     </section>
     <section>
-      <h2>Lavori in background</h2>
-      <p className="hint">Sync ogni 30 minuti, analisi audio una traccia alla volta, backup giornaliero alle 04:00.</p>
+      <h2>Background jobs</h2>
+      <p className="hint">Sync every 30 minutes, audio analysis one track at a time, daily backup at 04:00.</p>
       <Jobs notify={notify} />
     </section>
     <section>
       <h2>Account</h2>
-      <p className="hint">{session?.user ? <>Collegato come <b>{session.user.display_name || session.user.spotify_id}</b>.</> : 'Nessun account collegato.'}</p>
-      <button className="btn" onClick={logout}>Esci</button>
+      <p className="hint">{session?.user ? <>Connected as <b>{session.user.display_name || session.user.spotify_id}</b>.</> : 'No account connected.'}</p>
+      <button className="btn" onClick={logout}>Log out</button>
     </section>
   </div>
 }

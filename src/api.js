@@ -2,7 +2,7 @@
 
 export class ApiError extends Error {
   constructor(status, detail) {
-    super(detail || `Errore ${status}`)
+    super(detail || `Error ${status}`)
     this.status = status
   }
 }
@@ -28,11 +28,11 @@ export const fmt = {
   pct: v => (v || v === 0 ? `${Math.round(v)}%` : '—'),
   duration: ms => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')}` : '—'),
   ago: iso => {
-    if (!iso) return 'mai'
+    if (!iso) return 'never'
     const s = (Date.now() - new Date(iso).getTime()) / 1000
-    if (s < 60) return 'adesso'
-    if (s < 3600) return `${Math.round(s / 60)} min fa`
-    if (s < 86400) return `${Math.round(s / 3600)} h fa`
-    return `${Math.round(s / 86400)} g fa`
+    if (s < 60) return 'just now'
+    if (s < 3600) return `${Math.round(s / 60)} min ago`
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`
+    return `${Math.round(s / 86400)} d ago`
   },
 }

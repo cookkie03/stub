@@ -1,7 +1,7 @@
 {
   "name": "Curator",
   "short_name": "Curator",
-  "description": "Smista i brani delle tue Inbox Spotify con uno swipe.",
+  "description": "Sort the tracks in your Spotify Inboxes with a swipe.",
   "lang": "it",
   "start_url": "/#board",
   "scope": "/",
