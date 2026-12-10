@@ -6,9 +6,15 @@ test.describe.configure({ mode: 'serial' })
 
 const CSRF = { 'X-Curator-CSRF': '1' }
 let errors = []
+let writes = 0  // optimistic UI: decisions are saved in the background, so a test ends only once they land
 
 async function prepare(page) {
   errors = []
+  writes = 0
+  const write = r => r.method() !== 'GET' && r.url().includes('/api/')
+  page.on('request', r => { if (write(r)) writes++ })
+  page.on('requestfinished', r => { if (write(r)) writes-- })
+  page.on('requestfailed', r => { if (write(r)) writes-- })
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
   page.on('pageerror', err => errors.push(err.message))
   // The Spotify embed is third-party: stub it so the test stays offline and deterministic.
@@ -27,7 +33,10 @@ function artwork(url) {
 }
 
 test.beforeEach(async ({ page }) => { await prepare(page) })
-test.afterEach(async () => { expect(errors).toEqual([]) })
+test.afterEach(async () => {
+  await expect.poll(() => writes, { message: 'writes still in flight at the end of the test' }).toBe(0)
+  expect(errors).toEqual([])
+})
 
 test('connect screen, then login, sync and synthetic analysis', async ({ page }) => {
   await page.goto('/')
