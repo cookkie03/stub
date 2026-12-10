@@ -113,7 +113,9 @@ def test_artist_only_match_is_not_certain_and_more_evidence_raises_confidence():
     tracks["x"] = TrackData("x", artists=[("a", "A")])
     engine = Engine(tracks, [build_profile(1, "has-artist", artist_only), build_profile(2, "other", empty)], weights)
     thin = engine.rank("x")[0]
-    assert thin.playlist_id == 1 and thin.share > 0.99 and thin.confidence < 90
+    # Never certain: the real calibration tops out at 95% (docs/eval/matching-real-2026-12-10.md); an artist that
+    # lives in one Target only (a "Discografia" playlist) is right 86-100% of the time on the real library.
+    assert thin.playlist_id == 1 and thin.share > 0.99 and thin.confidence < 95
 
     emb = np.array([1.0, 0.0, 0.0], dtype=np.float32)
     rich = [TrackData(f"r{i}", artists=[("a", "A")], bpm=124, camelot="8A", tags={"house": 1.0}, genres={"House": 1.0},
