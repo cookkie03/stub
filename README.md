@@ -7,6 +7,22 @@ and lets you decide with a swipe. Nothing reaches Spotify until you approve it.
 It is a mobile-first PWA: install it from the browser to the home screen, and
 use it on desktop with the keyboard.
 
+## Screenshots
+
+Captured from the real app running against a fake Spotify library (`node scripts/screenshots.mjs`).
+
+<p>
+  <img src="docs/screenshots/deck-mobile.png" alt="Deck: one card per track with its proposed Target" width="240">
+  <img src="docs/screenshots/targets-mobile.png" alt="Picking another Target for a track" width="240">
+  <img src="docs/screenshots/library-mobile.png" alt="Library: track detail with audio figures and similar tracks" width="240">
+</p>
+
+| Deck | Apply |
+| --- | --- |
+| ![Deck on desktop](docs/screenshots/deck-desktop.png) | ![Reviewed apply sheet](docs/screenshots/apply-desktop.png) |
+| **Library** | **Settings** |
+| ![Library with track detail](docs/screenshots/library-desktop.png) | ![Playlist roles](docs/screenshots/settings-desktop.png) |
+
 ## What it does
 
 - **Deck**: one card per track with its proposed Target, in the Target's colour.
@@ -63,7 +79,8 @@ npm run dev       # Vite on 127.0.0.1
 ```
 
 Tests: `.venv/bin/python -m pytest`, `npx playwright test` (against a fake Spotify),
-and `scripts/verify-golive.sh` on the server.
+and `scripts/verify-golive.sh` on the server. To refresh the README screenshots:
+`npm run build && node scripts/screenshots.mjs`.
 
 ## Documentation
 
