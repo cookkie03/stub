@@ -18,8 +18,7 @@
 .listtools .lt-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .listtools .lt-sort { display: inline-flex; }
 .listtools .lt-sort select { border-radius: 999px 0 0 999px; max-width: 160px; }
-.listtools .lt-sort select { border-right-width: 1px; }
-.listtools .lt-dir { height: 44px; min-height: 44px; width: 44px; padding: 0; justify-content: center; border: 2px solid var(--text); border-left-width: 1px; border-radius: 0 999px 999px 0; margin-left: 0; color: var(--text); }
+.listtools .lt-dir { height: 44px; min-height: 44px; width: 44px; padding: 0; justify-content: center; border: 2px solid var(--text); border-radius: 0 999px 999px 0; margin-left: -2px; color: var(--text); }
 .listtools .lt-select { max-width: 190px; }
 .listtools .lt-count { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .listtools .lt-reset {

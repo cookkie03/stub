@@ -46,10 +46,10 @@
 .filters-body .lib-sort .field { max-width: none; min-width: 200px; }
 .lib-sort .lt-sort { display: inline-flex; }
 .lib-sort .field {
-  appearance: none; -webkit-appearance: none; height: 44px; padding: 0 12px 0 16px; border: 2px solid var(--text); border-right-width: 1px;
+  appearance: none; -webkit-appearance: none; height: 44px; padding: 0 12px 0 16px; border: 2px solid var(--text);
   border-radius: 999px 0 0 999px; background: var(--panel); font-size: 16px; font-weight: 700; max-width: 116px; text-overflow: ellipsis;
 }
-.lib-sort .lt-dir { height: 44px; min-height: 44px; width: 44px; padding: 0; justify-content: center; border: 2px solid var(--text); border-left-width: 1px; border-radius: 0 999px 999px 0; margin-left: 0; color: var(--text); }
+.lib-sort .lt-dir { height: 44px; min-height: 44px; width: 44px; padding: 0; justify-content: center; border: 2px solid var(--text); border-radius: 0 999px 999px 0; margin-left: -2px; color: var(--text); }
 
 .viewport { overflow: auto; position: relative; min-height: 0; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); }
 
