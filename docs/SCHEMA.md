@@ -1,52 +1,52 @@
-# Schema del database (SQLite) — Spotify Curator
+# Database Schema (SQLite) — Spotify Curator
 
-> **STATO: v1 CONGELATO** (D024, `PRAGMA user_version = 2`).
-> La fonte di verità è la DDL in `backend/app/migrations/`. Questo documento la spiega; non la duplica colonna per colonna.
-> Ogni modifica futura è una nuova migrazione `00N_*.sql`, mai una modifica di quelle esistenti.
+> **STATUS: v1 FROZEN** (D024, `PRAGMA user_version = 2`).
+> The source of truth is the DDL in `backend/app/migrations/`. This document explains it; it doesn't duplicate it column by column.
+> Every future change is a new `00N_*.sql` migration, never an edit to an existing one.
 
 ## Runtime
 
-- File: `data/curator.db` nel volume Docker `curator-data`, permessi `0600` (D020).
-- `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout` 30 s; una connessione per richiesta (`Database.session()`: commit o rollback).
-- Migrazioni applicate all'avvio da `Database.initialize()` in ordine numerico. `002_migrate_legacy.sql` gira solo su un DB del prototipo (`user_version = 0` con `spotify_tracks`): le tabelle legacy vengono rinominate `legacy_*`, copiate in v1 e conservate. Test: `tests/test_migrations.py`.
-- Backup giornaliero con la backup API di SQLite in `data/backups/`, rotazione 7, `integrity_check` al restore (`backend/app/backup.py`).
+- File: `data/curator.db` in the `curator-data` Docker volume, `0600` permissions (D020).
+- `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout` 30 s; one connection per request (`Database.session()`: commit or rollback).
+- Migrations are applied at startup by `Database.initialize()` in numeric order. `002_migrate_legacy.sql` runs only on a prototype DB (`user_version = 0` with `spotify_tracks`): the legacy tables are renamed `legacy_*`, copied into v1 and kept. Test: `tests/test_migrations.py`.
+- Daily backup with SQLite's backup API into `data/backups/`, keeping 7, `integrity_check` on restore (`backend/app/backup.py`).
 
-## Mappa delle entità
+## Entity map
 
 ```text
 spotify_users ─1:N─ playlists ─1:N─ playlist_items ─N:1─ tracks ─1:1─ track_audio_features
-      │                 │  (role: target|intake|archive)       ├─1:N─ track_tags        (manuali + modelli)
-      │                 │                                       ├─1:N─ track_embeddings  (CLAP, per modello)
-      │                 │                                       └─1:1─ audio_analysis_runs (coda del worker)
+      │                 │  (role: target|intake|archive)       ├─1:N─ track_tags        (manual + models)
+      │                 │                                       ├─1:N─ track_embeddings  (CLAP, per model)
+      │                 │                                       └─1:1─ audio_analysis_runs (worker queue)
       │                 └──────────────┐
       └─1:N─ proposals ─N:1─ tracks    │   proposals.source_playlist_id / target_playlist_id → playlists
-      └─1:N─ decisions (storico approvazioni e rifiuti, usato dal matching)
-      └─1:N─ sync_runs, sync_conflicts_log (audit trail di sync e apply)
-oauth_pending (PKCE in corso)   tag_vocabulary (prompt CLAP)   job_locks
+      └─1:N─ decisions (history of approvals and rejections, used by matching)
+      └─1:N─ sync_runs, sync_conflicts_log (audit trail of sync and apply)
+oauth_pending (PKCE in progress)   tag_vocabulary (CLAP prompts)   job_locks
 ```
 
-## Tabelle
+## Tables
 
-| Tabella | Scopo | Chiavi e vincoli | Scritta da |
+| Table | Purpose | Keys and constraints | Written by |
 |---|---|---|---|
-| `spotify_users` | Profilo e token OAuth (unica copia, D020) | PK `spotify_id`; `email` sempre NULL (scope non richiesto) | `auth.complete`, refresh |
-| `oauth_pending` | `state` → `verifier` PKCE, `flow` web/manual, TTL 15 min | PK `state` | `auth.start` |
-| `tracks` | Metadati Spotify del brano | PK id Spotify; indice `isrc`; `artists` stringa + `artists_json` | `sync.upsert_track` |
-| `playlists` | Playlist e Brani piaciuti (`kind='liked'`, `spotify_id='liked'`) con ruolo | UNIQUE (`spotify_user_id`, `spotify_id`); `role`, `role_source` auto/manual, `remove_after_move`, `profile_override` JSON, `snapshot_id`, `removed_remotely_at`; `origin` mine/spotify/others con `origin_source` auto/manual e `contributors` (D034, migrazione 003) | sync, `PATCH /api/playlists` |
-| `playlist_items` | Contenuto per posizione | PK (`playlist_id`, `position`); `last_seen_sync`; `added_by` (id utente, `''` se Spotify non lo indica, NULL se letto prima della 003) | sync (sostituzione per snapshot) |
-| `sync_runs` | Un record per sync: contatori ed errore | `trigger` manual/scheduler, `status` | `sync.run_sync` |
-| `track_audio_features` | Essentia: BPM, chiave, Camelot, LUFS, LRA, danceability, instrumentalness, generi top 5 e mood | PK `track_id`; indici BPM e Camelot; `analyzer_version` | worker audio |
-| `track_tags` | Tag con fonte e confidenza | `model_source` manual / clap_zero_shot / essentia_effnet / essentia; UNIQUE (traccia, tag, fonte) | worker, utente |
-| `track_embeddings` | Embedding float32 little-endian normalizzati | PK (`track_id`, `model_name`); v1: `clap-laion-music`, 512 dimensioni | worker |
-| `audio_analysis_runs` | Coda e log dell'analisi | UNIQUE `track_id`; `status` queued/streaming/analyzed/failed/unmatched, `priority` (Intake 10), `attempts`, `next_attempt_at`, `peak_rss_mb` | sync (accoda), worker |
-| `tag_vocabulary` | Vocabolario zero-shot: tag, categoria, prompt CLAP | PK `tag_name`; `source` preset/user | seed, `PUT /api/vocabulary` |
-| `proposals` | Coda di triage | UNIQUE (utente, traccia, sorgente); `status` pending/approved/rejected/applied/skipped; `confidence` 0–100, `match_reasons`, `alternatives` | `proposals.regenerate`, UI, apply |
-| `decisions` | Storico per (traccia, Target): le coppie rifiutate non tornano | UNIQUE (utente, traccia, Target) | `PATCH /api/proposals` |
-| `sync_conflicts_log` | Audit dell'apply: ALREADY_IN_TARGET, REMOVED_FROM_SOURCE, SNAPSHOT_CHANGED, NOT_OWNED, REMOTE_ERROR | `resolution` SKIPPED/APPLIED/RETRY, `detail` JSON | `apply.apply_approved` |
-| `job_locks` | Lock con scadenza fra processi | PK `name` | scheduler |
+| `spotify_users` | Profile and OAuth token (the only copy, D020) | PK `spotify_id`; `email` always NULL (scope not requested) | `auth.complete`, refresh |
+| `oauth_pending` | `state` → PKCE `verifier`, `flow` web/manual, TTL 15 min | PK `state` | `auth.start` |
+| `tracks` | Spotify metadata of the track | PK Spotify id; `isrc` index; `artists` string + `artists_json` | `sync.upsert_track` |
+| `playlists` | Playlists and Liked Songs (`kind='liked'`, `spotify_id='liked'`) with a role | UNIQUE (`spotify_user_id`, `spotify_id`); `role`, `role_source` auto/manual, `remove_after_move`, `profile_override` JSON, `snapshot_id`, `removed_remotely_at`; `origin` mine/spotify/others with `origin_source` auto/manual and `contributors` (D034, migration 003) | sync, `PATCH /api/playlists` |
+| `playlist_items` | Contents by position | PK (`playlist_id`, `position`); `last_seen_sync`; `added_by` (user id, `''` when Spotify doesn't say, NULL if read before 003) | sync (replaced per snapshot) |
+| `sync_runs` | One row per sync: counters and error | `trigger` manual/scheduler, `status` | `sync.run_sync` |
+| `track_audio_features` | Essentia: BPM, key, Camelot, LUFS, LRA, danceability, instrumentalness, top 5 genres and moods | PK `track_id`; BPM and Camelot indexes; `analyzer_version` | audio worker |
+| `track_tags` | Tags with source and confidence | `model_source` manual / clap_zero_shot / essentia_effnet / essentia; UNIQUE (track, tag, source) | worker, user |
+| `track_embeddings` | Normalized little-endian float32 embeddings | PK (`track_id`, `model_name`); v1: `clap-laion-music`, 512 dimensions | worker |
+| `audio_analysis_runs` | Analysis queue and log | UNIQUE `track_id`; `status` queued/streaming/analyzed/failed/unmatched, `priority` (Intake 10), `attempts`, `next_attempt_at`, `peak_rss_mb` | sync (enqueues), worker |
+| `tag_vocabulary` | Zero-shot vocabulary: tag, category, CLAP prompt | PK `tag_name`; `source` preset/user | seed, `PUT /api/vocabulary` |
+| `proposals` | Triage queue | UNIQUE (user, track, source); `status` pending/approved/rejected/applied/skipped; `confidence` 0–100, `match_reasons`, `alternatives` | `proposals.regenerate`, UI, apply |
+| `decisions` | History per (track, Target): rejected pairs don't come back | UNIQUE (user, track, Target) | `PATCH /api/proposals` |
+| `sync_conflicts_log` | Apply audit: ALREADY_IN_TARGET, REMOVED_FROM_SOURCE, SNAPSHOT_CHANGED, NOT_OWNED, REMOTE_ERROR | `resolution` SKIPPED/APPLIED/RETRY, `detail` JSON | `apply.apply_approved` |
+| `job_locks` | Cross-process locks with expiry | PK `name` | scheduler |
 
-## Evidenze dai campioni (D024)
+## Evidence from the samples (D024)
 
-- **yt-dlp** (`docs/samples/ytdlp/`, 20 brani, solo metadati): 20/20 match; nessun brano con capitoli; sottotitoli in 7/20 (perlopiù video ufficiali); metadati musicali strutturati (`artist`/`track`/`album`) solo in 2/20. Testi e capitoli quindi **non** entrano nello schema v1: non sono una fonte affidabile. Del video si conservano solo `ytdlp_video_id`, `source_title` e `match_score`. URL firmati e header non vengono mai salvati: contengono l'IP dell'host.
-- **Modelli** (`docs/samples/models/`, `docs/eval/audio-benchmark.md`): l'output reale corrisponde alle colonne di `track_audio_features`. Generi EffNet top 5 e mood in JSON, tag CLAP in `track_tags`, embedding a 512 dimensioni.
-- **Spotify**: le forme dell'API 2026 (`/playlists/{id}/items` con campo `item`, `/me/library`) sono coperte dal fake e dai test. Il campionamento dei payload reali (`backend/scripts/sample_payloads.py` → `docs/samples/spotify/`) gira dopo il consenso OAuth (H2). Se emergono campi necessari, si aggiungono con la migrazione `003`.
+- **yt-dlp** (`docs/samples/ytdlp/`, 20 tracks, metadata only): 20/20 matched; no track with chapters; subtitles on 7/20 (mostly official videos); structured music metadata (`artist`/`track`/`album`) on only 2/20. Lyrics and chapters therefore do **not** enter the v1 schema: they aren't a reliable source. Of the video only `ytdlp_video_id`, `source_title` and `match_score` are kept. Signed URLs and headers are never saved: they contain the host's IP.
+- **Models** (`docs/samples/models/`, `docs/eval/audio-benchmark.md`): the real output matches the columns of `track_audio_features`. EffNet top 5 genres and moods as JSON, CLAP tags in `track_tags`, 512-dimension embeddings.
+- **Spotify**: the shapes of the 2026 API (`/playlists/{id}/items` with an `item` field, `/me/library`) are covered by the fake and the tests. Sampling real payloads (`backend/scripts/sample_payloads.py` → `docs/samples/spotify/`) runs after the OAuth consent (H2). If needed fields turn up, they're added with migration `003`.
