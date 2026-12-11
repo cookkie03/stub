@@ -179,3 +179,17 @@ the allowed hosts and the web redirect URI follow it, and `svc:curator` is clear
 The `CURATOR_*` environment variables keep their names: they are configuration, not product copy.
 **Consequence**: the Spotify dashboard must list `https://stub.your-tailnet.ts.net/auth/callback`. A login must start and end
 on the same host, since the OAuth state lives in a host-only session cookie.
+
+## D040 — No configuration file: setup happens in the UI
+
+**Context**: the user wants a one-command launch with every setting reachable from the interface.
+**Decision**: `docker compose up -d` is the whole install. The image build downloads the audio models itself
+(no `.models` context to prepare). The Spotify Client ID is entered on the Connect screen and stored in `app_config`;
+Settings → Account → Spotify app changes it. The web redirect URI is derived from the request (Host, `X-Forwarded-*`;
+any `*.ts.net` name is https because Tailscale Serve terminates TLS), and allowed hosts default to
+`*.ts.net,localhost,127.0.0.1`. Environment variables still override, and `SPOTIFY_CLIENT_ID` in the environment pins
+the value. Setting the Client ID is open until a first account connects (so a typo can be fixed), then needs a
+logged-in session. Session cookies are Secure only when `CURATOR_PUBLIC_URL` is https or `CURATOR_SECURE_COOKIES=1`:
+on the tailnet the transport is already encrypted end to end.
+**Consequence**: the redirect URI registered in the Spotify dashboard must match the address Stub is opened at;
+the Connect screen shows it with a copy button.

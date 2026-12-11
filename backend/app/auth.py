@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 import secrets
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -26,6 +27,38 @@ REFRESH_MARGIN = timedelta(seconds=120)
 PENDING_TTL = timedelta(minutes=15)
 
 
+CLIENT_ID_KEY = "spotify_client_id"
+CLIENT_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+
+
+def stored_client_id(db: Database) -> str:
+    with db.session() as conn:
+        row = conn.execute("SELECT value FROM app_config WHERE key = ?", (CLIENT_ID_KEY,)).fetchone()
+    return row["value"] if row else ""
+
+
+def client_id(settings: Settings, db: Database) -> str:
+    """The Spotify app Client ID: the environment wins, else the one set from the UI (D040)."""
+    return settings.spotify_client_id or stored_client_id(db)
+
+
+def client_id_source(settings: Settings, db: Database) -> str | None:
+    if settings.spotify_client_id:
+        return "env"
+    return "app" if stored_client_id(db) else None
+
+
+def save_client_id(db: Database, value: str) -> str:
+    value = value.strip().lower()
+    if not CLIENT_ID_PATTERN.match(value):
+        raise AuthError(400, "A Spotify Client ID is 32 characters, 0-9 and a-f")
+    with db.session() as conn:
+        conn.execute("""INSERT INTO app_config(key, value, updated_at) VALUES (?, ?, ?)
+                        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+                     (CLIENT_ID_KEY, value, now()))
+    return value
+
+
 class AuthError(Exception):
     def __init__(self, status: int, detail: str):
         super().__init__(detail)
@@ -40,9 +73,9 @@ def pkce_pair() -> tuple[str, str]:
     return verifier, challenge
 
 
-def authorize_url(settings: Settings, redirect_uri: str, state: str, challenge: str) -> str:
+def authorize_url(client: str, redirect_uri: str, state: str, challenge: str) -> str:
     query = urlencode({
-        "client_id": settings.spotify_client_id, "response_type": "code", "redirect_uri": redirect_uri,
+        "client_id": client, "response_type": "code", "redirect_uri": redirect_uri,
         "scope": SCOPES, "state": state, "code_challenge_method": "S256", "code_challenge": challenge,
         "show_dialog": "true",
     })
@@ -51,15 +84,16 @@ def authorize_url(settings: Settings, redirect_uri: str, state: str, challenge: 
 
 def start(settings: Settings, db: Database, redirect_uri: str, flow: str) -> tuple[str, str]:
     """Create a pending authorization; returns ``(state, authorize_url)``."""
-    if not settings.spotify_client_id:
-        raise AuthError(503, "Set SPOTIFY_CLIENT_ID")
+    client = client_id(settings, db)
+    if not client:
+        raise AuthError(503, "Add the Spotify app Client ID first")
     state = secrets.token_urlsafe(24)
     verifier, challenge = pkce_pair()
     with db.session() as conn:
         conn.execute("DELETE FROM oauth_pending WHERE created_at < ?", ((datetime.now(UTC) - PENDING_TTL).isoformat(),))
         conn.execute("INSERT INTO oauth_pending(state, verifier, redirect_uri, flow, created_at) VALUES (?, ?, ?, ?, ?)",
                      (state, verifier, redirect_uri, flow, now()))
-    return state, authorize_url(settings, redirect_uri, state, challenge)
+    return state, authorize_url(client, redirect_uri, state, challenge)
 
 
 def extract_callback(pasted: str) -> tuple[str | None, str | None, str | None]:
@@ -96,7 +130,7 @@ def _expiry(seconds: int) -> str:
 def exchange_code(settings: Settings, db: Database, code: str, verifier: str, redirect_uri: str) -> str:
     token = spotify.call(spotify.TOKEN_URL, form={
         "grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri,
-        "client_id": settings.spotify_client_id, "code_verifier": verifier,
+        "client_id": client_id(settings, db), "code_verifier": verifier,
     })
     profile = spotify.call(f"{spotify.API_BASE}/me", token=token["access_token"])
     image = next((item.get("url") for item in profile.get("images", []) if item.get("url")), None)
@@ -129,11 +163,12 @@ def access_token(settings: Settings, db: Database, spotify_id: str, force_refres
         raise AuthError(401, "Spotify profile not found")
     if not force_refresh and datetime.fromisoformat(user["expires_at"]) > datetime.now(UTC) + REFRESH_MARGIN:
         return user["access_token"]
-    if not user["refresh_token"] or not settings.spotify_client_id:
+    client = client_id(settings, db)
+    if not user["refresh_token"] or not client:
         raise AuthError(401, "Spotify token expired: log in again")
     try:
         refreshed = spotify.call(spotify.TOKEN_URL, form={
-            "grant_type": "refresh_token", "refresh_token": user["refresh_token"], "client_id": settings.spotify_client_id,
+            "grant_type": "refresh_token", "refresh_token": user["refresh_token"], "client_id": client,
         })
     except spotify.SpotifyError as error:
         if error.upstream == 400:

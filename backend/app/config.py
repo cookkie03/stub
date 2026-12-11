@@ -9,8 +9,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_PUBLIC_URL = "https://stub.your-tailnet.ts.net"
 DEFAULT_MANUAL_REDIRECT = "http://127.0.0.1:8090/auth/callback"
+# Loopback and any Tailscale name: the container publishes only on 127.0.0.1, Serve is the way in.
+DEFAULT_ALLOWED_HOSTS = "*.ts.net,localhost,127.0.0.1"
 
 
 @dataclass(frozen=True)
@@ -18,7 +19,7 @@ class Settings:
     data_dir: Path
     static_dir: Path
     spotify_client_id: str = ""
-    spotify_redirect_uri: str = ""
+    spotify_redirect_uri: str = ""  # empty = derived from the request
     manual_redirect_uri: str = DEFAULT_MANUAL_REDIRECT
     session_secret: str = ""
     cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
@@ -35,10 +36,6 @@ class Settings:
     @property
     def backup_dir(self) -> Path:
         return self.data_dir / "backups"
-
-    @property
-    def spotify_ready(self) -> bool:
-        return bool(self.spotify_client_id and self.spotify_redirect_uri)
 
 
 def _flag(name: str, default: bool) -> bool:
@@ -61,13 +58,15 @@ def persistent_secret(data_dir: Path) -> str:
 def load_settings() -> Settings:
     load_dotenv(ROOT / ".env")
     data_dir = Path(os.getenv("CURATOR_DATA_DIR", str(ROOT / "data")))
-    public_url = os.getenv("CURATOR_PUBLIC_URL", DEFAULT_PUBLIC_URL).rstrip("/")
-    hosts = os.getenv("CURATOR_ALLOWED_HOSTS", "")
+    # Nothing here is required (D040): the Client ID is set from the UI and stored in the database,
+    # the web redirect URI follows the address the app is opened at. These variables only override.
+    public_url = os.getenv("CURATOR_PUBLIC_URL", "").rstrip("/")
+    hosts = os.getenv("CURATOR_ALLOWED_HOSTS", DEFAULT_ALLOWED_HOSTS)
     return Settings(
         data_dir=data_dir,
         static_dir=Path(os.getenv("CURATOR_STATIC_DIR", str(ROOT / "static"))),
         spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", ""),
-        spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI") or f"{public_url}/auth/callback",
+        spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI") or (f"{public_url}/auth/callback" if public_url else ""),
         manual_redirect_uri=os.getenv("SPOTIFY_MANUAL_REDIRECT_URI", DEFAULT_MANUAL_REDIRECT),
         session_secret=os.getenv("APP_SESSION_SECRET") or persistent_secret(data_dir),
         allowed_hosts=tuple(h.strip() for h in hosts.split(",") if h.strip()),

@@ -19,29 +19,29 @@ iPhone / Mac (tailnet) ──HTTPS──▶ Tailscale Serve svc:stub ──▶ 1
 
 ## First install
 
-1. **Models** (once: 23 MB of Essentia + CLAP, 2.35 GB downloaded and slimmed to 764 MB):
-   ```bash
-   CURATOR_MODELS_DIR=.models PYTHON=.venv-audio/bin/python backend/scripts/fetch_models.sh
-   ```
-   Slimming uses torch: it needs a venv with `backend/requirements-audio.txt` (see Development).
-2. **Spotify app (H1)**: at <https://developer.spotify.com/dashboard> create an app (Web API) with the Redirect URIs
-   `https://stub.your-tailnet.ts.net/auth/callback` and `http://127.0.0.1:8090/auth/callback`.
-   Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`.
-3. **Build and start**:
-   ```bash
-   docker compose up -d --build
-   docker inspect --format '{{.State.Health.Status}}' stub   # healthy after ~40 s
-   ```
-4. **Tailscale Serve**: `scripts/serve-tailscale.sh` (idempotent). It tries `svc:stub`; if the service isn't approved
-   yet in the admin console (H3) it uses the `:8790` fallback. Always check that Funnel doesn't include Curator.
-   Without H3 the service has no VIP or DNS (D030): for the web login set `CURATOR_PUBLIC_URL=https://debian.your-tailnet.ts.net:8790`
-   and register `https://debian.your-tailnet.ts.net:8790/auth/callback` in the dashboard, or use `auth_cli.py`.
-   Note: the host itself doesn't resolve the names of its own services; check `svc:stub` from another tailnet device.
-5. **OAuth consent (H2)**: open the public URL and press "Log in with Spotify". Or, from a terminal:
-   ```bash
-   docker compose exec curator python backend/scripts/auth_cli.py
-   ```
+One command, no configuration file (D040):
+
+```bash
+docker compose up -d
+```
+
+The first build downloads the audio models (23 MB of Essentia, CLAP 2.35 GB slimmed to 764 MB) into an image
+layer, so it takes a while once; later builds reuse it. Then:
+
+1. **Open Stub**: `http://127.0.0.1:8090` on the host, or from the phone through Tailscale Serve:
+   `scripts/serve-tailscale.sh` (idempotent; it tries `svc:stub`, and falls back to `https://<host>.<tailnet>.ts.net:8790`
+   until the service is approved in the admin console). Funnel is never used.
+2. **Spotify app**: the Connect screen walks through it. Create an app at <https://developer.spotify.com/dashboard>
+   (Web API), add the redirect URIs the screen shows (copy buttons; the web one follows the address you opened Stub at,
+   the manual one is `http://127.0.0.1:8090/auth/callback`), paste the Client ID. It is stored in the database and can be
+   changed later under Settings → Account → Spotify app.
+3. **Log in with Spotify**. Or, from a terminal: `docker compose exec curator python backend/scripts/auth_cli.py`.
    The first sync starts within 30 minutes (or right away with the Sync button); audio analysis runs in the background.
+
+Log in from the same address you will use, because the OAuth state lives in a host-only cookie.
+Optional overrides, all in an optional `.env` (see `.env.example`): `SPOTIFY_CLIENT_ID` (pins it, the UI then can't change it),
+`CURATOR_PUBLIC_URL` or `SPOTIFY_REDIRECT_URI`, `CURATOR_ALLOWED_HOSTS` (default `*.ts.net,localhost,127.0.0.1`),
+`CURATOR_AUDIO_BUILD=0` for a light image without audio analysis or snippets.
 
 ## Operations
 

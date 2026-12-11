@@ -71,6 +71,33 @@ const conflictLine = c => {
 const BROKEN = new Set(['REMOTE_ERROR', 'NOT_OWNED'])
 const CONFLICT_SORTS = { when: { label: 'Date', get: c => c.created_at, dir: 'desc' }, type: { label: 'Type', get: c => c.conflict_type || c.kind } }
 
+function Copyable({ text }) {
+  const [done, setDone] = useState(false)
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1600) } catch { /* the text stays selectable */ }
+  }
+  return <span className="copyable"><code>{text}</code>
+    <button type="button" className="btn ghost copy" onClick={copy} aria-label={`Copy ${text}`}>{done ? 'Copied' : 'Copy'}</button></span>
+}
+
+/* The Spotify app Client ID, set from the UI (D040). First run on Connect, later from Settings. */
+function SpotifyAppForm({ app, onSaved, notify, cta = 'Save' }) {
+  const [value, setValue] = useState(app?.source === 'app' ? app.client_id : '')
+  const [busy, setBusy] = useState(false)
+  const valid = /^[0-9a-f]{32}$/i.test(value.trim())
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true)
+    try { await api('/api/spotify-app', { method: 'PUT', body: { client_id: value.trim() } }); onSaved() } catch (err) { notify(err.message, 'error') } finally { setBusy(false) }
+  }
+  return <form className="app-form" onSubmit={save}>
+    <label htmlFor="client-id">Client ID</label>
+    <input id="client-id" className="field" value={value} onChange={e => setValue(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false}
+      placeholder="32 letters and digits" inputMode="text" />
+    <button className="btn primary" disabled={busy || !valid}>{cta}</button>
+  </form>
+}
+
 export function Connect({ session, onConnected, notify }) {
   const [manual, setManual] = useState(null)
   const [pasted, setPasted] = useState('')
@@ -93,12 +120,17 @@ export function Connect({ session, onConnected, notify }) {
     <div className="connect-stub" aria-hidden="true"><Logo height={96} id="logo-connect" /></div>
     <h1>Connect Spotify</h1>
     {!session.configured ? <>
-      <p className="muted">The Spotify app Client ID is missing. It takes two minutes, once:</p>
+      <p className="muted">Stub talks to Spotify through an app of your own. It takes two minutes, once:</p>
       <ol className="steps">
-        <li>Create an app at developer.spotify.com/dashboard (Web API).</li>
-        <li>Add the redirect URIs <code>https://stub.your-tailnet.ts.net/auth/callback</code> and <code>http://127.0.0.1:8090/auth/callback</code>.</li>
-        <li>Put <code>SPOTIFY_CLIENT_ID=…</code> in the <code>.env</code> file and restart the container.</li>
+        <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com/dashboard</a> and create an app. Tick <b>Web API</b>.</li>
+        {(() => {
+          const uris = [...new Set([session.spotify_app?.redirect_uri, session.spotify_app?.manual_redirect_uri].filter(Boolean))]
+          return <li>{uris.length > 1 ? 'Add these redirect URIs, exactly:' : 'Add this redirect URI, exactly:'}
+            {uris.map(u => <Copyable key={u} text={u} />)}</li>
+        })()}
+        <li>Copy the app’s Client ID here.</li>
       </ol>
+      <SpotifyAppForm app={session.spotify_app} onSaved={onConnected} notify={notify} cta="Continue" />
     </> : <>
       <p className="muted">Stub reads your library and writes to Spotify only when you approve an apply. The token stays in the local database.</p>
       <a className="cta" href="/auth/login">Log in with Spotify</a>
@@ -326,6 +358,13 @@ export default function Settings({ notify, session, onChange }) {
         <p>{session?.user ? <>Connected as <b>{session.user.display_name || session.user.spotify_id}</b></> : 'No account connected.'}</p>
         <button type="button" className="btn" onClick={logout}>Log out</button>
       </div>
+      {session?.spotify_app ? <details className="manual app-details">
+        <summary>Spotify app</summary>
+        {session.spotify_app.source === 'env' ? <p className="muted">The Client ID is pinned by the server’s <code>SPOTIFY_CLIENT_ID</code> variable.</p> : <>
+          <p className="muted">The app this Stub logs in with. Its redirect URIs must include <Copyable text={session.spotify_app.redirect_uri} /></p>
+          <SpotifyAppForm app={session.spotify_app} onSaved={() => { notify('Client ID saved'); onChange?.() }} notify={notify} />
+        </>}
+      </details> : null}
     </section>
   </div>
 }

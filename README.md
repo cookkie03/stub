@@ -43,8 +43,16 @@ no `popularity`, no batch fetches).
 
 ## Running it
 
-Production runs in Docker on loopback behind Tailscale Serve; local development
-uses Vite and uvicorn. Full steps in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+```bash
+docker compose up -d
+```
+
+That is all: no configuration file. Open `http://127.0.0.1:8090` (or run `scripts/serve-tailscale.sh` to reach it
+from your phone over Tailscale) and the Connect screen walks you through creating the Spotify app and pasting its
+Client ID. The first build downloads the audio models once. Details and optional overrides in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+For development:
 
 ```bash
 uv venv .venv -p 3.12 && uv pip install --python .venv/bin/python -r backend/requirements-dev.txt
@@ -53,8 +61,8 @@ npm run dev:api   # FastAPI on 127.0.0.1:8000
 npm run dev       # Vite on 127.0.0.1
 ```
 
-Tests: `.venv/bin/python -m pytest`, `npx playwright test` (against a fake
-Spotify), and `scripts/verify-golive.sh` on the server.
+Tests: `.venv/bin/python -m pytest`, `npx playwright test` (against a fake Spotify),
+and `scripts/verify-golive.sh` on the server.
 
 ## Documentation
 
