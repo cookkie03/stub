@@ -1,4 +1,5 @@
 # Production on host `debian` (D019): loopback only, Tailscale Serve in front.
+name: stub
 services:
   curator:
     build:
@@ -7,8 +8,8 @@ services:
         AUDIO: "${CURATOR_AUDIO_BUILD:-1}"
       additional_contexts:
         models: ./.models   # backend/scripts/fetch_models.sh
-    image: spotify-curator:latest
-    container_name: spotify-curator
+    image: stub:latest
+    container_name: stub
     ports:
       - "127.0.0.1:8090:8000"
     env_file:
@@ -36,3 +37,4 @@ services:
 
 volumes:
   curator-data:
+    name: spotify-curator_curator-data   # the volume created before the rename; keeps the database

@@ -52,9 +52,9 @@ verdict 1 "$ok"
 # 2 ------------------------------------------------------------------------------------------
 section "2. Container on debian, health, ports"
 ok=PASS
-run "docker inspect --format 'name={{.Name}} restart={{.HostConfig.RestartPolicy.Name}} health={{.State.Health.Status}} readonly={{.HostConfig.ReadonlyRootfs}} mem={{.HostConfig.Memory}} user={{.Config.User}}' spotify-curator" 3 || ok=FAIL
-docker inspect --format '{{.HostConfig.RestartPolicy.Name}} {{.State.Health.Status}}' spotify-curator 2>/dev/null | grep -q '^unless-stopped healthy$' || ok=FAIL
-run "docker port spotify-curator" 5
+run "docker inspect --format 'name={{.Name}} restart={{.HostConfig.RestartPolicy.Name}} health={{.State.Health.Status}} readonly={{.HostConfig.ReadonlyRootfs}} mem={{.HostConfig.Memory}} user={{.Config.User}}' stub" 3 || ok=FAIL
+docker inspect --format '{{.HostConfig.RestartPolicy.Name}} {{.State.Health.Status}}' stub 2>/dev/null | grep -q '^unless-stopped healthy$' || ok=FAIL
+run "docker port stub" 5
 run "ss -ltn | awk 'NR==1 || /:8090 |:8790 /'" 10
 if ss -ltn | awk '{print $4}' | grep -E ':8090$' | grep -vq '^127\.0\.0\.1:8090$'; then ok=FAIL; note "Porta 8090 esposta fuori dal loopback."; fi
 verdict 2 "$ok"
@@ -76,14 +76,14 @@ verdict 3 "$ok"
 # 4 ------------------------------------------------------------------------------------------
 section "4. Scheduler: sync every 30 min, audio worker, proposals"
 run "curl -s http://127.0.0.1:8090/api/health | python3 -m json.tool" 40
-run "docker exec spotify-curator python -c \"import sqlite3; c=sqlite3.connect('/app/data/curator.db'); print('users', c.execute('select count(*) from spotify_users').fetchone()[0]); print('sync_runs', c.execute('select status, count(*) from sync_runs group by status').fetchall()); print('audio_runs', c.execute('select status, count(*), max(peak_rss_mb) from audio_analysis_runs group by status').fetchall()); print('proposals', c.execute('select status, count(*) from proposals group by status').fetchall())\"" 10
-users=$(docker exec spotify-curator python -c "import sqlite3; print(sqlite3.connect('/app/data/curator.db').execute('select count(*) from spotify_users').fetchone()[0])" 2>/dev/null || echo 0)
-runs=$(docker exec spotify-curator python -c "import sqlite3; print(sqlite3.connect('/app/data/curator.db').execute(\"select count(*) from sync_runs where status='completed'\").fetchone()[0])" 2>/dev/null || echo 0)
-run "docker logs spotify-curator 2>&1 | grep -E '\"job\"' | tail -8" 10
+run "docker exec stub python -c \"import sqlite3; c=sqlite3.connect('/app/data/curator.db'); print('users', c.execute('select count(*) from spotify_users').fetchone()[0]); print('sync_runs', c.execute('select status, count(*) from sync_runs group by status').fetchall()); print('audio_runs', c.execute('select status, count(*), max(peak_rss_mb) from audio_analysis_runs group by status').fetchall()); print('proposals', c.execute('select status, count(*) from proposals group by status').fetchall())\"" 10
+users=$(docker exec stub python -c "import sqlite3; print(sqlite3.connect('/app/data/curator.db').execute('select count(*) from spotify_users').fetchone()[0])" 2>/dev/null || echo 0)
+runs=$(docker exec stub python -c "import sqlite3; print(sqlite3.connect('/app/data/curator.db').execute(\"select count(*) from sync_runs where status='completed'\").fetchone()[0])" 2>/dev/null || echo 0)
+run "docker logs stub 2>&1 | grep -E '\"job\"' | tail -8" 10
 note "On the fake the same cycle (sync → audio enqueue → worker → proposal regeneration) is covered by \`tests/test_scheduler.py\`, \`tests/test_audio.py\` and the e2e."
-run "docker exec spotify-curator python -c \"import sqlite3; c=sqlite3.connect('/app/data/curator.db'); r=c.execute(\\\"select peak_rss_mb from audio_analysis_runs where status='analyzed' and peak_rss_mb is not null order by updated_at desc limit 20\\\").fetchall(); print('picco RSS ultimi', len(r), 'job:', max(x[0] for x in r) if r else None, 'MB')\"" 3
-peak=$(docker exec spotify-curator python -c "import sqlite3; r=sqlite3.connect('/app/data/curator.db').execute(\"select max(p) from (select peak_rss_mb p from audio_analysis_runs where status='analyzed' and peak_rss_mb is not null order by updated_at desc limit 20)\").fetchone()[0]; print(int(r or 0))" 2>/dev/null || echo 0)
-last=$(docker exec spotify-curator python -c "import sqlite3; print(sqlite3.connect('/app/data/curator.db').execute('select status from sync_runs order by started_at desc limit 1').fetchone()[0])" 2>/dev/null || echo none)
+run "docker exec stub python -c \"import sqlite3; c=sqlite3.connect('/app/data/curator.db'); r=c.execute(\\\"select peak_rss_mb from audio_analysis_runs where status='analyzed' and peak_rss_mb is not null order by updated_at desc limit 20\\\").fetchall(); print('picco RSS ultimi', len(r), 'job:', max(x[0] for x in r) if r else None, 'MB')\"" 3
+peak=$(docker exec stub python -c "import sqlite3; r=sqlite3.connect('/app/data/curator.db').execute(\"select max(p) from (select peak_rss_mb p from audio_analysis_runs where status='analyzed' and peak_rss_mb is not null order by updated_at desc limit 20)\").fetchone()[0]; print(int(r or 0))" 2>/dev/null || echo 0)
+last=$(docker exec stub python -c "import sqlite3; print(sqlite3.connect('/app/data/curator.db').execute('select status from sync_runs order by started_at desc limit 1').fetchone()[0])" 2>/dev/null || echo none)
 if [ "$users" -gt 0 ] && [ "$runs" -gt 0 ] && [ "$peak" -gt 0 ] && [ "$peak" -lt 2048 ] && [ "$last" = completed ]; then verdict 4 PASS
 elif [ "$users" -gt 0 ]; then verdict 4 "FAIL (peak RSS ${peak} MB, last sync: ${last})"; else verdict 4 "WAITING FOR H2 (connected accounts: $users, completed syncs: $runs)"; fi
 
@@ -93,7 +93,7 @@ ok=PASS
 run "$PY -m pytest tests/test_audio.py -q -p no:warnings -k zero_storage -v | grep -E 'zero_storage|passed|failed'" 5 || ok=FAIL
 run "$PY -m pytest tests/test_snippet.py -q -p no:warnings -v | grep -E 'PASSED|FAILED|SKIPPED|passed|failed'" 12 || ok=FAIL
 [ -x "$PY_AUDIO" ] && { run "TF_CPP_MIN_LOG_LEVEL=3 $PY_AUDIO -m pytest tests/test_audio.py -q -p no:warnings -k zero_storage -v | grep -E 'zero_storage|passed|failed'" 5 || ok=FAIL; }
-run "docker exec spotify-curator sh -c 'find /app/data /tmp -type f \\( -iname \"*.wav\" -o -iname \"*.mp3\" -o -iname \"*.m4a\" -o -iname \"*.webm\" -o -iname \"*.opus\" -o -iname \"*.flac\" -o -iname \"*.ogg\" \\) | wc -l'" 3
+run "docker exec stub sh -c 'find /app/data /tmp -type f \\( -iname \"*.wav\" -o -iname \"*.mp3\" -o -iname \"*.m4a\" -o -iname \"*.webm\" -o -iname \"*.opus\" -o -iname \"*.flac\" -o -iname \"*.ogg\" \\) | wc -l'" 3
 verdict 5 "$ok"
 
 # 6 ------------------------------------------------------------------------------------------
@@ -132,8 +132,8 @@ verdict 8 "$ok"
 section "9. Daily backup with rotation and restore"
 ok=PASS
 run "$PY -m pytest tests/test_backup.py -q -p no:warnings -v | grep -E 'PASSED|FAILED|passed|failed'" 6 || ok=FAIL
-run "docker exec spotify-curator python -c \"from backend.app import backup; from backend.app.config import load_settings; s=load_settings(); p=backup.backup(s.db_path, s.backup_dir); print('backup', p.name, p.stat().st_size, 'byte'); print('rotation', sorted(x.name for x in s.backup_dir.glob('*.db')))\"" 6 || ok=FAIL
-run "docker exec spotify-curator python -c \"import shutil, sqlite3, tempfile, pathlib; from backend.app import backup; from backend.app.config import load_settings; s=load_settings(); src=backup.latest(s.backup_dir); d=pathlib.Path(tempfile.mkdtemp()); t=d/'restored.db'; backup.restore(src, t); c=sqlite3.connect(t); print('restore ok', src.name, 'integrity', c.execute('pragma integrity_check').fetchone()[0], 'user_version', c.execute('pragma user_version').fetchone()[0], 'tables', c.execute(\\\"select count(*) from sqlite_master where type='table'\\\").fetchone()[0]); shutil.rmtree(d)\"" 4 || ok=FAIL
+run "docker exec stub python -c \"from backend.app import backup; from backend.app.config import load_settings; s=load_settings(); p=backup.backup(s.db_path, s.backup_dir); print('backup', p.name, p.stat().st_size, 'byte'); print('rotation', sorted(x.name for x in s.backup_dir.glob('*.db')))\"" 6 || ok=FAIL
+run "docker exec stub python -c \"import shutil, sqlite3, tempfile, pathlib; from backend.app import backup; from backend.app.config import load_settings; s=load_settings(); src=backup.latest(s.backup_dir); d=pathlib.Path(tempfile.mkdtemp()); t=d/'restored.db'; backup.restore(src, t); c=sqlite3.connect(t); print('restore ok', src.name, 'integrity', c.execute('pragma integrity_check').fetchone()[0], 'user_version', c.execute('pragma user_version').fetchone()[0], 'tables', c.execute(\\\"select count(*) from sqlite_master where type='table'\\\").fetchone()[0]); shutil.rmtree(d)\"" 4 || ok=FAIL
 run "curl -s http://127.0.0.1:8090/api/health | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"scheduler\"])'" 4
 verdict 9 "$ok"
 
