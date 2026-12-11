@@ -91,6 +91,7 @@ elif [ "$users" -gt 0 ]; then verdict 4 "FAIL (peak RSS ${peak} MB, last sync: $
 section "5. Zero storage"
 ok=PASS
 run "$PY -m pytest tests/test_audio.py -q -p no:warnings -k zero_storage -v | grep -E 'zero_storage|passed|failed'" 5 || ok=FAIL
+run "$PY -m pytest tests/test_snippet.py -q -p no:warnings -v | grep -E 'PASSED|FAILED|SKIPPED|passed|failed'" 12 || ok=FAIL
 [ -x "$PY_AUDIO" ] && { run "TF_CPP_MIN_LOG_LEVEL=3 $PY_AUDIO -m pytest tests/test_audio.py -q -p no:warnings -k zero_storage -v | grep -E 'zero_storage|passed|failed'" 5 || ok=FAIL; }
 run "docker exec spotify-curator sh -c 'find /app/data /tmp -type f \\( -iname \"*.wav\" -o -iname \"*.mp3\" -o -iname \"*.m4a\" -o -iname \"*.webm\" -o -iname \"*.opus\" -o -iname \"*.flac\" -o -iname \"*.ogg\" \\) | wc -l'" 3
 verdict 5 "$ok"
@@ -117,7 +118,7 @@ section "7. Deck and Library, keyboard, screenshots, console"
 ok=PASS
 run "grep -nE \"^test\\(\" e2e/*.spec.js" 12
 run "ls -la docs/ui/*-1440.png docs/ui/*-390.png" 10 || ok=FAIL
-note "The assertions on keys 1–9, arrows, Enter, Backspace and U are in \`e2e/curation.spec.js\`; every test fails if the console logs errors (\`afterEach\`). The e2e result is in section 1."
+note "The deck's keys (← → ↑ ↓, Enter, X, 1–9, Space for the snippet, U, A, I) and gestures, the Library's (/, F, ↑ ↓, Enter, Space, Esc), the filter and detail sheets at 390 px and the offline PWA shell are asserted in \`e2e/curation.spec.js\` and \`e2e/pwa.spec.js\`; every curation test fails if the console logs errors (\`afterEach\`). The e2e result is in section 1."
 verdict 7 "$ok"
 
 # 8 ------------------------------------------------------------------------------------------
