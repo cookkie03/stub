@@ -24,12 +24,24 @@ function useHashRoute() {
 // Mark: a cloakroom stub with its punched notch.
 // Same drawing as public/icon.svg: a punched stub crossed edge to edge by a diagonal wristband.
 
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const on = () => setOnline(navigator.onLine)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', on)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', on) }
+  }, [])
+  return online
+}
+
 function App() {
   const route = useHashRoute()
   const [session, setSession] = useState(null)
   const [overview, setOverview] = useState(null)
   const [toast, setToast] = useState(null)
   const [error, setError] = useState(null)
+  const online = useOnline()
   const [syncing, setSyncing] = useState(false)
   const [revision, setRevision] = useState(0)
 
@@ -97,7 +109,8 @@ function App() {
       </div>}
     </header>
     <main className={route === 'library' || route === 'settings' ? 'main' : 'main deck-route'}>
-      {error && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Close</button></div>}
+      {!online && <div className="banner info" role="status"><span>You’re offline. Decisions and syncs wait for the connection.</span></div>}
+      {error && online && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Close</button></div>}
       {session === null && !error ? <div className="empty"><div className="skeleton" style={{ width: 280, height: 18 }} /></div>
         : !connected && session ? <Connect session={session} onConnected={() => window.location.reload()} notify={notify} />
           : route === 'library' ? <Library key={revision} notify={notify} />
@@ -109,3 +122,8 @@ function App() {
 }
 
 createRoot(document.getElementById('root')).render(<App />)
+
+// The PWA shell opens offline (public/sw.js). Only in the built app: the dev server reloads itself.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
+}

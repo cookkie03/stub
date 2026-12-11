@@ -95,6 +95,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     if (status === 'approved' && target !== item.target_playlist_id) body.target_playlist_id = target
     const dir = status === 'approved' ? 'right' : 'left'
     const entry = { kind: 'decision', item, prevTarget: item.target_playlist_id, status, target, dir }
+    navigator.vibrate?.(status === 'approved' ? 10 : 6)  // a tick on Android; iOS has no web haptics
     fly(item, dir, velocity, status === 'approved' ? { ...hues[target], name: byId[target]?.name, fit: fitFor[target] } : bandFor(item))
     setHistory(h => [...h.slice(-49), entry])
     setItems(list => list.filter(p => p.id !== item.id))
