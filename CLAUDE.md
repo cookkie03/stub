@@ -1,10 +1,10 @@
-# Spotify Curator — Project Guide
+# Stub — Project Guide
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues and PRDs are tracked in GitHub Issues (`cookkie03/spotify-curator`). See `docs/agents/issue-tracker.md`.
+Issues and PRDs are tracked in GitHub Issues (`cookkie03/stub`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

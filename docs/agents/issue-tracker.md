@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and PRDs for this repo live as GitHub issues in `cookkie03/spotify-curator`. Use the `gh` CLI for all operations.
+Issues and PRDs for this repo live as GitHub issues in `cookkie03/stub`. Use the `gh` CLI for all operations.
 
 ## Conventions
 

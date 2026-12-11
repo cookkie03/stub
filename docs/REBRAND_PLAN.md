@@ -9,9 +9,10 @@ and never block the slices that don't depend on them.
 
 **Stub** (user's call delegated to the agent, 2026-12-11). The torn cloakroom ticket: it's the
 logo, the numbered pile that grows with every approval, and the gesture itself (hand a track
-in, keep the stub). Four letters fit under a phone icon. The repository and the backend keep
-the technical name `spotify-curator`; only the product (UI, manifest, docs' product name)
-becomes Stub. "Cloakroom" stays the name of the visual world in `DESIGN.md`.
+in, keep the stub). Four letters fit under a phone icon. At first the repository kept
+the technical name `spotify-curator`; at the user's request it was renamed `cookkie03/stub` on
+GitHub and locally, with the image and container, once the rebrand shipped. The data volume
+keeps its old name so the database carries over. "Cloakroom" stays the name of the visual world in `DESIGN.md`.
 
 ## Audit (2026-12-11)
 
@@ -101,7 +102,7 @@ be streamed to the user's own device as a preview, never stored, tailnet only.
 - Bundle check; update `verify-golive.sh` section 7 to the deck keys and new screenshots.
 - **Done when**: reviewers ship, `verify-golive.sh` runs clean locally.
 
-### S8 — Deploy (gated)
+### S8 — Deploy ✅ (approved by the user 2026-12-11)
 - Rebuild the container on `debian` and run `scripts/verify-golive.sh`, saving a new
   `docs/eval/go-live-<date>.md`.
 - **Gate G2**: deploying replaces what runs in production, so it waits for the user's OK.

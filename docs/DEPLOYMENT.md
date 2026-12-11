@@ -6,7 +6,7 @@ Plan and DoD: `docs/PRODUCTION_PLAN.md`. Go-live verification: `docs/eval/go-liv
 ## Topology (host `debian`, tailnet `your-tailnet`)
 
 ```text
-iPhone / Mac (tailnet) ──HTTPS──▶ Tailscale Serve svc:curator ──▶ 127.0.0.1:8090 ──▶ container spotify-curator :8000
+iPhone / Mac (tailnet) ──HTTPS──▶ Tailscale Serve svc:curator ──▶ 127.0.0.1:8090 ──▶ container stub :8000
                                   (fallback debian…:8790)                            FastAPI + scheduler + audio worker
                                                                                      volume curator-data → /app/data
 ```
@@ -30,7 +30,7 @@ iPhone / Mac (tailnet) ──HTTPS──▶ Tailscale Serve svc:curator ──�
 3. **Build and start**:
    ```bash
    docker compose up -d --build
-   docker inspect --format '{{.State.Health.Status}}' spotify-curator   # healthy after ~40 s
+   docker inspect --format '{{.State.Health.Status}}' stub   # healthy after ~40 s
    ```
 4. **Tailscale Serve**: `scripts/serve-tailscale.sh` (idempotent). It tries `svc:curator`; if the service isn't approved
    yet in the admin console (H3) it uses the `:8790` fallback. Always check that Funnel doesn't include Curator.

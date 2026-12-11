@@ -70,7 +70,7 @@ Milestone M0 cuts the duplicates down to a one-line pointer. The valid names are
 The goal is reached when all these conditions are true and verified by command:
 
 1. `pytest` green, with ≥ 80% coverage on `sync`, `matching`, `audio`, `auth`. `ruff check` clean, `npm run build` and the Playwright tests green. GitHub Actions CI green on the branch.
-2. The `spotify-curator` container runs on `debian` with `restart: unless-stopped`, Docker healthcheck `healthy` and the port published only on `127.0.0.1:8090`. `ss -ltn` doesn't show the port on `0.0.0.0` or the LAN IP.
+2. The `stub` container (named `spotify-curator` until the rename) runs on `debian` with `restart: unless-stopped`, Docker healthcheck `healthy` and the port published only on `127.0.0.1:8090`. `ss -ltn` doesn't show the port on `0.0.0.0` or the LAN IP.
 3. `https://curator.your-tailnet.ts.net/api/health` (or the `:8790` fallback) answers 200 from the tailnet. `tailscale funnel status` doesn't include Curator.
 4. An internal job (in-process scheduler) runs: incremental sync every 30 minutes, the queued audio analysis worker (concurrency 1, RSS < 2 GB) and proposal regeneration after each sync. The outcome shows in `sync_runs` and `audio_analysis_runs`.
 5. Zero-storage test green: after a real analysis no audio file is left on the volume, `/tmp` or `/dev/shm`.
@@ -160,7 +160,7 @@ feature, co-designed UI, MERT clusters to suggest new playlists.
 
 ## 8. Rules for autonomous execution
 
-- Work on the `prod/v1` branch, with atomic commits and conventional messages. Push only to `prod/v1` of the `cookkie03/spotify-curator` repo, never force push, never push directly to `main`. The user merges into `main`.
+- Work on the `prod/v1` branch, with atomic commits and conventional messages. Push only to `prod/v1` of the `cookkie03/stub` repo (formerly `spotify-curator`), never force push, never push directly to `main`. The user merges into `main`.
 - Never write to Spotify during development, except in tests against the fake. The only real write allowed is the apply of proposals the user approved in the UI.
 - Don't read or reuse syncer's tokens or `.env`; don't touch other containers or Tailscale services on the host beyond `svc:curator` or port 8790.
 - No audio files on disk, not even temporary ones outside RAM. When in doubt, the zero-storage test decides.
