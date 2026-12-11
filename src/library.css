@@ -28,7 +28,7 @@
 }
 
 .lib-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 10px 16px 8px; min-height: 52px; }
-/* Applied filters scroll sideways in the space between the count and the sort, so the list never jumps. */
+/* Applied filters wrap beside the count; on the phone the sort lives in the filter sheet. */
 .fchips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 4px 0; }
 .fchips::-webkit-scrollbar { display: none; }
 .fchips:empty { mask-image: none; }
@@ -173,7 +173,7 @@
 .frow .unit { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 999px; background: var(--raise); }
 .seg button {
-  min-height: 42px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 700; font-size: 14px;
+  min-height: 38px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 700; font-size: 14px;
   transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 .seg button.on { background: var(--text); color: var(--bg); }

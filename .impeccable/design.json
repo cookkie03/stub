@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T16:05:36+00:00",
+  "generatedAt": "2026-12-11T10:26:48+00:00",
   "title": "Design System: Stub",
   "extensions": {
     "colorMeta": {
@@ -484,6 +484,14 @@
       {
         "name": "fine-pointer",
         "value": "(hover: hover) and (pointer: fine)"
+      },
+      {
+        "name": "settings-row",
+        "value": "min-width: 760px"
+      },
+      {
+        "name": "library-columns",
+        "value": "min-width: 1000px"
       }
     ]
   },
@@ -493,7 +501,7 @@
       "kind": "button",
       "refersTo": "button-approve",
       "description": "Rewind, reject, approve (largest, ink) and postpone circles in the bottom thumb zone.",
-      "html": "<div class=\"ds-thumbs\"><button class=\"ds-tb ds-tb-small\" aria-label=\"Annulla\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12a8 8 0 1 0 2.4-5.7\"/><path d=\"M4 4.5v4.2h4.2\"/></svg></button><button class=\"ds-tb\" aria-label=\"Scarta\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></svg></button><button class=\"ds-tb ds-tb-approve\" aria-label=\"Approva\"><svg width=\"34\" height=\"34\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></button><button class=\"ds-tb ds-tb-small\" aria-label=\"Rimanda\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v12\"/><path d=\"M6.5 11.5L12 17l5.5-5.5\"/><path d=\"M6 20h12\"/></svg></button></div>",
+      "html": "<div class=\"ds-thumbs\"><button class=\"ds-tb ds-tb-small\" aria-label=\"Rewind\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12a8 8 0 1 0 2.4-5.7\"/><path d=\"M4 4.5v4.2h4.2\"/></svg></button><button class=\"ds-tb\" aria-label=\"Reject\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></svg></button><button class=\"ds-tb ds-tb-approve\" aria-label=\"Approva\"><svg width=\"34\" height=\"34\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg></button><button class=\"ds-tb ds-tb-small\" aria-label=\"Rimanda\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v12\"/><path d=\"M6.5 11.5L12 17l5.5-5.5\"/><path d=\"M6 20h12\"/></svg></button></div>",
       "css": ".ds-thumbs { display: flex; justify-content: center; align-items: center; gap: 18px; } .ds-tb { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; border: 2px solid var(--text, #121212); background: var(--panel, #FFFFFF); color: var(--text, #121212); cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-tb-small { width: 50px; height: 50px; border: 1.5px solid var(--line-strong, #C3BFB4); } .ds-tb-approve { width: 82px; height: 82px; background: var(--text, #121212); color: var(--bg, #F2F1EC); } .ds-tb:active { transform: scale(0.93); } .ds-tb:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } @media (hover: hover) and (pointer: fine) { .ds-tb-small:hover { border-color: var(--text, #121212); } }"
     },
     {
@@ -501,7 +509,7 @@
       "kind": "button",
       "refersTo": "cta",
       "description": "Full-width ink pill for the one decisive action in a sheet, with a ghost sibling.",
-      "html": "<div class=\"ds-cta-wrap\"><button class=\"ds-cta\">Applica 6 su Spotify</button><button class=\"ds-cta ds-cta-ghost\">Non ora</button></div>",
+      "html": "<div class=\"ds-cta-wrap\"><button class=\"ds-cta\">Apply 6 to Spotify</button><button class=\"ds-cta ds-cta-ghost\">Not now</button></div>",
       "css": ".ds-cta-wrap { display: grid; gap: 6px; width: 320px; } .ds-cta { font-family: 'Archivo Variable', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 56px; border: 0; border-radius: 999px; background: var(--text, #121212); color: var(--bg, #F2F1EC); font-size: 16px; font-weight: 700; cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-cta-ghost { background: transparent; color: var(--text, #121212); } .ds-cta:active { transform: scale(0.98); } .ds-cta:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; }"
     },
     {
@@ -509,7 +517,7 @@
       "kind": "button",
       "refersTo": "button",
       "description": "40px outline pill with primary, ghost and danger variants.",
-      "html": "<div class=\"ds-row\"><button class=\"ds-btn\">Sync ora</button><button class=\"ds-btn ds-btn-primary\">Salva</button><button class=\"ds-btn ds-btn-ghost\">Chiudi</button><button class=\"ds-btn ds-btn-danger\">Scollega</button></div>",
+      "html": "<div class=\"ds-row\"><button class=\"ds-btn\">Sync now</button><button class=\"ds-btn ds-btn-primary\">Save</button><button class=\"ds-btn ds-btn-ghost\">Close</button><button class=\"ds-btn ds-btn-danger\">Disconnect</button></div>",
       "css": ".ds-row { display: flex; gap: 8px; flex-wrap: wrap; } .ds-btn { font-family: 'Archivo Variable', system-ui, sans-serif; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line-strong, #C3BFB4); background: var(--panel, #FFFFFF); color: var(--text, #121212); font-size: 14px; font-weight: 600; cursor: pointer; transition: background 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-btn-primary { background: var(--text, #121212); color: var(--bg, #F2F1EC); border-color: var(--text, #121212); } .ds-btn-ghost { background: transparent; border-color: transparent; color: var(--muted, #55534C); } .ds-btn-danger { color: var(--red, #C8261C); } .ds-btn:active { transform: scale(0.97); } .ds-btn:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } @media (hover: hover) and (pointer: fine) { .ds-btn:hover { border-color: var(--text, #121212); } .ds-btn-ghost:hover { color: var(--text, #121212); background: var(--raise, #E9E7E0); border-color: transparent; } }"
     },
     {
@@ -517,7 +525,7 @@
       "kind": "input",
       "refersTo": "source-select",
       "description": "Native select as a 44px paper pill with a 2px ink outline and chevron.",
-      "html": "<label class=\"ds-source\"><select><option>Tutte le Inbox · 35</option></select><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 10l5 5 5-5\"/></svg></label>",
+      "html": "<label class=\"ds-source\"><select><option>All Inboxes · 35</option></select><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 10l5 5 5-5\"/></svg></label>",
       "css": ".ds-source { position: relative; display: inline-flex; align-items: center; color: var(--text, #121212); } .ds-source select { font-family: 'Archivo Variable', system-ui, sans-serif; appearance: none; -webkit-appearance: none; min-height: 44px; padding: 0 40px 0 16px; border: 2px solid var(--text, #121212); border-radius: 999px; background: var(--panel, #FFFFFF); color: inherit; font-size: 15px; font-weight: 700; cursor: pointer; } .ds-source select:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } .ds-source svg { position: absolute; right: 13px; pointer-events: none; }"
     },
     {
@@ -525,7 +533,7 @@
       "kind": "nav",
       "refersTo": "tab-active",
       "description": "Top-bar pill tabs; the active one is solid ink.",
-      "html": "<nav class=\"ds-tabs\"><a class=\"ds-on\" href=\"#\">Mazzo</a><a href=\"#\">Libreria</a><a href=\"#\">Impostazioni</a></nav>",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-on\" href=\"#\">Deck</a><a href=\"#\">Library</a><a href=\"#\">Settings</a></nav>",
       "css": ".ds-tabs { display: flex; gap: 2px; } .ds-tabs a { font-family: 'Archivo Variable', system-ui, sans-serif; display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; text-decoration: none; color: var(--muted, #55534C); font-size: 14px; font-weight: 600; transition: background 160ms cubic-bezier(0.23, 1, 0.32, 1), color 160ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-tabs a.ds-on { color: var(--bg, #F2F1EC); background: var(--text, #121212); } .ds-tabs a:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } @media (hover: hover) and (pointer: fine) { .ds-tabs a:not(.ds-on):hover { color: var(--text, #121212); background: var(--raise, #E9E7E0); } }"
     },
     {
@@ -557,7 +565,7 @@
       "kind": "card",
       "refersTo": "wrist-row",
       "description": "Target sheet row as a solid hue band; counter-sheet claim ticket with a left notch.",
-      "html": "<div class=\"ds-sheetrows\"><button class=\"ds-wrist\" style=\"--hue:#0B7F79;--hue-ink:#FFFFFF\"><span class=\"ds-wrist-name\">Late night</span><span class=\"ds-wrist-meta\">124 brani</span><span class=\"ds-wrist-fit\">72%</span></button><div class=\"ds-claim\" style=\"--hue:#FFC21A;--hue-ink:#121212\"><span class=\"ds-claim-name\">Sunday roast</span><span class=\"ds-claim-n\">+4</span></div></div>",
+      "html": "<div class=\"ds-sheetrows\"><button class=\"ds-wrist\" style=\"--hue:#0B7F79;--hue-ink:#FFFFFF\"><span class=\"ds-wrist-name\">Late night</span><span class=\"ds-wrist-meta\">124 tracks</span><span class=\"ds-wrist-fit\">72%</span></button><div class=\"ds-claim\" style=\"--hue:#FFC21A;--hue-ink:#121212\"><span class=\"ds-claim-name\">Sunday roast</span><span class=\"ds-claim-n\">+4</span></div></div>",
       "css": ".ds-sheetrows { display: grid; gap: 8px; width: 380px; } .ds-wrist { font-family: 'Archivo Variable', system-ui, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: \"name fit\" \"meta fit\"; align-items: center; column-gap: 12px; min-height: 64px; padding: 10px 16px; border: 0; border-radius: 16px; background: var(--hue); color: var(--hue-ink); text-align: left; cursor: pointer; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-wrist:active { transform: scale(0.98); } .ds-wrist:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } .ds-wrist-name { grid-area: name; font-size: 20px; font-weight: 800; font-stretch: 80%; } .ds-wrist-meta { grid-area: meta; font-size: 12.5px; font-weight: 600; opacity: 0.82; } .ds-wrist-fit { grid-area: fit; font-size: 24px; font-weight: 700; font-stretch: 72%; font-variant-numeric: tabular-nums; } .ds-claim { font-family: 'Archivo Variable', system-ui, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 14px 18px 14px 22px; border-radius: 12px; background: var(--hue); color: var(--hue-ink); -webkit-mask: radial-gradient(circle at 0 50%, transparent 7px, #000 7.5px); mask: radial-gradient(circle at 0 50%, transparent 7px, #000 7.5px); } .ds-claim-name { font-size: 20px; font-weight: 800; font-stretch: 80%; } .ds-claim-n { font-size: 26px; font-weight: 700; font-stretch: 72%; font-variant-numeric: tabular-nums; }"
     },
     {
@@ -565,8 +573,32 @@
       "kind": "custom",
       "refersTo": "toast",
       "description": "Ink pill pinned at the top edge; Error Red only for failures.",
-      "html": "<div class=\"ds-toasts\"><div class=\"ds-toast\">Approvato in groove club</div><div class=\"ds-toast ds-toast-error\">Sync non riuscito</div></div>",
+      "html": "<div class=\"ds-toasts\"><div class=\"ds-toast\">Approved into groove club</div><div class=\"ds-toast ds-toast-error\">Sync failed</div></div>",
       "css": ".ds-toasts { display: grid; gap: 10px; justify-items: start; } .ds-toast { font-family: 'Archivo Variable', system-ui, sans-serif; padding: 12px 18px; border-radius: 999px; background: var(--text, #121212); color: var(--bg, #F2F1EC); font-weight: 600; font-size: 13.5px; box-shadow: 0 10px 30px -12px rgba(18, 18, 18, 0.5); } .ds-toast-error { background: var(--red, #C8261C); color: #FFFFFF; }"
+    },
+    {
+      "name": "Library Toolbar",
+      "kind": "input",
+      "refersTo": "search-pill",
+      "description": "Search pill, filter button with its count, and the applied filter chips that wrap beside the result count.",
+      "html": "<div class=\"ds-lt\"><div class=\"ds-lt-bar\"><label class=\"ds-search\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4 4\"/></svg><input type=\"search\" placeholder=\"Search title, artist, album\"></label><button class=\"ds-filter ds-on\" aria-label=\"Filters\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 7h10M18 7h2M4 17h4M12 17h8\"/><circle cx=\"16\" cy=\"7\" r=\"2\"/><circle cx=\"10\" cy=\"17\" r=\"2\"/></svg><span class=\"ds-count\">2</span></button></div><div class=\"ds-meta\"><span class=\"ds-total\"><b>34</b> tracks</span><span class=\"ds-fchips\"><button class=\"ds-fchip\">120–128 BPM <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\" style=\"opacity:0.7\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></button><button class=\"ds-fchip\">groove club <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\" style=\"opacity:0.7\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></button></span></div></div>",
+      "css": ".ds-lt { display: grid; gap: 10px; font-family: 'Archivo Variable', system-ui, sans-serif; } .ds-lt-bar { display: flex; gap: 8px; } .ds-search { flex: 1; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 18px; border: 2px solid var(--text, #121212); border-radius: 999px; background: var(--panel, #FFFFFF); color: var(--muted, #55534C); } .ds-search:focus-within { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } .ds-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; font-weight: 600; color: var(--text, #121212); } .ds-filter { display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 16px; border: 2px solid var(--text, #121212); border-radius: 999px; background: var(--panel, #FFFFFF); color: var(--text, #121212); transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-filter:active { transform: scale(0.96); } .ds-filter.ds-on { background: var(--text, #121212); color: var(--bg, #F2F1EC); } .ds-count { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--bg, #F2F1EC); color: var(--text, #121212); font-size: 14px; font-stretch: 72%; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .ds-total { color: var(--muted, #55534C); font-weight: 600; } .ds-total b { color: var(--text, #121212); font-size: 15px; font-stretch: 72%; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-fchips { display: flex; flex-wrap: wrap; gap: 6px; } .ds-fchip { position: relative; min-height: 36px; padding: 0 12px 0 14px; border: 0; border-radius: 999px; background: var(--text, #121212); color: var(--bg, #F2F1EC); font: inherit; font-size: 14px; font-weight: 700; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-fchip::before { content: ''; position: absolute; inset: -4px 0; } .ds-fchip:active { transform: scale(0.96); } .ds-fchip:focus-visible, .ds-filter:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; }"
+    },
+    {
+      "name": "Track Row",
+      "kind": "custom",
+      "refersTo": "track-row",
+      "description": "Library row: artwork, title, artist with wristband slivers, tabular BPM and key.",
+      "html": "<div class=\"ds-trow\"><span class=\"ds-art\"></span><span class=\"ds-tt\"><b>Groove Club 1</b><span class=\"ds-sub\"><span>Fisher</span><span class=\"ds-bands\"><i style=\"background:#2B47FF\"></i><i style=\"background:#FF5A1F\"></i></span></span></span><span class=\"ds-figs\"><span class=\"ds-num\">126<small>BPM</small></span><span class=\"ds-num\">5A</span></span></div>",
+      "css": ".ds-trow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 64px; padding: 0 10px; border-radius: 12px; color: var(--text, #121212); font-family: 'Archivo Variable', system-ui, sans-serif; cursor: pointer; } .ds-trow:hover { background: var(--raise, #E9E7E0); } .ds-trow:active { background: var(--raise, #E9E7E0); } .ds-trow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text, #121212); } .ds-art { width: 48px; height: 48px; border-radius: 6px; background: linear-gradient(135deg, #2B47FF, #A0522D); } .ds-tt { display: grid; gap: 2px; min-width: 0; } .ds-tt b { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; } .ds-sub { display: flex; align-items: center; gap: 8px; color: var(--muted, #55534C); font-size: 14px; } .ds-bands { display: inline-flex; gap: 3px; } .ds-bands i { width: 6px; height: 14px; border-radius: 3px; } .ds-figs { display: flex; align-items: baseline; gap: 12px; } .ds-num { font-size: 15px; font-stretch: 72%; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-num small { margin-left: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted, #55534C); font-stretch: 100%; }"
+    },
+    {
+      "name": "Playlist Stub",
+      "kind": "card",
+      "refersTo": "playlist-stub",
+      "description": "Settings playlist: wristband swatch before the name, tabular count, ink role segment, ink toggle.",
+      "html": "<div class=\"ds-pl\"><div class=\"ds-pl-id\"><span class=\"ds-pl-name\"><span class=\"ds-pl-band\" style=\"background:#2B47FF\"></span><b>groove club</b></span><span class=\"ds-pl-meta\">yours</span></div><span class=\"ds-pl-count\"><b>36</b>tracks</span><div class=\"ds-seg\"><button class=\"ds-on\">Target</button><button>Inbox</button><button>Archive</button></div><label class=\"ds-toggle\"><input type=\"checkbox\"><span class=\"ds-track\"></span>Remove from source</label></div>",
+      "css": ".ds-pl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; padding: 14px 16px; border-radius: 16px; background: var(--panel, #FFFFFF); box-shadow: 0 1px 0 rgba(18, 18, 18, 0.06); color: var(--text, #121212); font-family: 'Archivo Variable', system-ui, sans-serif; font-size: 14px; } .ds-pl-id { display: grid; gap: 3px; } .ds-pl-name { display: flex; align-items: center; gap: 10px; } .ds-pl-name b { font-size: 15px; font-weight: 800; } .ds-pl-band { width: 22px; height: 12px; border-radius: 6px; } .ds-pl-meta { color: var(--muted, #55534C); } .ds-pl-count { display: grid; justify-items: end; color: var(--muted, #55534C); } .ds-pl-count b { color: var(--text, #121212); font-size: 26px; line-height: 1; font-stretch: 72%; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-seg { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 999px; background: var(--raise, #E9E7E0); } .ds-seg button { min-height: 42px; border: 0; border-radius: 999px; background: none; color: var(--muted, #55534C); font: inherit; font-size: 14px; font-weight: 700; transition: background 160ms cubic-bezier(0.23, 1, 0.32, 1), color 160ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-seg button.ds-on { background: var(--text, #121212); color: var(--bg, #F2F1EC); } .ds-seg button:focus-visible { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; } .ds-toggle { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; } .ds-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; } .ds-track { position: relative; width: 44px; height: 26px; border-radius: 999px; background: var(--line-strong, #C3BFB4); transition: background 180ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--panel, #FFFFFF); box-shadow: 0 1px 2px rgba(18, 18, 18, 0.3); transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-toggle input:checked + .ds-track { background: var(--text, #121212); } .ds-toggle input:checked + .ds-track::after { transform: translateX(18px); } .ds-toggle input:focus-visible + .ds-track { outline: 2.5px solid var(--text, #121212); outline-offset: 3px; }"
     }
   ],
   "narrative": {
@@ -598,6 +630,11 @@
         "section": "colors"
       },
       {
+        "name": "The Quiet Normal Rule",
+        "body": "Normal states (\"Analyzed\", \"Queued\", \"Done\") stay Muted, and only problems speak: failed or unmatched analyses, failed jobs and broken sync conflicts turn Error Red. A row that is fine never gets a colour for being fine.",
+        "section": "colors"
+      },
+      {
         "name": "The Width Axis Rule",
         "body": "Hierarchy comes from width and weight, not from new families. Condensed (72–80%) is for numerals and Target names; wide (118%) is for the wordmark; everything else reads at 100%.",
         "section": "typography"
@@ -611,6 +648,11 @@
         "name": "The No Glow Rule",
         "body": "No coloured shadows, no glows, no gradient text. A hue is a flat, printed colour.",
         "section": "elevation"
+      },
+      {
+        "name": "The No Side Bar Rule",
+        "body": "A rounded box never carries a coloured bar down one side. Identity goes in a swatch before the name (the 22×12 wristband swatch) or in the fill of the whole object, never in a stripe along its edge.",
+        "section": "shapes"
       }
     ],
     "dos": [
@@ -620,7 +662,7 @@
       "**Do** set every number as a condensed (width 72%), tabular Archivo numeral.",
       "**Do** keep cover art square, untinted, capped at 44dvh and unobstructed at rest except for the listen button.",
       "**Do** build ticket details (punches, notches, tear lines, serials) with masks and real data, never as decoration without meaning.",
-      "**Do** keep hit targets at 44px or more, inputs at 16px or more, and respect safe-area insets.",
+      "**Do** make every phone control at least 44px (smaller chips extend an invisible hit area to 44px) and every phone select or input 16px, and respect safe-area insets.",
       "**Do** scale controls on `:active` (0.93–0.98) and gate hover styles behind `(hover: hover) and (pointer: fine)`.",
       "**Do** drive gesture visuals from the one drag value, and keep every animation interruptible."
     ],
@@ -630,7 +672,9 @@
       "**Don't** use pure black, Spotify green, or a heart for approval.",
       "**Don't** use glows, coloured shadows or gradient text.",
       "**Don't** put uppercase labels or kickers above headings; small uppercase text exists only as a unit beside a number.",
-      "**Don't** introduce a second font family; JetBrains Mono survives only in legacy Library and Settings styles.",
+      "**Don't** introduce a second font family; Archivo Variable is the only face in the bundle.",
+      "**Don't** put a coloured side bar inside a rounded box.",
+      "**Don't** colour a normal state; only problems speak.",
       "**Don't** use Error Red for rejection; rejection is the ink stamp.",
       "**Don't** put keyframe animations on anything a gesture moves.",
       "**Don't** show spinners for loading content; use skeletons sized to the card."

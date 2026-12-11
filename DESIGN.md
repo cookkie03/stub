@@ -255,8 +255,8 @@ A sunlit paper-and-ink base with a wheel of saturated wristband hues that carry 
 
 ### Tertiary
 - **Error Red**: errors only: the error toast, danger-button text, the failed sync dot. Error banners tint it (#FCECEA ground, #E7A39D border, #7A1610 text).
-- **Applied Green**: the idle "synced / applied" status dot. Nothing else.
-- **Data Ink** (a cool blue-grey ink): data values and data chips in the Library and Settings views (chip ground #EEF1F4, border #B7C2CF). It is deliberately not a wheel hue.
+- **Applied Green**: the "synced / applied" status dots: the idle sync dot and the dot of a finished job in the Settings ledger. Nothing else.
+- **Data Ink** (a cool blue-grey ink, `--data`): reserved for data values; it is deliberately not a wheel hue. No shipped surface uses it today: Library and Settings tag chips are neutral chips.
 
 ### Neutral
 - **Tyvek**: the page ground, the sheet panel, the theme-color and PWA background; also the text on ink.
@@ -264,7 +264,7 @@ A sunlit paper-and-ink base with a wheel of saturated wristband hues that carry 
 - **Raise**: hover fill on ghost buttons, tabs and the sync control; skeleton blocks.
 - **Line**: hairline dividers, the unfilled part of the rail, one stripe of the broken-art fallback.
 - **Line Strong**: outlines on secondary buttons, pills and chips; the sheet handle; scrollbars.
-- **Muted**: secondary text (artist, hints, inactive tabs, fit % in pills); the busy sync dot.
+- **Muted**: secondary text (artist, hints, inactive tabs, fit % in pills, ledger meta); normal states such as "Analyzed" and "Queued"; the busy sync dot.
 - **Faint**: tertiary text such as units and metric labels.
 - **Art Well**: the dark well behind cover art while it loads.
 
@@ -275,6 +275,8 @@ A sunlit paper-and-ink base with a wheel of saturated wristband hues that carry 
 
 **The Red Means Broken Rule.** Error Red appears only when something failed. Rejecting a track is not an error: it is the ink stamp.
 
+**The Quiet Normal Rule.** Normal states ("Analyzed", "Queued", "Done") stay Muted, and only problems speak: failed or unmatched analyses, failed jobs and broken sync conflicts turn Error Red. A row that is fine never gets a colour for being fine.
+
 ## Typography
 
 **Display Font:** Archivo Variable (with system-ui, sans-serif)
@@ -284,8 +286,8 @@ A sunlit paper-and-ink base with a wheel of saturated wristband hues that carry 
 **Character:** One grotesque played across its width axis like a ticket printer's type case: stretched wide for the wordmark, squeezed condensed and heavy for numbers and Target names, normal width for reading. Fonts are bundled, no CDN.
 
 ### Hierarchy
-- **Display** (800, 30px, 1.05, width 90%, -0.02em): empty and end-of-deck states.
-- **Headline** (800, 27px, 1.04, width 90%, -0.02em): the track title on the card, clamped to two lines and balanced; 23px and one line on short screens (height ≤ 700px). Sheet titles use the same voice at 24px / 1.1.
+- **Display** (800, 30px, 1.05, width 90%, -0.02em): empty and end-of-deck states, and the Connect title.
+- **Headline** (800, 27px, 1.04, width 90%, -0.02em): the track title on the card, clamped to two lines and balanced; 23px and one line on short screens (height ≤ 700px). Sheet titles, Settings section heads and the Library detail title use the same voice at 24px. Sub-heads inside them (Playlists, Tags, Sounds like) are 15px/800 at width 100%.
 - **Title** (800, 24px, 1.05, width 78%, -0.01em): the Target name on the wristband, truncated with an ellipsis. Wrist rows and claim tickets use 20px at width 80%; alternative-pill names 14px at width 80%.
 - **Numeral** (700, 24–28px, line-height 1, width 72%, tabular figures): fit %, stub counts, serial numbers, BPM, key, duration, metrics. Smaller numerals (12–16px) keep the same width and figures.
 - **Body** (400, 14px, 1.45): running text in sheets and lists; 15px/600 for the card artist, 15px for empty-state copy. Inputs and selects are always ≥ 16px so iOS never zooms.
@@ -303,6 +305,8 @@ A sunlit paper-and-ink base with a wheel of saturated wristband hues that carry 
 Mobile-first, single column. The deck is centred and capped at 460px wide, full height (100dvh), with 16px side padding and safe-area insets on every edge. From top to bottom: a 52px bar with the source pill (left) and stub counter (right); a 6px proportional rail of Target hues (segments grow with each Target's approvals, the remainder in Line); the card stack filling the remaining height; a one-line "drag up" hint; then the thumb zone (rewind, reject, approve, postpone), approve the largest and centre-right.
 
 The cover art is square but capped at 44dvh, so title, specs and alternatives stay above the thumbs on every phone. The top bar is a slim row: logo and wordmark, pill tabs, sync control pushed right. Under 760px the status text hides; under 560px the wordmark hides and the bar tightens to 8px 12px. On short screens (height ≤ 700px) the title clamps to one line and the thumb buttons shrink (approve 72px, others 58px); under 640px tall the drag-up hint hides. Under 360px wide the alternative pills drop their fit % and turn the swatch vertical. Bottom sheets are capped at 520px wide and 88dvh tall, centred.
+
+The Library is rows plus sheets on the phone; from 1000px it becomes sortable columns with a 400px detail panel on the right (ruled off by a 1.5px Line border). Rows are virtualized inside one scrolling viewport; the search bar and the count line above it never move. Settings is one readable column capped at 760px, its sections divided by a 1.5px ink rule; playlist stubs reflow from stacked to a three-column row at 760px. Connect is a single 440px column that starts at the top-left, not centred.
 
 Spacing runs on a small set of steps (4, 8, 12, 16, 24px) with a few in-between values where optical balance needed them (10px band and pill padding, 18px between thumb buttons, 22px in the top bar). Desktop keeps the same deck and adds a keyboard legend under the thumbs, shown only with a fine pointer.
 
@@ -323,7 +327,10 @@ The ground is flat. Depth comes from the paper card sitting on Tyvek, plus one s
 
 Controls are pills (999px) and circles: tabs, buttons, the CTA, the source selector, chips, alternative-Target pills and their "more" circle, drag-hint pills, the thumb buttons, the listen button, the sync control. Containers round generously: the card at 22px, the sheet's top corners at 24px, wrist rows at 16px, claim tickets and banners at 12px. Ticket pieces keep tight corners: stubs at 3px, the stamp at 6px.
 
-Ticket geometry is cut with masks, not drawn: stubs carry a semicircular punch at the top centre (5px radius) and a dotted tear line across their head; claim tickets carry a semicircular notch on their left edge (7px radius). The wristband runs edge to edge across the card with square corners, cut by the card's own rounding; when it snaps on it stays flat and gains a check and a dashed clasp seam (2px, the band's ink at 55%) near its right end. Outlines are 1.5px Line Strong for secondary controls and 2px ink for primary outlined controls (source selector, reject).
+Ticket geometry is cut with masks, not drawn: stubs carry a semicircular punch at the top centre (5px radius) and a dotted tear line across their head; claim tickets carry a semicircular notch on their left edge (7px radius). The wristband runs edge to edge across the card with square corners, cut by the card's own rounding; when it snaps on it stays flat and gains a check and a dashed clasp seam (2px, the band's ink at 55%) near its right end. Outlines are 1.5px Line Strong for secondary controls and 2px ink for primary outlined controls (source selector, reject, the Library search and filter pills, every pill field in sheets and Settings). Playlist stubs in Settings are paper at 16px corners with only a 1px ink-tinted bottom edge (`0 1px 0 rgba(18,18,18,0.06)`).
+
+### Named Rules
+**The No Side Bar Rule.** A rounded box never carries a coloured bar down one side. Identity goes in a swatch before the name (the 22×12 wristband swatch) or in the fill of the whole object, never in a stripe along its edge.
 
 ## Components
 
@@ -333,12 +340,18 @@ Tactile and blunt: every press scales down, every hover is gated behind a real p
 - **Thumb row:** approve is a solid ink circle (82px) with a Tyvek check; reject is a paper circle (66px) with a 2px ink outline and an X; rewind and postpone are paper circles (50px) with a 1.5px Line Strong outline that turns ink on hover. All scale to 0.93 on press; disabled drops to 32% opacity.
 - **CTA:** full-width ink pill, 56px tall, 16px/700 Tyvek text; the ghost variant is transparent with ink text. Press scales to 0.98; disabled 40%.
 - **Standard button:** 40px pill, paper ground, 1.5px Line Strong outline, 600 weight. Primary is ink with Tyvek text; ghost is transparent with Muted text; danger keeps the outline and turns the text Error Red. Press scales to 0.97; hover (fine pointer only) turns the outline ink, or fills ghost buttons with Raise.
-- **Listen button:** a 48px circle over the cover art's corner, ink at 82% with a white headphones icon; when the preview is open it turns Tyvek with an ink icon.
+- **Listen button:** a 48px circle over the cover art's corner, ink at 82% with a white headphones icon; when the preview is open it turns Tyvek with an ink icon. While a snippet plays, the button turns Tyvek with a 3px rim that fills clockwise in ink as the snippet's progress (a conic gradient over 16% ink); it breathes while loading and the icon goes Muted when paused or ended. The same button, at 44px, sits on the Library detail artwork.
+- **Split sort pill:** a 44px pill select (16px/700, 2px ink outline, left half-round) joined to a 44px direction circle (right half-round) by overlapping their 2px outlines by 2px, so the seam is one full ink line, never a thinned one.
 - **Icons:** one stroke family drawn inline: 24px grid, 2.2px round strokes, currentColor. No icon fonts, no glyphs standing in for icons.
 
 ### Chips
 - **Style:** 28px pill, paper ground, 1.5px Line Strong outline, 12.5px/600 text, a Muted tabular count inside.
 - **Alternative-Target pill:** a 48px paper pill under the card: a rounded swatch in the Target's hue (22×12px), then the name (14px, width 80%) stacked over its fit % (13px numeral, Muted). Under 360px the swatch turns into an 8×22px bar and the % hides. Tapping approves straight into that Target. A 48px circle with a three-dot icon closes the row and opens the full Target sheet. Press scales to 0.96; hover turns the outline ink.
+- **Tag chip:** the neutral chip at 32px and 14px, its model score as a Muted tabular count. Tags are never coloured.
+- **Band chip:** a Target named in the Library detail is a chip filled with its hue and paired ink (800 weight, no outline).
+- **Applied filter chip:** an ink pill (36px, 14px/700 Tyvek, a 70% X) that removes its filter on tap; an invisible ::before stretches the hit area to 44px. They wrap beside the result count.
+- **Vocabulary chip (punch-on):** on is a 36px paper pill with a 1.5px ink outline and 700 ink text; off is a dashed Line Strong outline, transparent, Faint and struck through. Press scales to 0.96; 44px hit area as above.
+- **Target filter chip:** a 44px pill with a 2px Line Strong outline and a 10×24 hue bar before the name; when chosen it fills with the Target's hue and paired ink, the bar turning ink at 85%. The hue still names the Target; the fill is the band snapping on.
 
 ### Cards / Containers
 - **Proposal card:** paper, 22px corners, card lift, clipped. Top to bottom: square cover art (untinted, capped at 44dvh, Art Well behind it), the wristband, then title, artist and specs (BPM · key · duration) at 16px padding, then the alternative pills. The whole card is the drag surface; a tap opens the details sheet. Art that is missing or fails to load falls back to a quiet 45° stripe of Line and Raise (14px bands), never a broken image.
@@ -349,6 +362,11 @@ Tactile and blunt: every press scales down, every hover is gated behind a real p
 
 ### Inputs / Fields
 - **Source selector:** a native select styled as a 44px paper pill with a 2px ink outline, 15px/700 text, a chevron at the right. It truncates at 62vw.
+- **Search pill:** a paper pill with a 2px ink outline, 52px on the phone and 48px from 1000px (capped at 560px): search icon in Muted, 600 ink text, Faint placeholder, the native clear button removed. Focus rings the whole pill. The Settings list search is the same pill at 44px.
+- **Filter button:** a 52px (48px desktop) pill or circle with a 2px ink outline and a sliders icon, labelled "Filters" on desktop. With filters applied it turns solid ink and carries the count as a tabular numeral in a 20px Tyvek badge. Press scales to 0.96.
+- **Pill field:** every select and text field in the filter sheet, Settings and Connect is a paper pill with a 2px ink outline (48px in the filter sheet, 44px elsewhere), selects with an ink chevron and 700 text.
+- **Segment (`.seg`):** a Raise track (3px padding) of equal pills, Muted 700 text; the chosen one is a solid ink pill with Tyvek text. It picks playlist role in the filter sheet and on each Settings playlist.
+- **Toggle switch:** a 44×26px track in Line Strong with a 20px paper knob (1px ink-tinted shadow); on, the track turns ink and the knob slides 18px over 220ms. The whole label row is at least 44px. Disabled rows go Faint with the track at 50%.
 - **Focus:** a global 2.5px ink outline offset 3px on every focusable element.
 - **Keycaps:** 11px/700 at width 80%, Muted, paper ground, 1px Line Strong border with a 2px bottom edge, 5px corners.
 
@@ -365,6 +383,17 @@ The approved count as a 28px Numeral beside a pile of ink stubs (36×46px, top p
 ### Wrist Row and Claim Ticket (signature)
 In the Target sheet each Target is a 64px solid band of its hue with 16px corners: name condensed at 20px, a meta line at 12.5px, fit % as a 24px Numeral, and a white keycap on desktop. On the counter sheet the same hues become claim tickets (12px corners, left-edge notch) showing each Target's count before a single CTA that writes to Spotify.
 
+### Library
+- **Track row:** a 12px-rounded row: 48px artwork (40px desktop, 6px corners), the title at 15px/700 over the artist in Muted, then the Target wristband slivers (6×14px, 3px corners, 3px apart, one per Target the track already wears), then BPM and key as tabular numerals with a small Muted unit. A track not yet analyzed shows its state in place of the figures. From 1000px the row spreads into columns (BPM, key, LUFS in Muted, a Muted tag line, state), and an analyzed track's state is a Faint dash. Only Failed and Not found turn red. Hover (fine pointer) and press fill with Raise; the keyboard cursor is a 2px inset ink ring.
+- **Figures grid (`.figs`):** the detail's measurements as a ruled three-column table: a 1.5px ink rule on top, 1px Line between cells, each value a 26px numeral with an 11px Muted unit and a 14px Muted label under it.
+- **Similar list:** 56px rows divided by 1px Line: title and artist on the left, the score on the right as a 15px numeral followed by a small Muted "% alike".
+- **Filter sheet:** the bottom sheet with groups labelled at 14px/700: sort, tempo range, Camelot keys, role segment, Target filter chips; a sticky foot with a ghost reset and the ink CTA.
+
+### Settings and Connect
+- **Playlist stub:** a paper box (16px corners) per playlist: the 22×12 wristband swatch before the name (Targets only), owner and origin meta in Muted, the track count as a 26px numeral at the right, the role segment and the "Remove from source" toggle below (beside it from 760px).
+- **Ledgers (`.jobs`, `.log`):** plain lists ruled by 1px Line, 52–56px rows, no boxes. Jobs lead with a 10px dot (Applied Green done, ink breathing while busy, Error Red failed) and put errors in red under the name. Logs set the item on the left and its state over a Muted timestamp on the right, under the Quiet Normal Rule.
+- **Connect:** the first screen before any account exists: the 96px Stub mark tilted -4°, the Display title "Connect Spotify", one line of copy, a single ink CTA, and the headless manual flow folded into a disclosure (Muted 44px summary) holding numbered steps and a pill field with a primary button.
+
 ### Motion
 Ease-out is `cubic-bezier(0.23, 1, 0.32, 1)`: 140ms for press scale, 160ms for colour, 200ms for opacity, 260ms for the stub pile, 320ms for rail growth. The card tracks the pointer 1:1 (rotating up to 10° across its width) and decides on distance or a 650px/s flick: right or left past 36% of the width, up past 110px, down past 140px. Releases hand over to springs seeded with release velocity: settle 0.35s, bounce 0.2; entrance 0.45s, bounce 0.12; reject and postpone exits 0.5s, no bounce; the approve flight into the pile 0.55s, no bounce, with the fade starting at 0.32s. Sheets open over 500ms on `cubic-bezier(0.32, 0.72, 0, 1)`, close by spring (0.4s, no bounce), dismiss past 30% of their height or 500px/s, and snap back with a 0.35s spring. Under reduced motion tracking stays, rotation and bounce go, and exits become a 180ms fade. Onboarding hints retire once learned: the drag-up hint disappears for good after three up-swipes.
 
@@ -377,7 +406,7 @@ Ease-out is `cubic-bezier(0.23, 1, 0.32, 1)`: 140ms for press scale, 160ms for c
 - **Do** set every number as a condensed (width 72%), tabular Archivo numeral.
 - **Do** keep cover art square, untinted, capped at 44dvh and unobstructed at rest except for the listen button.
 - **Do** build ticket details (punches, notches, tear lines, serials) with masks and real data, never as decoration without meaning.
-- **Do** keep hit targets at 44px or more, inputs at 16px or more, and respect safe-area insets.
+- **Do** make every phone control at least 44px (smaller chips extend an invisible hit area to 44px) and every phone select or input 16px, and respect safe-area insets.
 - **Do** scale controls on `:active` (0.93–0.98) and gate hover styles behind `(hover: hover) and (pointer: fine)`.
 - **Do** drive gesture visuals from the one drag value, and keep every animation interruptible.
 
@@ -387,7 +416,9 @@ Ease-out is `cubic-bezier(0.23, 1, 0.32, 1)`: 140ms for press scale, 160ms for c
 - **Don't** use pure black, Spotify green, or a heart for approval.
 - **Don't** use glows, coloured shadows or gradient text.
 - **Don't** put uppercase labels or kickers above headings; small uppercase text exists only as a unit beside a number.
-- **Don't** introduce a second font family; JetBrains Mono survives only in legacy Library and Settings styles.
+- **Don't** introduce a second font family; Archivo Variable is the only face in the bundle.
+- **Don't** put a coloured side bar inside a rounded box.
+- **Don't** colour a normal state; only problems speak.
 - **Don't** use Error Red for rejection; rejection is the ink stamp.
 - **Don't** put keyframe animations on anything a gesture moves.
 - **Don't** show spinners for loading content; use skeletons sized to the card.

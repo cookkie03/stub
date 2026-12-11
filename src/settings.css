@@ -55,7 +55,7 @@
 .seg button:disabled { opacity: 0.35; cursor: default; }
 .origin-select {
   appearance: none; -webkit-appearance: none; width: auto; height: auto; padding: 0 14px 0 0; border: 0; border-bottom: 1.5px dashed var(--line-strong);
-  border-radius: 0; background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer;
+  border-radius: 0; background: none; color: inherit; font: inherit; font-size: 16px; min-height: 44px; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 5px center, right 1px center; background-size: 4px 4px; background-repeat: no-repeat;
 }
