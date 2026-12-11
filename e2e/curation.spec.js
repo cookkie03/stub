@@ -64,8 +64,10 @@ test.afterEach(async () => {
 })
 
 test('connect screen, then login, sync and synthetic analysis', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Connect Spotify' })).toBeVisible()
+  await page.screenshot({ path: 'docs/ui/connect-390.png' })
   await page.goto('/__e2e/login')
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible()
   const sync = await page.request.post('/api/sync', { headers: CSRF })
@@ -235,6 +237,11 @@ test('settings: roles, vocabulary and jobs render', async ({ page }) => {
   await page.getByRole('button', { name: 'Add' }).click()
   await expect(page.locator('.vocab .chip', { hasText: 'liquid-dnb' })).toBeVisible()
   await page.screenshot({ path: 'docs/ui/settings-1440.png', fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.pls .pl').first()).toBeVisible()
+  await page.screenshot({ path: 'docs/ui/settings-390.png' })
+  await page.locator('.settings').evaluate(el => { el.scrollTop = el.scrollHeight })
+  await page.screenshot({ path: 'docs/ui/settings-jobs-390.png' })
 })
 
 test('sorting and filters on library and settings lists, persisted across reloads', async ({ page }) => {
@@ -247,7 +254,7 @@ test('sorting and filters on library and settings lists, persisted across reload
   await page.goto('/#library')
   await page.locator('.thead button', { hasText: 'BPM' }).click()
   await page.locator('.thead button', { hasText: 'BPM' }).click()
-  await expect(page.locator('.thead button.on .arrow')).toHaveText('↓')
+  await expect(page.locator('.thead button.on .arrow')).toHaveAttribute('data-dir', 'desc')
   await expect.poll(async () => {
     const b = (await page.locator('.trow > span.num:nth-child(2)').allTextContents()).map(Number).filter(n => !Number.isNaN(n))
     return b.length > 3 && b.every((v, i) => i === 0 || v <= b[i - 1])
@@ -261,7 +268,7 @@ test('sorting and filters on library and settings lists, persisted across reload
   await page.goto('/#settings')
   const roles = page.locator('section', { has: page.getByRole('heading', { name: 'Playlists and roles' }) })
   await roles.getByRole('group', { name: 'Filter by role' }).getByRole('button', { name: 'Target' }).click()
-  for (const row of await roles.locator('.table .tr:not(.head)').all()) {
+  for (const row of await roles.locator('.pls .pl').all()) {
     await expect(row.getByRole('button', { name: 'Target', pressed: true })).toBeVisible()
   }
   await roles.getByRole('group', { name: 'Filter by role' }).getByRole('button', { name: 'All' }).click()
@@ -271,12 +278,12 @@ test('sorting and filters on library and settings lists, persisted across reload
   await vocab.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'All' }).click()
 
   // Origin and authors: the Daily Mix copy is Spotify's, the shared playlist has two authors.
-  const mixRow = roles.locator('.tr', { hasText: 'Daily Mix 1' })
+  const mixRow = roles.locator('.pl', { hasText: 'Daily Mix 1' })
   await expect(mixRow.locator('.badge.spotify')).toHaveText('Spotify for you')
   await expect(mixRow.getByRole('button', { name: 'Inbox', pressed: true })).toBeVisible()
-  await expect(roles.locator('.tr', { hasText: 'x Mati' }).locator('.badge.shared')).toHaveText('2 authors')
+  await expect(roles.locator('.pl', { hasText: 'x Mati' }).locator('.badge.shared')).toHaveText('2 authors')
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Several authors' }).click()
-  await expect(roles.locator('.table .tr:not(.head)')).toHaveCount(1)
+  await expect(roles.locator('.pls .pl')).toHaveCount(1)
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Any authors' }).click()
   await roles.getByLabel('Origin of Daily Mix 1').selectOption('mine')
   await expect(mixRow.locator('.badge.spotify')).toHaveCount(0)

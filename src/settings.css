@@ -1,0 +1,144 @@
+/* ---------- settings: the cloakroom's back office ----------
+   One readable column. Playlists are paper stubs; a Target wears its wristband swatch before the
+   name, as on the deck. Jobs and logs are plain ledgers. */
+.settings { overflow: auto; padding: 8px 16px calc(48px + env(safe-area-inset-bottom)); }
+.settings > section { max-width: 760px; margin: 0 auto; padding: 22px 0 8px; }
+.settings > section + section { border-top: 1.5px solid var(--text); margin-top: 18px; }
+.settings h2 { margin: 0; font-size: 24px; font-weight: 800; font-stretch: 90%; letter-spacing: -0.02em; line-height: 1.05; }
+.settings p.lede { margin: 6px 0 16px; color: var(--muted); max-width: 60ch; }
+.settings h3 { margin: 0 0 10px; font-size: 15px; font-weight: 800; }
+.empty-inline { list-style: none; color: var(--muted); padding: 14px 2px; }
+
+/* List tools, Cloakroom: a search pill, pill selects, ink segments. */
+.listtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.listtools .field { height: 40px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--panel); padding: 0 14px; font-weight: 600; }
+.listtools .field:focus-visible { border-color: var(--text); }
+.listtools .lt-search { flex: 1 1 220px; min-width: 0; }
+.listtools .lt-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.listtools .lt-sort { display: inline-flex; }
+.listtools .lt-sort select { border-radius: 999px 0 0 999px; max-width: 160px; }
+.listtools .lt-dir { height: 40px; min-height: 40px; width: 40px; padding: 0; justify-content: center; border-radius: 0 999px 999px 0; margin-left: -1.5px; }
+.listtools .lt-select { max-width: 190px; }
+.listtools .lt-count { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+.listtools .lt-reset {
+  display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--text); color: var(--bg); font-size: 15px; line-height: 1;
+}
+.listtools.compact .lt-search { flex-basis: 100%; }
+.listtools.compact .lt-sort, .listtools.compact .lt-select { flex: 1; }
+.listtools.compact .lt-sort select, .listtools.compact .lt-select { flex: 1; max-width: none; }
+.segmented { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--raise); }
+.segmented button {
+  min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 700; font-size: 14px;
+  transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.segmented button.on { background: var(--text); color: var(--bg); }
+
+/* Playlists: one stub per playlist. */
+.pls { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pl {
+  position: relative; display: grid; align-items: center; gap: 10px 14px; padding: 14px 16px;
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "id count" "role role" "toggle toggle";
+  background: var(--panel); border-radius: 16px; box-shadow: 0 1px 0 rgba(18, 18, 18, 0.06);
+}
+.pl-id { grid-area: id; min-width: 0; display: grid; gap: 3px; }
+.pl-id.banded { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; }
+.pl-id.banded > :not(.pl-band) { grid-column: 2; }
+.pl-band { grid-row: 1 / span 2; align-self: center; width: 10px; height: 30px; border-radius: 5px; }
+.pl-id b { font-size: 15px; font-weight: 800; }
+.pl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 14px; }
+.pl-meta > span + span:not(.badge)::before { content: '·'; margin-right: 8px; color: var(--faint); }
+.pl-count { grid-area: count; display: grid; justify-items: end; gap: 1px; color: var(--muted); font-size: 14px; }
+.pl-count > .num { color: var(--text); font-size: 26px; line-height: 1; }
+.pl-count .pending { color: var(--text); font-weight: 700; }
+.pl-count .pending .num { font-size: 15px; }
+.pl-role { grid-area: role; }
+.seg button:disabled { opacity: 0.35; cursor: default; }
+.origin-select {
+  appearance: none; -webkit-appearance: none; width: auto; height: auto; padding: 0 14px 0 0; border: 0; border-bottom: 1.5px dashed var(--line-strong);
+  border-radius: 0; background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 5px center, right 1px center; background-size: 4px 4px; background-repeat: no-repeat;
+}
+.origin-select:hover, .origin-select:focus-visible { color: var(--text); border-bottom-color: var(--text); outline: none; }
+.badge { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
+.badge.spotify { background: var(--raise); color: var(--text); }
+.badge.shared { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+
+/* The ink switch. */
+.toggle { grid-area: toggle; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; justify-self: start; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.toggle .track { position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--line-strong); transition: background 180ms var(--ease-out); }
+.toggle .track::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--panel);
+  box-shadow: 0 1px 2px rgba(18, 18, 18, 0.3); transition: transform 220ms var(--ease-out);
+}
+.toggle input:checked + .track { background: var(--text); }
+.toggle input:checked + .track::after { transform: translateX(18px); }
+.toggle input:focus-visible + .track { outline: 2.5px solid var(--text); outline-offset: 3px; }
+.toggle.off { color: var(--faint); cursor: default; }
+.toggle.off .track { opacity: 0.5; }
+@media (min-width: 760px) {
+  .pl { grid-template-columns: minmax(0, 1fr) 96px auto; grid-template-areas: "id count role" "id count toggle"; row-gap: 4px; }
+  .pl-role { justify-self: end; min-width: 300px; }
+  .toggle { justify-self: end; min-height: 36px; }
+}
+
+/* Vocabulary: chips you punch on and off. */
+.vocab-wrap { display: grid; gap: 18px; }
+.settings h3.cat { margin-bottom: 8px; color: var(--muted); font-weight: 700; }
+.vocab { display: flex; flex-wrap: wrap; gap: 8px; }
+.vocab .chip {
+  min-height: 36px; padding: 0 14px; border: 1.5px solid var(--text); background: var(--panel); color: var(--text); font-size: 14px; font-weight: 700;
+  transition: background 160ms var(--ease-out), color 160ms var(--ease-out), transform 140ms var(--ease-out);
+}
+.vocab .chip:active { transform: scale(0.96); }
+.vocab .chip.off { border: 1.5px dashed var(--line-strong); background: transparent; color: var(--faint); text-decoration: line-through; }
+.add-tag { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-top: 4px; }
+.add-tag .field { height: 44px; border-radius: 12px; border: 1.5px solid var(--line-strong); background: var(--panel); padding: 0 14px; font-weight: 600; }
+.add-tag .field:focus-visible { border-color: var(--text); outline-offset: 1px; }
+.add-tag .prompt { grid-column: 1 / -1; }
+.add-tag .btn { grid-column: 1 / -1; min-height: 48px; justify-content: center; }
+@media (min-width: 760px) {
+  .add-tag { grid-template-columns: 200px 160px minmax(0, 1fr) auto; }
+  .add-tag .prompt, .add-tag .btn { grid-column: auto; }
+  .add-tag .btn { min-height: 44px; }
+}
+
+/* Jobs and logs. */
+.jobs-wrap { display: grid; gap: 26px; }
+.jobs { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
+.job { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 52px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.job b { font-size: 15px; }
+.job-err { grid-column: 2 / -1; color: var(--red); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--line-strong); margin: 0; }
+.dot.ok { background: var(--sage); }
+.dot.busy { background: var(--text); animation: breathe 1.4s ease-in-out infinite; }
+.dot.err { background: var(--red); }
+.log { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; border-top: 1px solid var(--line); overscroll-behavior: contain; }
+.log > li:not(.empty-inline) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main state" "main when"; align-items: center; gap: 2px 12px;
+  min-height: 56px; padding: 8px 2px; border-bottom: 1px solid var(--line);
+}
+.log-main { grid-area: main; display: grid; min-width: 0; gap: 2px; }
+.log-main b { font-size: 15px; }
+.log-main .muted { font-size: 14px; }
+.log .state { grid-area: state; justify-self: end; font-size: 14px; font-weight: 700; }
+.log .state.analyzed { color: var(--muted); font-weight: 600; }
+.log .state.conflict { color: var(--text); }
+.log .when { grid-area: when; justify-self: end; font-size: 14px; white-space: nowrap; }
+
+.account { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.account p { margin: 0; }
+
+/* Connect: the cloakroom counter before the first night. */
+.connect { width: min(440px, 100%); margin: 0 auto; padding: 40px 20px calc(40px + env(safe-area-inset-bottom)); display: grid; align-content: start; justify-items: start; }
+.connect-stub { margin-bottom: 26px; filter: drop-shadow(0 22px 22px rgba(18, 18, 18, 0.18)); transform: rotate(-4deg); }
+.connect h1 { margin: 0 0 8px; font-size: 30px; font-weight: 800; font-stretch: 90%; letter-spacing: -0.02em; line-height: 1.05; }
+.connect > p { margin: 0 0 6px; max-width: 46ch; }
+.connect .cta { margin-top: 22px; text-decoration: none; }
+.connect code { font-size: 13px; overflow-wrap: anywhere; background: var(--raise); padding: 1px 5px; border-radius: 6px; }
+.steps { margin: 12px 0 16px; padding-left: 20px; display: grid; gap: 8px; color: var(--muted); }
+.manual { width: 100%; margin-top: 22px; }
+.manual summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); font-weight: 600; cursor: pointer; }
+.manual .paste { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.manual .field { height: 44px; border-radius: 12px; border: 1.5px solid var(--line-strong); padding: 0 12px; }

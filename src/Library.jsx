@@ -4,7 +4,8 @@ import { hueMap } from './deck/hues.js'
 import Sheet from './deck/Sheet.jsx'
 import { useTrackSnippet } from './deck/useSnippet.js'
 import { IconHeadphones, IconSearch, IconSliders, IconX } from './icons.jsx'
-import { SortControl, useSortState } from './ListTools.jsx'
+import { useMedia } from './useMedia.js'
+import { SortArrow, SortControl, useSortState } from './ListTools.jsx'
 
 // The Library: every track, searchable and filterable on the server, virtualised.
 // Phone: rows, a filter sheet, the detail in a sheet. Desktop: columns and a side detail.
@@ -21,23 +22,14 @@ const STATES = { analyzed: 'Analyzed', queued: 'Queued', streaming: 'Analyzing',
 const ROLES = [['', 'All'], ['target', 'Targets'], ['intake', 'Inboxes'], ['archive', 'Archive']]
 const EMPTY = { bpmMin: '', bpmMax: '', camelot: '', tag: '', role: '', analysis: '', playlist: '' }
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+// Essentia's beat confidence runs 0–5; say what it means instead of printing it.
+const beatWord = c => (c >= 3 ? 'steady beat' : c >= 1.5 ? 'fairly steady' : 'loose beat')
 const playlistName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 
 function useDebounced(value, ms = 250) {
   const [v, setV] = useState(value)
   useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t) }, [value, ms])
   return v
-}
-
-function useMedia(query) {
-  const [match, setMatch] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(query)
-    const on = () => setMatch(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [query])
-  return match
 }
 
 // Wristband slivers: one per Target the track already wears.
@@ -65,7 +57,7 @@ function Row({ t, i, on, wide, hues, byId, onOpen, style }) {
       <span role="gridcell" className="num">{t.camelot_key || '—'}</span>
       <span role="gridcell" className="num muted">{fmt.lufs(t.loudness_lufs)}</span>
       <span role="gridcell" className="tagline">{(t.tags || []).join(' · ')}</span>
-      <span role="gridcell" className={`state ${t.analysis_status || 'none'}`}>{STATES[t.analysis_status || 'none']}</span>
+      <span role="gridcell" className={`state ${t.analysis_status || 'none'}`}>{analyzed ? <span className="faint" aria-label="Analyzed">—</span> : STATES[t.analysis_status || 'none']}</span>
     </> : <span role="gridcell" className="cell-figs">
       {analyzed ? <><span className="num">{fmt.bpm(t.bpm)}<small>BPM</small></span><span className="num">{t.camelot_key || '—'}</span></>
         : <span className={`state ${t.analysis_status || 'none'}`}>{STATES[t.analysis_status || 'none']}</span>}
@@ -120,7 +112,7 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
       allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" /></div>}
 
     <div className="figs">
-      <Figure value={fmt.bpm(t.bpm)} unit="BPM" label={t.bpm_confidence ? `Tempo · conf. ${t.bpm_confidence.toFixed(1)}` : "Tempo"} />
+      <Figure value={fmt.bpm(t.bpm)} unit="BPM" label={t.bpm_confidence ? `Tempo · ${beatWord(t.bpm_confidence)}` : 'Tempo'} />
       <Figure value={t.camelot_key || '—'} label={t.musical_key ? `${t.musical_key} ${t.scale}` : 'Key'} />
       <Figure value={fmt.lufs(t.loudness_lufs)} unit="LUFS" label="Integrated loudness" />
       <Figure value={fmt.lufs(t.loudness_range_lra)} unit="LU" label="Loudness range" />
@@ -144,12 +136,13 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
 
     <h3>Sounds like</h3>
     <div className="similar">{data.similar.length ? data.similar.map(s => <button type="button" key={s.id} onClick={() => onOpen(s.id)}>
-      <span className="tt"><b>{s.title}</b><span className="who">{s.artists}</span></span><span className="num">{Math.round(s.similarity * 100)}</span></button>)
+      <span className="tt"><b>{s.title}</b><span className="who">{s.artists}</span></span><span className="num alike">{Math.round(s.similarity * 100)}<small>% alike</small></span></button>)
       : <span className="faint">Available after audio analysis.</span>}</div>
   </div>
 }
 
-function Filters({ f, set, playlists, total, onClear, onDone }) {
+function Filters({ f, set, playlists, targets, hues, total, onClear, onDone }) {
+  const targetIds = new Set(targets.map(t => String(t.id)))
   const field = (key, props) => <input className="field" value={f[key]} onChange={e => set(key, e.target.value)} {...props} />
   return <div className="sheet-body filters-body">
     {/* Focus the title, not the first field: on a phone a focused field opens the keyboard over the sheet. */}
@@ -171,11 +164,20 @@ function Filters({ f, set, playlists, total, onClear, onDone }) {
         {ROLES.map(([v, l]) => <button type="button" key={v} className={f.role === v ? 'on' : ''} aria-pressed={f.role === v} onClick={() => set('role', v)}>{l}</button>)}
       </div>
     </div>
-    <label className="fgroup"><span className="flabel">Playlist</span>
-      <select className="field" value={f.playlist} onChange={e => set('playlist', e.target.value)} aria-label="Playlist">
-        <option value="">Any playlist</option>
-        {[...playlists].sort((a, b) => playlistName(a).localeCompare(playlistName(b), 'en')).map(p => <option key={p.id} value={p.id}>{playlistName(p)}</option>)}
-      </select></label>
+    <div className="fgroup">
+      <span className="flabel" id="f-pl">Playlist</span>
+      {targets.length ? <div className="fbands" role="group" aria-label="Target playlists">
+        {targets.map(t => { const on = String(f.playlist) === String(t.id)
+          return <button type="button" key={t.id} className={`fband ${on ? 'on' : ''}`} aria-pressed={on}
+            style={{ '--hue': hues[t.id]?.bg, '--hue-ink': hues[t.id]?.ink }} onClick={() => set('playlist', on ? '' : String(t.id))}>
+            <i aria-hidden="true" />{t.name}</button> })}
+      </div> : null}
+      <select className="field" value={targetIds.has(String(f.playlist)) ? '' : f.playlist} onChange={e => set('playlist', e.target.value)} aria-label="Playlist">
+        <option value="">{targets.length ? 'Any other playlist' : 'Any playlist'}</option>
+        {[...playlists].filter(p => !targetIds.has(String(p.id))).sort((a, b) => playlistName(a).localeCompare(playlistName(b), 'en'))
+          .map(p => <option key={p.id} value={p.id}>{playlistName(p)}</option>)}
+      </select>
+    </div>
     <label className="fgroup"><span className="flabel">Analysis</span>
       <select className="field" value={f.analysis} onChange={e => set('analysis', e.target.value)} aria-label="Analysis status">
         <option value="">Any state</option>
@@ -333,7 +335,7 @@ export default function Library({ notify }) {
         {COLUMNS.map(([key, label]) => key
           ? <button type="button" key={label} className={sort === key ? 'on' : ''} onClick={() => setSort(key)}
             aria-sort={sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} title="Sort; again to reverse">
-            {label}{sort === key ? <span className="arrow">{dir === 'asc' ? '↑' : '↓'}</span> : null}</button>
+            {label}{sort === key ? <span className="arrow" data-dir={dir}><SortArrow dir={dir} /></span> : null}</button>
           : <span key={label}>{label}</span>)}
       </div>}
       <div className="viewport" ref={viewport} onScroll={e => setScrollTop(e.currentTarget.scrollTop)} role="grid"
@@ -358,7 +360,7 @@ export default function Library({ notify }) {
       {openId ? <div className="sheet-body"><Detail id={openId} {...detailProps} /></div> : null}
     </Sheet>}
     <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} label="Filters">
-      {done => <Filters f={f} set={set} playlists={playlists} total={total} onClear={() => setF(EMPTY)} onDone={() => done()} />}
+      {done => <Filters f={f} set={set} playlists={playlists} targets={[...targets].sort((a, b) => a.id - b.id)} hues={hues} total={total} onClear={() => setF(EMPTY)} onDone={() => done()} />}
     </Sheet>
   </div>
 }
