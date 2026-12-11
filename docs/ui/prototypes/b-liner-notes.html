@@ -11,11 +11,11 @@ h1{font:600 52px/1.05 Fraunces,Georgia,serif;margin:8px 0}.sub{color:var(--muted
 .targets{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}.targets div{border:1px solid var(--line);border-radius:14px;padding:14px 18px;min-width:180px}
 .targets div.on{border-color:var(--accent);background:#2a1d18}em{font-style:normal;color:var(--accent)}
 p.reason{margin:4px 0;color:#d9cfc3}
-</style><body><header><h2>Curator</h2><span>Brani piaciuti · 42 da smistare</span></header>
+</style><body><header><h2>Curator</h2><span>Liked Songs · 42 to sort</span></header>
 <main><div class="art"></div><div id="c"></div></main>
 <script src="base.js"></script><script>
-const t=DATA.track;c.innerHTML=`<div class="sub">In ascolto per lo smistamento</div><h1>${t.title}</h1><div class="sub">${t.artist} — ${t.album}</div>
-<div class="facts"><div><b>${t.bpm}</b><small>BPM</small></div><div><b>${t.key}</b><small>Camelot</small></div><div><b>${t.conf}%</b><small>sicurezza</small></div></div>
+const t=DATA.track;c.innerHTML=`<div class="sub">Listening to sort</div><h1>${t.title}</h1><div class="sub">${t.artist} — ${t.album}</div>
+<div class="facts"><div><b>${t.bpm}</b><small>BPM</small></div><div><b>${t.key}</b><small>Camelot</small></div><div><b>${t.conf}%</b><small>confidence</small></div></div>
 <div class="tags">${t.tags.map(g=>`<span>${g[0]}</span>`).join('')}</div>${t.reasons.map(r=>`<p class="reason">— ${r}</p>`).join('')}
-<div class="targets">${DATA.targets.map((x,i)=>`<div class="${i?'':'on'}"><em>${i+1}</em> <b>${x[0]}</b><div class="sub">${x[1]} brani</div></div>`).join('')}</div>`
+<div class="targets">${DATA.targets.map((x,i)=>`<div class="${i?'':'on'}"><em>${i+1}</em> <b>${x[0]}</b><div class="sub">${x[1]} tracks</div></div>`).join('')}</div>`
 </script>

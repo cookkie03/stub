@@ -18,14 +18,14 @@ ul{padding-left:16px;color:#c9ccd1}.q{margin-top:16px}.q .row{border-bottom:1px 
 .t kbd{font:600 11px 'JetBrains Mono';color:var(--muted)}.t.on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
 .bar{height:3px;background:var(--line);border-radius:2px;margin-top:6px}.bar>div{height:100%;background:var(--amber);border-radius:2px}
 .keys{position:fixed;bottom:0;left:240px;right:300px;padding:8px 16px;color:var(--muted);border-top:1px solid var(--line);background:var(--bg)}
-</style><body><div class="top"><b>CURATOR</b><nav><span class="on">Board</span><span>Libreria</span><span>Impostazioni</span></nav></div>
+</style><body><div class="top"><b>CURATOR</b><nav><span class="on">Board</span><span>Library</span><span>Settings</span></nav></div>
 <div class="grid"><section id="l"><h3>Intake</h3></section><section id="c"></section><section id="r"><h3>Target</h3></section></div>
-<div class="keys">1–9 destinazione · Invio approva · X rifiuta · Spazio ascolta · ↑↓ naviga · U annulla</div>
+<div class="keys">1–9 destination · Enter approve · X reject · Space listen · ↑↓ navigate · U undo</div>
 <script src="base.js"></script><script>
 const d=DATA;l.innerHTML+=d.intakes.map((x,i)=>`<div class="row ${i?'':'on'}"><span>${x[0]}</span><span class="badge">${x[1]}</span></div>`).join('')
 const t=d.track;c.innerHTML=`<div class="card"><div class="art"></div><div><h1>${t.title}</h1><div class="sub">${t.artist} · ${t.album}</div>
-<div class="metrics"><div>${t.bpm}<small>BPM</small></div><div>${t.key}<small>Camelot</small></div><div>${t.lufs}<small>LUFS</small></div><div style="color:var(--amber)">${t.conf}%<small>confidenza</small></div></div>
+<div class="metrics"><div>${t.bpm}<small>BPM</small></div><div>${t.key}<small>Camelot</small></div><div>${t.lufs}<small>LUFS</small></div><div style="color:var(--amber)">${t.conf}%<small>confidence</small></div></div>
 ${t.tags.map(g=>`<span class="chip">${g[0]}<i>${Math.round(g[1]*100)}</i></span>`).join('')}<ul>${t.reasons.map(r=>`<li>${r}</li>`).join('')}</ul></div></div>
-<div class="q"><h3>In coda</h3>${d.queue.map(q=>`<div class="row"><span>${q[0]} <span class="sub">${q[1]}</span></span><span class="badge">${q[2]}%</span></div>`).join('')}</div>`
-r.innerHTML+=d.targets.map((x,i)=>`<div class="t ${i?'':'on'}"><kbd>${i+1}</kbd><div><b>${x[0]}</b><div class="sub">${x[1]} brani · ${x[2]} BPM</div><div class="bar"><div style="width:${x[3]}%"></div></div></div><span class="badge">${x[3]}%</span></div>`).join('')
+<div class="q"><h3>Queue</h3>${d.queue.map(q=>`<div class="row"><span>${q[0]} <span class="sub">${q[1]}</span></span><span class="badge">${q[2]}%</span></div>`).join('')}</div>`
+r.innerHTML+=d.targets.map((x,i)=>`<div class="t ${i?'':'on'}"><kbd>${i+1}</kbd><div><b>${x[0]}</b><div class="sub">${x[1]} tracks · ${x[2]} BPM</div><div class="bar"><div style="width:${x[3]}%"></div></div></div><span class="badge">${x[3]}%</span></div>`).join('')
 </script>

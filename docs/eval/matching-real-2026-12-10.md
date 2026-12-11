@@ -1,15 +1,15 @@
-# Matching — valutazione leave-one-out (2026-12-10)
+# Matching — leave-one-out evaluation (2026-12-10)
 
-Comando: `python backend/scripts/eval_matching.py --db /app/data/curator.db --calibrate --out /tmp/code/eval` (copertura audio Target: 80% dei brani distinti)
+Command: `python backend/scripts/eval_matching.py --db /app/data/curator.db --calibrate --out /tmp/code/eval` (Target audio coverage: 80% of distinct tracks)
 
-| Metrica | Valore | Gate | Esito |
+| Metric | Value | Gate | Result |
 |---|---|---|---|
 | top-1 | 59.0% | ≥ 55% | ✅ |
 | top-3 | 81.1% | ≥ 80% | ✅ |
-| tracce valutate | 4911 | | |
+| tracks evaluated | 4911 | | |
 | Target | 56 | | |
 
-**Gate superato.**
+**Gate passed.**
 
 ## Per Target
 
@@ -70,9 +70,9 @@ Comando: `python backend/scripts/eval_matching.py --db /app/data/curator.db --ca
 | šblãø | 76 | 46% | 87% |
 | əxøtīç | 72 | 65% | 86% |
 
-## Ablazione (componente a peso 0)
+## Ablation (component at weight 0)
 
-| Senza | top-1 | top-3 | Δ top-1 |
+| Without | top-1 | top-3 | Δ top-1 |
 |---|---|---|---|
 | clap | 56.5% | 78.4% | -2.5% |
 | artist | 31.0% | 56.7% | -28.0% |
@@ -80,22 +80,22 @@ Comando: `python backend/scripts/eval_matching.py --db /app/data/curator.db --ca
 | bpm | 59.2% | 81.6% | +0.2% |
 | key | 59.0% | 81.2% | +0.0% |
 
-## Calibrazione della fiducia (D033)
+## Confidence calibration (D033)
 
-La fiducia è la probabilità che la Target proposta sia giusta: regressione logistica su quota softmax, punteggio, margine sulla seconda e copertura delle evidenze. ECE misurato fuori campione (due fold).
+Confidence is the probability that the proposed Target is right: logistic regression on softmax share, score, margin over the runner-up and evidence coverage. ECE measured out of sample (two folds).
 
-- Accuratezza top-1 del campione: **59%**
-- ECE: **0.016** calibrata, contro 0.256 con la sola quota softmax
-- Proposte al 100%: 0% calibrate, contro 2% prima; fiducia massima 95%
+- Sample top-1 accuracy: **59%**
+- ECE: **0.016** calibrated, against 0.256 with the softmax share alone
+- Proposals at 100%: 0% calibrated, against 2% before; maximum confidence 95%
 
-Calibrazione separata per tipo di evidenza (le due popolazioni hanno accuratezze molto diverse):
+Calibrated separately per evidence type (the two populations have very different accuracies):
 
-| Evidenza | n | accuratezza top-1 |
+| Evidence | n | top-1 accuracy |
 |---|---|---|
-| solo artista | 817 | 48% |
-| con audio | 4094 | 61% |
+| artist only | 817 | 48% |
+| with audio | 4094 | 61% |
 
-| Fiducia | n | fiducia media | accuratezza |
+| Confidence | n | mean confidence | accuracy |
 |---|---|---|---|
 | 0.1-0.2 | 89 | 18% | 0% |
 | 0.2-0.3 | 26 | 29% | 38% |
@@ -107,9 +107,9 @@ Calibrazione separata per tipo di evidenza (le due popolazioni hanno accuratezze
 | 0.8-0.9 | 254 | 84% | 79% |
 | 0.9-1.0 | 79 | 93% | 92% |
 
-Prima della calibrazione (quota softmax):
+Before calibration (softmax share):
 
-| Fiducia | n | fiducia media | accuratezza |
+| Confidence | n | mean confidence | accuracy |
 |---|---|---|---|
 | 0.0-0.1 | 222 | 6% | 18% |
 | 0.1-0.2 | 1219 | 16% | 52% |
@@ -122,7 +122,7 @@ Prima della calibrazione (quota softmax):
 | 0.8-0.9 | 156 | 85% | 69% |
 | 0.9-1.0 | 285 | 97% | 74% |
 
-## Pesi
+## Weights
 
 ```json
 {

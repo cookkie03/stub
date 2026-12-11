@@ -17,7 +17,7 @@ case "$MODE" in
   fallback) serve_fallback ;;
   auto)
     if ! serve_service; then
-      echo "svc:curator non disponibile (serve l'approvazione H3 nella console admin): uso il fallback :8790" >&2
+      echo "svc:curator unavailable (needs the H3 approval in the admin console): using the :8790 fallback" >&2
       serve_fallback
     fi
     ;;
