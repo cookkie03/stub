@@ -1,3 +1,3 @@
-# Roadmap (deprecata)
+# Roadmap (deprecated)
 
-Sostituita da [`docs/PRODUCTION_PLAN.md`](PRODUCTION_PLAN.md), che contiene milestone, DoD e stato.
+Replaced by [`docs/PRODUCTION_PLAN.md`](PRODUCTION_PLAN.md), which holds the milestones, DoD and status.
