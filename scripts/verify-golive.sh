@@ -9,7 +9,7 @@ DATE=$(date +%F)
 OUT="docs/eval/go-live-$DATE.md"
 PY=${PYTHON:-.venv/bin/python}
 PY_AUDIO=${PYTHON_AUDIO:-.venv-audio/bin/python}
-URL_SERVICE=https://curator.your-tailnet.ts.net
+URL_SERVICE=https://stub.your-tailnet.ts.net
 URL_FALLBACK=https://debian.your-tailnet.ts.net:8790
 declare -A RESULT
 

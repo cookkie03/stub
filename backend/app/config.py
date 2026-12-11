@@ -9,7 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_PUBLIC_URL = "https://curator.your-tailnet.ts.net"
+DEFAULT_PUBLIC_URL = "https://stub.your-tailnet.ts.net"
 DEFAULT_MANUAL_REDIRECT = "http://127.0.0.1:8090/auth/callback"
 
 

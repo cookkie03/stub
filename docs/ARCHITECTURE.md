@@ -55,7 +55,7 @@ It moves past the "random playlist generator" paradigm: its core is the **ongoin
 
 ## 2. Spotify Authentication (pattern unified from `syncer`)
 
-Single source: [`docs/AUTH.md`](AUTH.md), with the refinements of D019/D020 in `docs/DECISIONS.md`: tokens only in SQLite (no cache file), minimal scopes, redirect `https://curator.your-tailnet.ts.net/auth/callback` (web) and `http://127.0.0.1:8090/auth/callback` (manual flow).
+Single source: [`docs/AUTH.md`](AUTH.md), with the refinements of D019/D020 in `docs/DECISIONS.md`: tokens only in SQLite (no cache file), minimal scopes, redirect `https://stub.your-tailnet.ts.net/auth/callback` (web) and `http://127.0.0.1:8090/auth/callback` (manual flow).
 
 ---
 

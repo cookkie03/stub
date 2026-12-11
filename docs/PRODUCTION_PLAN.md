@@ -56,7 +56,7 @@ Milestone M0 cuts the duplicates down to a one-line pointer. The valid names are
 | 1 | Bidirectional sync with free push and reordering (D010) vs "no invisible mutations" (D004) | D016: pull from Spotify; push only approved proposals, checking the snapshot before applying |
 | 2 | "Move" undefined: add only, or also remove from the source? | D017: a `remove_after_move` flag per Intake, off by default; other people's playlists are never touched |
 | 3 | Audio upload to disk vs zero storage | D018: endpoint and folder removed; demo clips become fixtures |
-| 4 | HTTPS redirect vs HTTP Compose; Mac endpoint no longer current | D019: loopback `127.0.0.1:8090` + `svc:curator` on Tailscale Serve |
+| 4 | HTTPS redirect vs HTTP Compose; Mac endpoint no longer current | D019: loopback `127.0.0.1:8090` + `svc:stub` on Tailscale Serve |
 | 5 | Token on file and in the DB; scopes diverging between README and AUTH | D020: DB only, minimal scopes, never syncer's token |
 | 6 | Four models vs available RAM and minimalism | D021: Essentia + CLAP; MERT and PENN only if the benchmark justifies them |
 | 7 | Preview from the ephemeral stream vs out of scope in issue #1 vs `preview_url` removed | D022: Spotify embed |
@@ -71,7 +71,7 @@ The goal is reached when all these conditions are true and verified by command:
 
 1. `pytest` green, with ≥ 80% coverage on `sync`, `matching`, `audio`, `auth`. `ruff check` clean, `npm run build` and the Playwright tests green. GitHub Actions CI green on the branch.
 2. The `stub` container (named `spotify-curator` until the rename) runs on `debian` with `restart: unless-stopped`, Docker healthcheck `healthy` and the port published only on `127.0.0.1:8090`. `ss -ltn` doesn't show the port on `0.0.0.0` or the LAN IP.
-3. `https://curator.your-tailnet.ts.net/api/health` (or the `:8790` fallback) answers 200 from the tailnet. `tailscale funnel status` doesn't include Curator.
+3. `https://stub.your-tailnet.ts.net/api/health` (or the `:8790` fallback) answers 200 from the tailnet. `tailscale funnel status` doesn't include Curator.
 4. An internal job (in-process scheduler) runs: incremental sync every 30 minutes, the queued audio analysis worker (concurrency 1, RSS < 2 GB) and proposal regeneration after each sync. The outcome shows in `sync_runs` and `audio_analysis_runs`.
 5. Zero-storage test green: after a real analysis no audio file is left on the volume, `/tmp` or `/dev/shm`.
 6. Matching evaluation (leave-one-out on the real Targets): top-3 ≥ 80% and top-1 ≥ 55%. Report in `docs/eval/matching-YYYY-MM-DD.md`. If the OAuth consent hasn't arrived yet, the gate is checked on a synthetic dataset and stays marked "to be confirmed on real data".
@@ -84,9 +84,9 @@ The goal is reached when all these conditions are true and verified by command:
 
 | Gate | When | What the user does | What the goal does meanwhile |
 |---|---|---|---|
-| H1 | Before starting the goal (5 minutes) | In the Spotify Developer Dashboard creates the app, or reuses syncer's adding a Redirect URI, and registers `https://curator.your-tailnet.ts.net/auth/callback` and `http://127.0.0.1:8090/auth/callback`. Writes `SPOTIFY_CLIENT_ID` into `.env` | Without a Client ID, M0–M1 proceed with the Spotify fake |
+| H1 | Before starting the goal (5 minutes) | In the Spotify Developer Dashboard creates the app, or reuses syncer's adding a Redirect URI, and registers `https://stub.your-tailnet.ts.net/auth/callback` and `http://127.0.0.1:8090/auth/callback`. Writes `SPOTIFY_CLIENT_ID` into `.env` | Without a Client ID, M0–M1 proceed with the Spotify fake |
 | H2 | After M1 (skeleton deployed) | Opens the login URL and clicks "Accept" (1 click). The goal sends a notification | Continues M3–M6 on the fakes. Every 10 minutes checks whether `spotify_users` is populated, then runs the real sampling (M2) |
-| H3 (if needed) | M1 | If `tailscale serve --service=svc:curator` needs the service approved in the admin console, grants it | Uses the `https://debian.your-tailnet.ts.net:8790` fallback right away |
+| H3 (if needed) | M1 | If `tailscale serve --service=svc:stub` needs the service approved in the admin console, grants it | Uses the `https://debian.your-tailnet.ts.net:8790` fallback right away |
 
 No other step is blocking. UI co-design happens after go-live (D025).
 
@@ -162,7 +162,7 @@ feature, co-designed UI, MERT clusters to suggest new playlists.
 
 - Work on the `prod/v1` branch, with atomic commits and conventional messages. Push only to `prod/v1` of the `cookkie03/stub` repo (formerly `spotify-curator`), never force push, never push directly to `main`. The user merges into `main`.
 - Never write to Spotify during development, except in tests against the fake. The only real write allowed is the apply of proposals the user approved in the UI.
-- Don't read or reuse syncer's tokens or `.env`; don't touch other containers or Tailscale services on the host beyond `svc:curator` or port 8790.
+- Don't read or reuse syncer's tokens or `.env`; don't touch other containers or Tailscale services on the host beyond `svc:stub` or port 8790.
 - No audio files on disk, not even temporary ones outside RAM. When in doubt, the zero-storage test decides.
 - Delegation: this repo is cleared for the free model only for read-only exploration (see the global CLAUDE.md); never secrets in delegated prompts. Final checks and architectural decisions stay with the main model.
 - If a milestone is blocked by H1 or H2, move to the next independent one instead of stopping.

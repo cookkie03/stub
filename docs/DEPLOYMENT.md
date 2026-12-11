@@ -6,13 +6,13 @@ Plan and DoD: `docs/PRODUCTION_PLAN.md`. Go-live verification: `docs/eval/go-liv
 ## Topology (host `debian`, tailnet `your-tailnet`)
 
 ```text
-iPhone / Mac (tailnet) ──HTTPS──▶ Tailscale Serve svc:curator ──▶ 127.0.0.1:8090 ──▶ container stub :8000
+iPhone / Mac (tailnet) ──HTTPS──▶ Tailscale Serve svc:stub ──▶ 127.0.0.1:8090 ──▶ container stub :8000
                                   (fallback debian…:8790)                            FastAPI + scheduler + audio worker
                                                                                      volume curator-data → /app/data
 ```
 
 - The container publishes only on `127.0.0.1:8090`: no `0.0.0.0`, no LAN IP.
-- Tailscale Serve exposes `https://curator.your-tailnet.ts.net` (service `svc:curator`), tailnet only, **never Funnel**.
+- Tailscale Serve exposes `https://stub.your-tailnet.ts.net` (service `svc:stub`), tailnet only, **never Funnel**.
   Fallback without the service: `https://debian.your-tailnet.ts.net:8790`.
 - Read-only root filesystem, `/tmp` on a 256 MB tmpfs, `mem_limit` 3 GB, non-root user (uid 10001).
 - The `curator-data` volume holds `curator.db`, `session.secret`, `backups/` and the CLAP text-embedding cache. No audio files (D018).
@@ -25,18 +25,18 @@ iPhone / Mac (tailnet) ──HTTPS──▶ Tailscale Serve svc:curator ──�
    ```
    Slimming uses torch: it needs a venv with `backend/requirements-audio.txt` (see Development).
 2. **Spotify app (H1)**: at <https://developer.spotify.com/dashboard> create an app (Web API) with the Redirect URIs
-   `https://curator.your-tailnet.ts.net/auth/callback` and `http://127.0.0.1:8090/auth/callback`.
+   `https://stub.your-tailnet.ts.net/auth/callback` and `http://127.0.0.1:8090/auth/callback`.
    Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`.
 3. **Build and start**:
    ```bash
    docker compose up -d --build
    docker inspect --format '{{.State.Health.Status}}' stub   # healthy after ~40 s
    ```
-4. **Tailscale Serve**: `scripts/serve-tailscale.sh` (idempotent). It tries `svc:curator`; if the service isn't approved
+4. **Tailscale Serve**: `scripts/serve-tailscale.sh` (idempotent). It tries `svc:stub`; if the service isn't approved
    yet in the admin console (H3) it uses the `:8790` fallback. Always check that Funnel doesn't include Curator.
    Without H3 the service has no VIP or DNS (D030): for the web login set `CURATOR_PUBLIC_URL=https://debian.your-tailnet.ts.net:8790`
    and register `https://debian.your-tailnet.ts.net:8790/auth/callback` in the dashboard, or use `auth_cli.py`.
-   Note: the host itself doesn't resolve the names of its own services; check `svc:curator` from another tailnet device.
+   Note: the host itself doesn't resolve the names of its own services; check `svc:stub` from another tailnet device.
 5. **OAuth consent (H2)**: open the public URL and press "Log in with Spotify". Or, from a terminal:
    ```bash
    docker compose exec curator python backend/scripts/auth_cli.py
