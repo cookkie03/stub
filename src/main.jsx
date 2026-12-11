@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Logo } from './Logo.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, fmt } from './api.js'
 import Deck from './deck/Deck.jsx'
@@ -22,11 +23,6 @@ function useHashRoute() {
 
 // Mark: a cloakroom stub with its punched notch.
 // Same drawing as public/icon.svg: a punched stub crossed edge to edge by a diagonal wristband.
-const LOGO_MARK = '<defs><clipPath id="logo-t"><path d="M174 96h48a34 34 0 0 0 68 0h48a18 18 0 0 1 18 18v284a18 18 0 0 1-18 18H174a18 18 0 0 1-18-18V114a18 18 0 0 1 18-18z"/></clipPath></defs><path d="M174 96h48a34 34 0 0 0 68 0h48a18 18 0 0 1 18 18v284a18 18 0 0 1-18 18H174a18 18 0 0 1-18-18V114a18 18 0 0 1 18-18z" fill="#121212"/><g clip-path="url(#logo-t)"><g transform="rotate(-24 256 290)"><rect x="40" y="242" width="432" height="24" fill="#FF5A1F"/><rect x="40" y="266" width="432" height="24" fill="#2B47FF"/><rect x="40" y="290" width="432" height="24" fill="#B9E22E"/><rect x="40" y="314" width="432" height="24" fill="#D02A77"/></g></g>'
-
-function Logo() {
-  return <svg width="20" height="29" viewBox="154 94 204 324" aria-hidden="true" dangerouslySetInnerHTML={{ __html: LOGO_MARK }} />
-}
 
 function App() {
   const route = useHashRoute()
@@ -88,9 +84,9 @@ function App() {
   return <div className="shell">
     <header className="topbar">
       <div className="brand"><Logo /><span>Stub</span></div>
-      <nav className="tabs" aria-label="Sections">
+      {connected && <nav className="tabs" aria-label="Sections">
         {TABS.map(([id, label]) => <a key={id} href={`#${id}`} className={route === id ? 'on' : ''} aria-current={route === id ? 'page' : undefined}>{label}</a>)}
-      </nav>
+      </nav>}
       {connected && <div className="status" aria-live="polite">
         <span className="status-text" title={last?.error || ''}>
           Sync {syncing ? 'running…' : fmt.ago(last?.completed_at || last?.started_at)}

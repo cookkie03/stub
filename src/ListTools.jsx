@@ -78,6 +78,12 @@ export function useListView(id, items, { sorts, defaultSort, filters = {}, text 
   return { view, q, setQ, ...sortState, chosen, setFilter, active, reset, total: (items || []).length }
 }
 
+export function SortArrow({ dir, size = 12 }) {
+  return <svg width={size} height={size} viewBox="0 0 12 12" aria-hidden="true" style={{ transform: dir === 'desc' ? 'scaleY(-1)' : undefined }}>
+    <path d="M6 1.5v9M2.5 5 6 1.5 9.5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+}
+
 /** Sort field + direction toggle; also used on its own by the Library filter bar. */
 export function SortControl({ list, sorts }) {
   return <div className="lt-sort">
@@ -86,9 +92,7 @@ export function SortControl({ list, sorts }) {
     </select>
     <button type="button" className="btn lt-dir" onClick={list.flip} aria-label={list.dir === 'asc' ? 'Ascending: reverse' : 'Descending: reverse'}
       title={list.dir === 'asc' ? 'Ascending' : 'Descending'}>
-      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ transform: list.dir === 'desc' ? 'scaleY(-1)' : undefined }}>
-        <path d="M6 1.5v9M2.5 5 6 1.5 9.5 5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <SortArrow dir={list.dir} />
     </button>
   </div>
 }
