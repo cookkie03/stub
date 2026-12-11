@@ -141,12 +141,13 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
   </div>
 }
 
-function Filters({ f, set, playlists, targets, hues, total, onClear, onDone }) {
+function Filters({ f, set, playlists, targets, hues, total, onClear, onDone, sortState }) {
   const targetIds = new Set(targets.map(t => String(t.id)))
   const field = (key, props) => <input className="field" value={f[key]} onChange={e => set(key, e.target.value)} {...props} />
   return <div className="sheet-body filters-body">
     {/* Focus the title, not the first field: on a phone a focused field opens the keyboard over the sheet. */}
     <h2 tabIndex={-1} ref={el => { if (el) requestAnimationFrame(() => el.focus({ preventScroll: true })) }}>Filters</h2>
+    {sortState ? <div className="fgroup"><span className="flabel">Sort by</span><span className="lib-sort"><SortControl list={sortState} sorts={SORTS} /></span></div> : null}
     <div className="fgroup">
       <span className="flabel" id="f-bpm">Tempo</span>
       <div className="frow">
@@ -301,7 +302,7 @@ export default function Library({ notify }) {
 
   // Active filters as removable chips, in the order the sheet lists them.
   const active = [
-    (f.bpmMin || f.bpmMax) && ['bpm', `${f.bpmMin || '…'}–${f.bpmMax || '…'} BPM`, () => setF(v => ({ ...v, bpmMin: '', bpmMax: '' }))],
+    (f.bpmMin || f.bpmMax) && ['bpm', f.bpmMin && f.bpmMax ? `${f.bpmMin}–${f.bpmMax} BPM` : f.bpmMin ? `≥ ${f.bpmMin} BPM` : `≤ ${f.bpmMax} BPM`, () => setF(v => ({ ...v, bpmMin: '', bpmMax: '' }))],
     f.camelot && ['camelot', f.camelot.toUpperCase(), () => set('camelot', '')],
     f.tag && ['tag', f.tag, () => set('tag', '')],
     f.role && ['role', ROLES.find(r => r[0] === f.role)[1], () => set('role', '')],
@@ -329,7 +330,6 @@ export default function Library({ notify }) {
         <span className="total"><span className="num">{total === null ? '…' : total.toLocaleString('en-US')}</span> tracks</span>
         <span className="fchips">{active.map(([key, label, clear]) => <button type="button" key={key} className="fchip" onClick={clear} aria-label={`Remove filter ${label}`}>
           {label}<IconX size={14} /></button>)}</span>
-        {!wide && <span className="lib-sort"><SortControl list={sortState} sorts={SORTS} /></span>}
       </div>
       {wide && <div className="thead" role="row">
         {COLUMNS.map(([key, label]) => key
@@ -360,7 +360,7 @@ export default function Library({ notify }) {
       {openId ? <div className="sheet-body"><Detail id={openId} {...detailProps} /></div> : null}
     </Sheet>}
     <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} label="Filters">
-      {done => <Filters f={f} set={set} playlists={playlists} targets={[...targets].sort((a, b) => a.id - b.id)} hues={hues} total={total} onClear={() => setF(EMPTY)} onDone={() => done()} />}
+      {done => <Filters f={f} set={set} playlists={playlists} targets={[...targets].sort((a, b) => a.id - b.id)} hues={hues} total={total} sortState={wide ? null : sortState} onClear={() => setF(EMPTY)} onDone={() => done()} />}
     </Sheet>
   </div>
 }
