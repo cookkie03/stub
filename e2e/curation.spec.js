@@ -92,22 +92,26 @@ test('deck: keys and gestures decide, postpone, pick a Target and undo', async (
   await page.keyboard.press('u')
   await expect(title(page)).toHaveText(first)
 
-  // Space turns auto-listen on: the card plays its snippet, and the next card starts on its own (D038).
+  // Muted by default: nothing streams. Space turns the sound on, and every later card plays on its own (D038, D041).
   const snippets = []
   page.on('request', r => { if (r.method() === 'GET' && r.url().endsWith('/snippet')) snippets.push(r.url()) })
-  const listen = page.locator('.card.top .listen')
+  const sound = page.locator('.card.top .listen')
+  await expect(sound).toHaveAttribute('aria-pressed', 'false')
+  expect(snippets).toHaveLength(0)
   await page.keyboard.press(' ')
-  await expect(listen).toHaveAttribute('aria-pressed', 'true')
+  await expect(sound).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.card.top .listen.snip.playing')).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await expect.poll(() => new Set(snippets).size).toBeGreaterThanOrEqual(2)
   await expect(page.locator('.card.top .listen.snip.playing')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.card.top .listen')).toHaveAttribute('aria-pressed', 'true')  // persists
   await page.keyboard.press('u')
   await expect(title(page)).toHaveText(first)
   await page.keyboard.press(' ')
-  await expect(listen).toHaveAttribute('aria-pressed', 'false')
+  await expect(sound).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('.card.top .listen.snip')).toHaveCount(0)
-  expect(await page.evaluate(() => localStorage.getItem('deck.autoListen'))).toBe('0')
+  expect(await page.evaluate(() => localStorage.getItem('deck.sound'))).toBe('off')
 
   // → approves the suggestion, ← rejects, 2 sends to the second Target of the wheel, U undoes.
   await page.keyboard.press('ArrowRight')
@@ -137,7 +141,7 @@ test('deck: keys and gestures decide, postpone, pick a Target and undo', async (
   await expect(page.locator('.stubs-n')).toHaveText('3')
 })
 
-test('deck: a track without a snippet opens the Spotify embed instead', async ({ page }) => {
+test('deck: a track without a snippet keeps the sound switch and stays quiet', async ({ page }) => {
   await page.route('**/api/proposals?*', async route => {
     const response = await route.fetch()
     const data = await response.json()
@@ -148,9 +152,8 @@ test('deck: a track without a snippet opens the Spotify embed instead', async ({
   await page.goto('/__e2e/login')
   await expect(page.locator('.card.top')).toBeVisible()
   await page.keyboard.press(' ')
-  await expect(page.locator('.card.top .card-art iframe')).toBeVisible()
-  await expect(page.locator('.card.top .listen')).toHaveAttribute('aria-label', 'Close the Spotify preview')
-  await page.keyboard.press(' ')
+  await expect(page.locator('.card.top .listen')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.card.top .listen.snip')).toHaveCount(0)
   await expect(page.locator('.card.top .card-art iframe')).toHaveCount(0)
 })
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-// Auto-listen for the deck (D038). One shared <audio> element, so once the first tap has
-// unlocked playback (iOS, Chrome), every later card can start on its own. The snippet is
-// 30 s streamed by the backend and never stored; a track without one falls back to the
-// Spotify embed on tap.
+// Sound for the deck (D038, D041). One shared <audio> element, so once the tap that turns the
+// sound on has unlocked playback (iOS, Chrome), every later card starts on its own. The snippet
+// is 30 s streamed by the backend and never stored. Muted is the default and the choice persists
+// across cards, reloads and logins; while muted nothing streams.
 
-const KEY = 'deck.autoListen'
+const KEY = 'deck.sound'
 const snippetUrl = id => `/api/tracks/${encodeURIComponent(id)}/snippet`
 let shared = null
 const audioEl = () => {
@@ -20,7 +20,7 @@ export function prepareSnippet(trackId) {
 
 // status: 'off' | 'loading' | 'playing' | 'paused' | 'ended' | 'unavailable'
 export function useSnippet(current, next, { onNext, onPrevious } = {}) {
-  const [auto, setAuto] = useState(() => localStorage.getItem(KEY) === '1')
+  const [auto, setAuto] = useState(() => localStorage.getItem(KEY) === 'on')
   const [status, setStatus] = useState('off')
   const [progress, setProgress] = useState(0)
   const trackRef = useRef(null)
@@ -96,21 +96,22 @@ export function useSnippet(current, next, { onNext, onPrevious } = {}) {
     return () => { for (const a of ['play', 'pause', 'nexttrack', 'previoustrack']) set(a, null) }
   }, [current])
 
-  // The headphones button. Returns false when this card has no snippet (caller opens the embed).
+  // The sound button: muted <-> sound on, for this card and every later one.
   const toggle = useCallback(() => {
-    if (!id) return true
-    if (!available || status === 'unavailable') return false
+    const playable = id && available && status !== 'unavailable'
     if (!auto) {
-      localStorage.setItem(KEY, '1')
+      localStorage.setItem(KEY, 'on')
       setAuto(true)
-      play(id)
+      if (playable) play(id)
       if (next?.has_snippet) prepareSnippet(next.track_id)
       return true
     }
-    if (status === 'paused' || status === 'ended') { status === 'ended' ? play(id) : audioEl().play().catch(() => {}); return true }
-    localStorage.setItem(KEY, '0')
+    // Sound is on but the browser held playback back until a tap: this tap plays instead of muting.
+    if (playable && status === 'paused') { audioEl().play().catch(() => {}); return true }
+    localStorage.setItem(KEY, 'off')
     setAuto(false)
     stop()
+    if (id && !available) setStatus('unavailable')
     return true
   }, [id, available, next, auto, status, play, stop])
 

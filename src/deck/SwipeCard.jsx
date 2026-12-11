@@ -1,7 +1,7 @@
 import { animate, motion, useDragControls, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { fmt } from '../api.js'
-import { IconCheck, IconHeadphones, IconMore, IconUp } from '../icons.jsx'
+import { IconCheck, IconMore, IconSound, IconMuted, IconUp } from '../icons.jsx'
 
 // Thresholds: a decision lands on distance OR velocity, so a short flick counts as much as a long drag.
 const COMMIT_X = 0.36      // share of card width
@@ -24,27 +24,23 @@ function Artwork({ src }) {
   return <img src={src} alt="" draggable="false" onError={() => setFailed(true)} />
 }
 
-const listenLabel = (snippet, listening) => {
-  if (!snippet || snippet.status === 'unavailable') return listening ? 'Close the Spotify preview' : 'Open the Spotify preview'
-  if (!snippet.auto) return 'Auto-listen: play a snippet of every card'
-  if (snippet.status === 'paused' || snippet.status === 'ended') return 'Play the snippet again'
-  return 'Stop auto-listen'
+const soundLabel = snippet => {
+  if (!snippet?.auto) return 'Sound off. Turn it on for every card'
+  if (snippet.status === 'paused') return 'Play the snippet'
+  return 'Sound on. Mute every card'
 }
 
-export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacity, downOpacity, listening,
+export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacity, downOpacity,
   onListen, onSendTo, onMore, snippet, interactive = true }) {
   const live = snippet?.auto && snippet.status !== 'unavailable' && snippet.status !== 'off'
-  const pressed = listening || !!live
+  const on = !!snippet?.auto
   return <>
-    <div className="card-art" data-nodrag={listening ? '' : undefined}>
-      {listening
-        ? <iframe title={`Preview of ${item.title}`} src={`https://open.spotify.com/embed/track/${item.track_id}?utm_source=curator`}
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />
-        : <Artwork src={item.album_artwork_url} />}
-      {interactive && <button type="button" data-nodrag onClick={onListen} aria-pressed={pressed} aria-label={listenLabel(snippet, listening)}
-        className={`listen ${pressed ? 'on' : ''} ${live ? `snip ${snippet.status}` : ''}`}
+    <div className="card-art">
+      <Artwork src={item.album_artwork_url} />
+      {interactive && <button type="button" data-nodrag onClick={onListen} aria-pressed={on} aria-label={soundLabel(snippet)}
+        className={`listen ${on ? 'on' : ''} ${live ? `snip ${snippet.status}` : ''}`}
         style={live ? { '--p': `${Math.round(snippet.progress * 360)}deg` } : undefined}>
-        <IconHeadphones size={20} /></button>}
+        {on ? <IconSound size={20} /> : <IconMuted size={20} />}</button>}
       {upOpacity && <motion.div className="hint hint-up" style={{ opacity: upOpacity }} aria-hidden="true"><IconUp size={18} />Another Target</motion.div>}
       {downOpacity && <motion.div className="hint hint-down" style={{ opacity: downOpacity }} aria-hidden="true">Later</motion.div>}
     </div>
@@ -75,7 +71,7 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
   </>
 }
 
-export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails, listening, onListen, onSendTo, onMore, snippet, enterFrom }) {
+export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails, onListen, onSendTo, onMore, snippet, enterFrom }) {
   const ref = useRef(null)
   const controls = useDragControls()
   const reduce = useReducedMotion()
@@ -125,7 +121,7 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
     aria-roledescription="track card"
     aria-label={`${item.title}, ${item.artists}. Proposed: ${band.name || 'none'}`}>
     <CardFace item={item} band={band} alternatives={alternatives} clip={clip} voidOpacity={voidOpacity}
-      upOpacity={upOpacity} downOpacity={downOpacity} listening={listening} onListen={onListen} onSendTo={onSendTo} onMore={onMore} snippet={snippet} />
+      upOpacity={upOpacity} downOpacity={downOpacity} onListen={onListen} onSendTo={onSendTo} onMore={onMore} snippet={snippet} />
   </motion.article>
 }
 

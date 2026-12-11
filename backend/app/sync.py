@@ -101,15 +101,16 @@ def _ensure_playlist(db: sqlite3.Connection, user_id: str, spotify_id: str, kind
     role = auto_role(kind, bool(meta["is_owned"]), meta["item_total"])
     db.execute(
         """INSERT INTO playlists(spotify_user_id, spotify_id, kind, name, description, owner_id, owner_name, is_owned,
-             collaborative, role, item_total, last_seen_sync, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             collaborative, role, item_total, last_seen_sync, created_at, updated_at, remove_after_move)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(spotify_user_id, spotify_id) DO UPDATE SET name=excluded.name, description=excluded.description,
              owner_id=excluded.owner_id, owner_name=excluded.owner_name, is_owned=excluded.is_owned,
              collaborative=excluded.collaborative, item_total=excluded.item_total, last_seen_sync=excluded.last_seen_sync,
              removed_remotely_at=NULL, updated_at=excluded.updated_at,
              role=CASE WHEN playlists.role_source='auto' THEN excluded.role ELSE playlists.role END""",
         (user_id, spotify_id, kind, meta["name"], meta.get("description"), meta.get("owner_id"), meta.get("owner_name"),
-         int(bool(meta["is_owned"])), int(bool(meta.get("collaborative"))), role, meta["item_total"], sync_id, stamp, stamp),
+         int(bool(meta["is_owned"])), int(bool(meta.get("collaborative"))), role, meta["item_total"], sync_id, stamp, stamp,
+         int(kind == "liked" or bool(meta["is_owned"]))),  # D041: move by default where Spotify allows it
     )
     return db.execute("SELECT * FROM playlists WHERE spotify_user_id=? AND spotify_id=?", (user_id, spotify_id)).fetchone()
 

@@ -193,3 +193,14 @@ logged-in session. Session cookies are Secure only when `CURATOR_PUBLIC_URL` is 
 on the tailnet the transport is already encrypted end to end.
 **Consequence**: the redirect URI registered in the Spotify dashboard must match the address Stub is opened at;
 the Connect screen shows it with a copy button.
+
+## D041 — An apply moves; the deck's sound is a mute switch, muted by default
+
+**Context**: the user expects an apply to move a track, not copy it, and found the headphones button redundant once
+snippets play on their own.
+**Decision**: Inboxes Stub can edit (your own playlists and Liked Songs) have "Remove from source" on by default, for
+existing ones (migration 006) and new ones found by a sync; it stays a per-playlist switch in Settings. Removing from
+Liked Songs un-likes the track. Playlists you don't own can only be copied from: Spotify refuses the removal, and the
+conflict log says so. On the deck the headphones become a sound switch: muted by default, persisted in the browser
+(`deck.sound`) across cards, reloads and logins; while muted nothing streams. The Spotify-embed fallback for tracks
+without a snippet is gone (changes D038).

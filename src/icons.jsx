@@ -10,6 +10,8 @@ export const IconRewind = p => <Svg {...p}><path d="M4 12a8 8 0 1 0 2.4-5.7" /><
 export const IconLater = p => <Svg {...p}><path d="M12 5v12" /><path d="M6.5 11.5L12 17l5.5-5.5" /><path d="M6 20h12" /></Svg>
 export const IconUp = p => <Svg {...p}><path d="M12 19V6" /><path d="M6.5 11.5L12 6l5.5 5.5" /></Svg>
 export const IconChevron = p => <Svg {...p}><path d="M7 10l5 5 5-5" /></Svg>
+export const IconSound = p => <Svg {...p}><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></Svg>
+export const IconMuted = p => <Svg {...p}><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></Svg>
 export const IconHeadphones = p => <Svg {...p}><path d="M4 15v-3a8 8 0 0 1 16 0v3" /><rect x="3.5" y="14" width="4" height="6" rx="1.5" /><rect x="16.5" y="14" width="4" height="6" rx="1.5" /></Svg>
 export const IconInfo = p => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.8v.01" /></Svg>
 export const IconSync = p => <Svg {...p}><path d="M19.5 9A8 8 0 0 0 5 8" /><path d="M4.5 4.5V8.5h4" /><path d="M4.5 15A8 8 0 0 0 19 16" /><path d="M19.5 19.5v-4h-4" /></Svg>

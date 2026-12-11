@@ -11,10 +11,11 @@ use it on desktop with the keyboard.
 
 - **Deck**: one card per track with its proposed Target, in the Target's colour.
   Swipe right to accept, left to skip, up to pick another Target, down to keep
-  it for later. A 30-second snippet plays as each card arrives (headphones button).
-  Keys: ← → ↑ ↓, Enter, X, 1–9, Space, U to undo, A to apply.
-- **Apply**: approved decisions are written to Spotify in one reviewed batch,
-  with a conflict log for anything that changed meanwhile.
+  it for later. With the sound on (speaker button, muted by default) a 30-second snippet
+  plays as each card arrives. Keys: ← → ↑ ↓, Enter, X, 1–9, Space for sound, U to undo, A to apply.
+- **Apply**: approved decisions are written to Spotify in one reviewed batch. A track moves: it is added
+  to its Target and removed from its Inbox when the Inbox is yours or Liked Songs (playlists you only follow
+  can't be edited, so those are copied). A conflict log records anything that changed meanwhile.
 - **Library**: search and filter every track by tempo, Camelot key, tag, role,
   Target or analysis state; the detail sheet shows figures, playlists and
   similar tracks, with the snippet on the artwork.
