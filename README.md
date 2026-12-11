@@ -1,115 +1,115 @@
 # Spotify Curator
 
-Gestore personale di playlist Spotify: sincronizza libreria e playlist, mantiene
-una tassonomia liberamente modificabile e propone una ricollocazione delle tracce.
+A personal Spotify playlist manager: it syncs your library and playlists, keeps a
+freely editable taxonomy and proposes where each track should go.
 
-## Obiettivo del primo rilascio
+## Goal of the first release
 
-Il prodotto non e un generatore di playlist "Composer". Il suo nucleo e la
-gestione continua della libreria:
+The product is not a "Composer" playlist generator. Its core is the ongoing
+management of the library:
 
-1. legge playlist, Brani piaciuti e nuove tracce dell'account Spotify;
-2. mostra quali playlist sono **destinazioni** e quali sono **temporanee**;
-3. assegna o propone tag e playlist di destinazione;
-4. presenta le modifiche come una coda revisionabile;
-5. applica solo le modifiche che l'utente conferma.
+1. it reads playlists, Liked Songs and new tracks from the Spotify account;
+2. it shows which playlists are **destinations** and which are **temporary**;
+3. it assigns or proposes tags and destination playlists;
+4. it presents the changes as a reviewable queue;
+5. it applies only the changes the user confirms.
 
-La tassonomia non e codificata nel prodotto. E' una lista modificabile di tag e
-playlist-destinazione. Il set iniziale e soltanto un punto di partenza:
+The taxonomy is not hard-coded in the product. It is an editable list of tags and
+destination playlists. The initial set is only a starting point:
 
-- `mākę mɜ fēəl`: festival mainstage / Golden Era, circa 2013-2019;
-- `mainstage 2.0`: mainstage moderno, dal 2022 in poi;
-- `groove club`: tech house, bass house, deep house e club groove;
-- `slow burn`: elettronica emotiva, vocale o a ritmo piu basso;
-- `golden hour`: elettronica atmosferica, dreamy, da tramonto o aperitivo.
+- `mākę mɜ fēəl`: festival mainstage / Golden Era, roughly 2013–2019;
+- `mainstage 2.0`: modern mainstage, 2022 onwards;
+- `groove club`: tech house, bass house, deep house and club groove;
+- `slow burn`: emotional, vocal or lower-tempo electronic music;
+- `golden hour`: atmospheric, dreamy electronic music for sunsets or aperitivo.
 
-## Principi operativi
+## Operating principles
 
-- **Nessuna mutazione invisibile**: aggiunte, rimozioni e spostamenti restano
-  proposte finche non vengono approvati.
-- **Sincronizzazione incrementale**: si memorizzano snapshot e cursori per
-  elaborare solo playlist e brani cambiati dall'ultima esecuzione.
-- **Tracciabilita**: per ogni proposta vengono conservati motivazione, tag,
-  sorgente e decisione dell'utente.
-- **Personal first**: una sola installazione, un solo account Spotify, nessun
-  requisito multiutente nel primo rilascio.
+- **No invisible mutations**: additions, removals and moves stay proposals until
+  they are approved.
+- **Incremental sync**: snapshots and cursors are stored so only the playlists and
+  tracks that changed since the last run are processed.
+- **Traceability**: every proposal keeps its reasons, tags, source and the user's
+  decision.
+- **Personal first**: one installation, one Spotify account, no multi-user
+  requirement in the first release.
 
-## Integrazione Spotify
+## Spotify integration
 
-La base tecnica e Python con chiamate dirette alla Spotify Web API post-migrazione.
-Hermes non diventa una dipendenza dell'app: la sua precedente integrazione
-serve solo come riferimento per gli scope OAuth gia dimostrati necessari.
+The technical base is Python calling the post-migration Spotify Web API directly.
+Hermes does not become a dependency of the app: its earlier integration only
+serves as a reference for the OAuth scopes already shown to be necessary.
 
-Scope iniziali:
+Initial scopes:
 
 - `playlist-read-private`, `playlist-read-collaborative`;
 - `playlist-modify-private`, `playlist-modify-public`;
 - `user-library-read`, `user-library-modify`;
-- `user-read-recently-played` solo se utile alla classificazione personale.
+- `user-read-recently-played` only if it helps personal classification.
 
-Il codice deve usare le API Spotify post-migrazione 2026:
+The code must use the post-2026-migration Spotify API:
 
-- `GET/POST/PUT/DELETE /playlists/{id}/items`, non i precedenti endpoint
-  `/tracks`;
-- gestione della paginazione e del limite di ricerca ridotto;
-- nessuna dipendenza da campi rimossi, come `popularity`;
-- nessuna dipendenza da batch fetch rimossi.
+- `GET/POST/PUT/DELETE /playlists/{id}/items`, not the former `/tracks`
+  endpoints;
+- handle pagination and the reduced search limit;
+- no dependency on removed fields such as `popularity`;
+- no dependency on removed batch fetches.
 
-## Classificazione e Zero-Storage Audio
+## Classification and zero-storage audio
 
-La classificazione segue il principio **Zero-Storage** (D018, D028):
-1. `yt-dlp -j` risolve solo metadati e URL del video più affidabile (durata ±7 s, niente cover, live o remix non richiesti);
-2. `ffmpeg` legge tre finestre da 30 s (20/50/75%) con richieste range e scrive PCM in una pipe verso la RAM;
-3. **Essentia** misura BPM, chiave Camelot, LUFS e LRA e, con EffNet Discogs, generi, mood, voce/strumentale;
-4. **CLAP** (checkpoint musicale LAION, D027) produce l'embedding a 512 dimensioni per la similarità e i tag zero-shot del vocabolario;
-5. i buffer vengono liberati subito: nessun file audio tocca il disco, verificato dal test `test_zero_storage_end_to_end`.
+Classification follows the **zero-storage** principle (D018, D028):
+1. `yt-dlp -j` resolves only the metadata and URL of the most reliable video (duration ±7 s, no covers, lives or remixes that weren't asked for);
+2. `ffmpeg` reads three 30 s windows (20/50/75%) with range requests and writes PCM into a pipe to RAM;
+3. **Essentia** measures BPM, Camelot key, LUFS and LRA and, with EffNet Discogs, genres, moods and vocal/instrumental;
+4. **CLAP** (LAION music checkpoint, D027) produces the 512-dimension embedding for similarity and the vocabulary's zero-shot tags;
+5. buffers are freed at once: no audio file touches the disk, as the `test_zero_storage_end_to_end` test verifies.
 
-MERT e PENN restano fuori dalla v1 (D021). Benchmark: `docs/eval/audio-benchmark.md`.
+MERT and PENN stay out of v1 (D021). Benchmark: `docs/eval/audio-benchmark.md`.
 
-## Documentazione e Specifiche
-- `docs/ARCHITECTURE.md`: Architettura complessiva e specifiche dettagliate delle 3 pipeline.
-- `docs/AUTH.md`: Specifiche di autenticazione Spotify PKCE unificate (web flow e headless manual flow).
-- `docs/AUDIO_MODELS_STUDY.md`: Studio comparativo sui modelli di classificazione audio (Essentia, CLAP, MERT, PENN).
-- `docs/SCHEMA.md`: Schema relazionale del database SQLite.
-- `docs/DECISIONS.md`: Registro delle decisioni architetturali (ADR).
-- `docs/DEPLOYMENT.md`: Deploy, operazioni, sviluppo locale.
-- `docs/PRODUCTION_PLAN.md`: Piano di produzione e Definition of Done.
-- `CONTEXT.md`: Glossario del dominio e linguaggio comune (*Ubiquitous Language*).
+## Documentation and specs
+- `docs/ARCHITECTURE.md`: overall architecture and detailed specs of the 3 pipelines.
+- `docs/AUTH.md`: unified Spotify PKCE authentication (web flow and headless manual flow).
+- `docs/AUDIO_MODELS_STUDY.md`: comparative study of the audio classification models (Essentia, CLAP, MERT, PENN).
+- `docs/SCHEMA.md`: relational schema of the SQLite database.
+- `docs/DECISIONS.md`: architecture decision record (ADR).
+- `docs/DEPLOYMENT.md`: deployment, operations, local development.
+- `docs/PRODUCTION_PLAN.md`: production plan and Definition of Done.
+- `CONTEXT.md`: domain glossary and shared vocabulary (*Ubiquitous Language*).
+- `PRODUCT.md`, `DESIGN.md`: product brief and the "Cloakroom" design system.
 
-## Architettura proposta
+## Proposed architecture
 
 ```text
-Spotify Web API -> sync service -> database locale
-                                  |-> motore di classificazione
-                                  |-> coda proposte
-web app <-------------------------|-> revisione e conferma utente
-                                      -> applicatore modifiche Spotify
+Spotify Web API -> sync service -> local database
+                                  |-> classification engine
+                                  |-> proposal queue
+web app <-------------------------|-> user review and confirmation
+                                      -> Spotify change applier
 ```
 
-La web app puo iniziare come applicazione locale. Un deploy pubblico non e un
-requisito dell'MVP: prima servono OAuth, persistenza e un ciclo di revisione
-affidabile.
+The web app can start as a local application. A public deployment is not an MVP
+requirement: OAuth, persistence and a reliable review loop come first.
 
-## Esecuzione locale e Docker
+## Running locally and with Docker
 
-Vedi [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) per deploy, rete e sviluppo locale.
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for deployment, networking and local development.
 
-## Stato
+## Status
 
-Branch di rilascio `prod/v1` (piano: `docs/PRODUCTION_PLAN.md`).
+Release branch `prod/v1` (plan: `docs/PRODUCTION_PLAN.md`).
 
-- [x] M0 — Fondamenta: moduli, fake Spotify in-process, ruff, CI (backend, audio, frontend), pre-commit.
-- [x] M1 — Auth PKCE completa (web, manuale, `auth_cli.py`), refresh centralizzato, Compose su loopback, script Serve.
-- [x] M2 — Schema v1 congelato con migrazioni; campioni yt-dlp e output dei modelli. Campioni Spotify reali dopo H2.
-- [x] M3 — Sync incrementale (snapshot, cursore dei piaciuti) e apply sicuro con log dei conflitti.
-- [x] M4 — Pipeline audio zero-storage con Essentia e CLAP, worker in processo figlio (RSS < 2 GB).
-- [x] M5 — Matching con profili Target, valutazione leave-one-out: gate superato sul dataset sintetico e sui dati reali (59,0% top-1, 81,1% top-3 con l'80% delle tracce delle Target analizzate). Storia della misura in D035.
-- [x] M6 — Curation Board e Libreria da tastiera, Impostazioni, e2e Playwright, screenshot in `docs/ui/`.
-- [~] M7 — Go-live: container attivo su `debian` (healthy, solo `127.0.0.1:8090`), HTTPS via fallback `:8790` (D030). DoD in `docs/eval/go-live-2026-12-09.md`: 9/10 verificati, il punto 4 (sync reale nelle tabelle di run) attende H1/H2. Si chiude rieseguendo `scripts/verify-golive.sh`.
-- In attesa dell'utente: H1 (Client ID Spotify in `.env`), H2 (consenso OAuth), H3 (approvazione `svc:curator`).
+- [x] M0 — Foundations: modules, in-process Spotify fake, ruff, CI (backend, audio, frontend), pre-commit.
+- [x] M1 — Full PKCE auth (web, manual, `auth_cli.py`), centralized refresh, Compose on loopback, Serve script.
+- [x] M2 — Schema v1 frozen with migrations; yt-dlp samples and model outputs. Real Spotify samples after H2.
+- [x] M3 — Incremental sync (snapshots, Liked Songs cursor) and safe apply with a conflict log.
+- [x] M4 — Zero-storage audio pipeline with Essentia and CLAP, worker in a child process (RSS < 2 GB).
+- [x] M5 — Matching with Target profiles, leave-one-out evaluation: gate passed on the synthetic dataset and on real data (59.0% top-1, 81.1% top-3 with 80% of Target tracks analyzed). History of the measurement in D035.
+- [x] M6 — Keyboard-driven curation and Library, Settings, Playwright e2e, screenshots in `docs/ui/`. Since then the curation board has become the mobile-first swipe deck (branch `feat/deck-guardaroba`).
+- [~] M7 — Go-live: container running on `debian` (healthy, `127.0.0.1:8090` only), HTTPS through the `:8790` fallback (D030). DoD in `docs/eval/go-live-2026-12-09.md`: 9/10 verified; point 4 (a real sync in the run tables) waits for H1/H2. It closes by re-running `scripts/verify-golive.sh`.
+- Waiting on the user: H1 (Spotify Client ID in `.env`), H2 (OAuth consent), H3 (`svc:curator` approval).
 
-## Riferimenti
+## References
 
 - [Spotify Web API](https://developer.spotify.com/documentation/web-api)
-- [Spotify: playlist](https://developer.spotify.com/documentation/web-api/concepts/playlists)
-- [Migrazione Development Mode febbraio 2026](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
+- [Spotify: playlists](https://developer.spotify.com/documentation/web-api/concepts/playlists)
+- [February 2026 Development Mode migration](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
