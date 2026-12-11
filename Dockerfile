@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Spotify Curator — one container: FastAPI + in-process scheduler + audio worker child (D019, D029).
-# Models come from the named build context "models" (./.models, filled by backend/scripts/fetch_models.sh).
+# Stub — one container: FastAPI + in-process scheduler + audio worker child (D019, D029).
+# `docker compose up -d` builds everything, audio models included (downloaded once, then cached in a layer).
 
 FROM node:22-alpine AS frontend
 WORKDIR /web
@@ -18,7 +18,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
     NUMBA_CACHE_DIR=/tmp/numba XDG_CACHE_HOME=/tmp/cache
 WORKDIR /app
 RUN apt-get update \
- && if [ "$AUDIO" = "1" ]; then apt-get install -y --no-install-recommends ffmpeg; fi \
+ && if [ "$AUDIO" = "1" ]; then apt-get install -y --no-install-recommends ffmpeg curl; fi \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --create-home --shell /usr/sbin/nologin curator
 COPY backend/requirements.txt backend/requirements-audio.txt ./
@@ -31,8 +31,10 @@ RUN if [ "$AUDIO" = "1" ]; then HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 HF_HOME=
 BertTokenizer.from_pretrained('bert-base-uncased'); RobertaTokenizer.from_pretrained('roberta-base'); \
 BartTokenizer.from_pretrained('facebook/bart-base'); RobertaConfig.from_pretrained('roberta-base')"; fi
 ENV HF_HOME=/opt/hf
-COPY --from=models essentia /opt/models/essentia
-COPY --from=models laion/clap-music-slim.pt /opt/models/laion/clap-music-slim.pt
+# Essentia EffNet + heads (23 MB) and CLAP slimmed to 764 MB (backend/scripts/fetch_models.sh).
+COPY backend/scripts/fetch_models.sh backend/scripts/slim_clap.py /tmp/models-tools/
+RUN if [ "$AUDIO" = "1" ]; then CURATOR_MODELS_DIR=/opt/models PYTHON=python sh /tmp/models-tools/fetch_models.sh; fi \
+ && rm -rf /tmp/models-tools
 COPY backend ./backend
 COPY --from=frontend /web/dist ./static
 RUN mkdir -p /app/data && chown curator:curator /app/data && chmod -R a+rX /opt/models /opt/hf 2>/dev/null; true

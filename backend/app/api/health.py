@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from .. import auth
 from .deps import db_of, settings_of
 
 router = APIRouter()
@@ -14,8 +15,9 @@ router = APIRouter()
 @router.get("/api/health")
 def health(request: Request):
     settings = settings_of(request)
-    body: dict = {"status": "ok", "spotify": "configured" if settings.spotify_ready else "not_configured"}
+    body: dict = {"status": "ok"}
     try:
+        body["spotify"] = "configured" if auth.client_id(settings, db_of(request)) else "not_configured"
         with db_of(request).session() as db:
             body["db"] = {"ok": True, "schema_version": db.execute("PRAGMA user_version").fetchone()[0]}
             users = db.execute("SELECT spotify_id, expires_at, refresh_token IS NOT NULL AS refreshable FROM spotify_users").fetchall()

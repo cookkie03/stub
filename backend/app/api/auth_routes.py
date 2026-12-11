@@ -11,6 +11,23 @@ from .deps import db_of, settings_of
 router = APIRouter()
 
 
+class SpotifyApp(BaseModel):
+    client_id: str
+
+
+def web_redirect_uri(request: Request) -> str:
+    """The callback at the address the app is opened at, unless the environment pins one (D040).
+    Tailscale Serve terminates TLS and forwards plain HTTP, so *.ts.net is always https."""
+    pinned = settings_of(request).spotify_redirect_uri
+    if pinned:
+        return pinned
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    if host.split(":")[0].endswith(".ts.net"):
+        proto = "https"
+    return f"{proto}://{host}/auth/callback"
+
+
 class ManualComplete(BaseModel):
     session_token: str
     callback_url_or_code: str
@@ -19,9 +36,9 @@ class ManualComplete(BaseModel):
 @router.get("/auth/login")
 def login(request: Request):
     settings = settings_of(request)
-    if not settings.spotify_ready:
-        raise HTTPException(503, "Set SPOTIFY_CLIENT_ID in the .env file")
-    state, url = auth.start(settings, db_of(request), settings.spotify_redirect_uri, "web")
+    if not auth.client_id(settings, db_of(request)):
+        return RedirectResponse("/")  # the Connect screen asks for the Client ID
+    state, url = auth.start(settings, db_of(request), web_redirect_uri(request), "web")
     request.session["spotify_oauth_state"] = state
     return RedirectResponse(url)
 
@@ -78,7 +95,29 @@ def logout(request: Request) -> dict:
 def session(request: Request) -> dict:
     user = auth.load_user(db_of(request), request.session.get("spotify_id"))
     public = {k: user[k] for k in ("spotify_id", "display_name", "image_url", "updated_at")} if user else None
-    return {"configured": settings_of(request).spotify_ready, "user": public}
+    settings, db = settings_of(request), db_of(request)
+    source = auth.client_id_source(settings, db)
+    return {"configured": source is not None, "user": public, "spotify_app": {
+        "client_id": auth.client_id(settings, db) or None, "source": source,
+        "redirect_uri": web_redirect_uri(request), "manual_redirect_uri": settings.manual_redirect_uri}}
+
+
+def _anyone_connected(db) -> bool:
+    with db.session() as conn:
+        return conn.execute("SELECT 1 FROM spotify_users LIMIT 1").fetchone() is not None
+
+
+@router.put("/api/spotify-app")
+def set_spotify_app(body: SpotifyApp, request: Request) -> dict:
+    """Store the Client ID from the UI. Open until a first account connects (so a typo can be fixed);
+    afterwards only a logged-in session may change it."""
+    settings, db = settings_of(request), db_of(request)
+    source = auth.client_id_source(settings, db)
+    if source == "env":
+        raise HTTPException(409, "The Client ID is pinned by the SPOTIFY_CLIENT_ID environment variable")
+    if source and _anyone_connected(db) and not auth.load_user(db, request.session.get("spotify_id")):
+        raise HTTPException(401, "Log in to change the Client ID")
+    return {"client_id": auth.save_client_id(db, body.client_id)}
 
 
 @router.get("/api/profiles")

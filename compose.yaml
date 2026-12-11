@@ -6,18 +6,16 @@ services:
       context: .
       args:
         AUDIO: "${CURATOR_AUDIO_BUILD:-1}"
-      additional_contexts:
-        models: ./.models   # backend/scripts/fetch_models.sh
     image: stub:latest
     container_name: stub
     ports:
       - "127.0.0.1:8090:8000"
+    # No .env needed (D040): the Spotify Client ID is set on the Connect screen and the redirect URI
+    # follows the address Stub is opened at. A .env, if present, only overrides.
     env_file:
       - path: .env
         required: false
     environment:
-      CURATOR_PUBLIC_URL: "https://stub.your-tailnet.ts.net"
-      CURATOR_ALLOWED_HOSTS: "stub.your-tailnet.ts.net,debian.your-tailnet.ts.net,127.0.0.1,localhost"
       CURATOR_SCHEDULER: "1"
       CURATOR_AUDIO: "${CURATOR_AUDIO:-1}"
     volumes:

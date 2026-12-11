@@ -138,9 +138,19 @@
 .connect h1 { margin: 0 0 8px; font-size: 30px; font-weight: 800; font-stretch: 90%; letter-spacing: -0.02em; line-height: 1.05; }
 .connect > p { margin: 0 0 6px; max-width: 46ch; }
 .connect .cta { margin-top: 22px; text-decoration: none; }
-.connect code { font-size: 13px; overflow-wrap: anywhere; background: var(--raise); padding: 1px 5px; border-radius: 6px; }
+.connect code { font-family: inherit; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; background: var(--raise); padding: 1px 5px; border-radius: 6px; }
 .steps { margin: 12px 0 16px; padding-left: 20px; display: grid; gap: 8px; color: var(--muted); }
 .manual { width: 100%; margin-top: 22px; }
 .manual summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); font-weight: 600; cursor: pointer; }
 .manual .paste { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .manual .field { height: 44px; border-radius: 999px; border: 2px solid var(--text); padding: 0 16px; }
+.copyable { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
+.copyable code { flex: 1; min-width: 0; color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; padding: 6px 10px; border-radius: 10px; }
+.copyable .copy { flex: none; min-height: 36px; padding: 0 12px; font-size: 13px; position: relative; }
+.copyable .copy::before { content: ''; position: absolute; inset: -4px 0; }
+.app-form { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.app-form label { grid-column: 1 / -1; font-weight: 700; font-size: 14px; }
+.app-form .field { height: 48px; border-radius: 999px; border: 2px solid var(--text); background: var(--panel); padding: 0 16px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.app-form .btn { min-height: 48px; }
+.app-details { margin-top: 8px; }
+.app-details > p { margin: 4px 0 12px; }

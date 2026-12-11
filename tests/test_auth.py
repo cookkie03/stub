@@ -30,11 +30,52 @@ def test_login_redirect_has_pkce_and_minimal_scopes(client):
     assert "user-read-email" not in scopes and "user-top-read" not in scopes
 
 
-def test_login_unconfigured_returns_503(client, app):
+def _unpinned(app):
     from dataclasses import replace
 
-    app.state.settings = replace(app.state.settings, spotify_client_id="")
-    assert client.get("/auth/login", follow_redirects=False).status_code == 503
+    app.state.settings = replace(app.state.settings, spotify_client_id="", spotify_redirect_uri="")
+
+
+def test_login_without_client_id_goes_to_connect(client, app):
+    _unpinned(app)
+    response = client.get("/auth/login", follow_redirects=False)
+    assert response.status_code == 307 and response.headers["location"] == "/"
+    assert client.get("/api/session").json()["configured"] is False
+
+
+def test_client_id_set_from_the_ui(client, app):
+    """D040: first run stores the Client ID; the redirect follows the address the app is opened at."""
+    _unpinned(app)
+    assert client.put("/api/spotify-app", json={"client_id": "not-an-id"}).status_code == 400
+    assert client.put("/api/spotify-app", json={"client_id": "A" * 32}).status_code == 200
+    body = client.get("/api/session").json()
+    assert body["configured"] and body["spotify_app"] == {"client_id": "a" * 32, "source": "app",
+        "redirect_uri": "http://testserver/auth/callback", "manual_redirect_uri": app.state.settings.manual_redirect_uri}
+    location = client.get("/auth/login", follow_redirects=False).headers["location"]
+    assert parse_qs(urlparse(location).query)["client_id"] == ["a" * 32]
+    # A typo can be fixed until someone connects.
+    assert client.put("/api/spotify-app", json={"client_id": "b" * 32}).status_code == 200
+
+
+def test_client_id_locked_after_connect(logged_in, app):
+    from fastapi.testclient import TestClient
+
+    _unpinned(app)
+    assert logged_in.put("/api/spotify-app", json={"client_id": "c" * 32}).status_code == 200
+    stranger = TestClient(app, headers=dict(logged_in.headers))
+    stranger.cookies.clear()
+    assert stranger.put("/api/spotify-app", json={"client_id": "d" * 32}).status_code == 401
+
+
+def test_client_id_pinned_by_env(client):
+    assert client.put("/api/spotify-app", json={"client_id": "e" * 32}).status_code == 409
+
+
+def test_redirect_on_tailscale_is_https(client, app):
+    _unpinned(app)
+    client.put("/api/spotify-app", json={"client_id": "f" * 32})
+    body = client.get("/api/session", headers={"host": "stub.example.ts.net"}).json()
+    assert body["spotify_app"]["redirect_uri"] == "https://stub.example.ts.net/auth/callback"
 
 
 def test_callback_rejects_wrong_state(client, fake):

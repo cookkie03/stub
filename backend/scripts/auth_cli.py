@@ -21,11 +21,11 @@ from backend.app.db import Database  # noqa: E402
 
 def main(argv: list[str] | None = None, read=input, write=print) -> int:
     settings = load_settings()
-    if not settings.spotify_ready:
-        write("SPOTIFY_CLIENT_ID missing: add it to the .env file and restart.")
-        return 2
     database = Database(settings.db_path)
     database.initialize()
+    if not auth.client_id(settings, database):
+        write("No Spotify Client ID yet: open Stub in the browser and add it on the Connect screen.")
+        return 2
     state, url = auth.start(settings, database, settings.manual_redirect_uri, "manual")
     write("1. Open this link and accept:\n\n" + url + "\n")
     write(f"2. The browser will land on {settings.manual_redirect_uri}?code=… (a page error there is expected).")
