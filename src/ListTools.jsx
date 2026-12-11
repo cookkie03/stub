@@ -114,6 +114,7 @@ export function ListTools({ list, sorts, filters = {}, placeholder = 'Filter', c
         {spec.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>)}
     {compact && !list.active ? null : <span className="lt-count num faint">{list.active ? `${shown.toLocaleString('en-US')} / ${all.toLocaleString('en-US')}` : all.toLocaleString('en-US')}
-      {list.active ? <button type="button" className="lt-reset" onClick={list.reset} aria-label="Clear filters">×</button> : null}</span>}
+      {list.active ? <button type="button" className="lt-reset" onClick={list.reset} aria-label="Clear filters">
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg></button> : null}</span>}
   </div>
 }

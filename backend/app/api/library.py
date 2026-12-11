@@ -231,7 +231,9 @@ def apply(request: Request) -> dict:
 def conflicts(request: Request, limit: int = 100) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
-        rows = db.execute("SELECT * FROM sync_conflicts_log WHERE spotify_user_id=? ORDER BY id DESC LIMIT ?", (uid, limit)).fetchall()
+        rows = db.execute("""SELECT c.*, t.title, t.artists, p.name AS playlist_name FROM sync_conflicts_log c
+                             LEFT JOIN tracks t ON t.id = c.track_id LEFT JOIN playlists p ON p.id = c.playlist_id
+                             WHERE c.spotify_user_id=? ORDER BY c.id DESC LIMIT ?""", (uid, limit)).fetchall()
     return {"conflicts": [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]}
 
 

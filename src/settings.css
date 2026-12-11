@@ -11,24 +11,27 @@
 
 /* List tools, Cloakroom: a search pill, pill selects, ink segments. */
 .listtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
-.listtools .field { height: 40px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--panel); padding: 0 14px; font-weight: 600; }
+.listtools .field { height: 44px; border-radius: 999px; border: 2px solid var(--text); background: var(--panel); padding: 0 16px; font-size: 16px; font-weight: 600; }
+.listtools select.field { font-weight: 700; }
 .listtools .field:focus-visible { border-color: var(--text); }
 .listtools .lt-search { flex: 1 1 220px; min-width: 0; }
 .listtools .lt-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .listtools .lt-sort { display: inline-flex; }
 .listtools .lt-sort select { border-radius: 999px 0 0 999px; max-width: 160px; }
-.listtools .lt-dir { height: 40px; min-height: 40px; width: 40px; padding: 0; justify-content: center; border-radius: 0 999px 999px 0; margin-left: -1.5px; }
+.listtools .lt-sort select { border-right-width: 1px; }
+.listtools .lt-dir { height: 44px; min-height: 44px; width: 44px; padding: 0; justify-content: center; border: 2px solid var(--text); border-left-width: 1px; border-radius: 0 999px 999px 0; margin-left: 0; color: var(--text); }
 .listtools .lt-select { max-width: 190px; }
 .listtools .lt-count { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .listtools .lt-reset {
-  display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--text); color: var(--bg); font-size: 15px; line-height: 1;
+  position: relative; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--text); color: var(--bg);
 }
+.listtools .lt-reset::before { content: ''; position: absolute; inset: -6px; } /* 44px hit area */
 .listtools.compact .lt-search { flex-basis: 100%; }
 .listtools.compact .lt-sort, .listtools.compact .lt-select { flex: 1; }
 .listtools.compact .lt-sort select, .listtools.compact .lt-select { flex: 1; max-width: none; }
 .segmented { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--raise); }
 .segmented button {
-  min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 700; font-size: 14px;
+  min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 700; font-size: 14px;
   transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 .segmented button.on { background: var(--text); color: var(--bg); }
@@ -41,12 +44,10 @@
   background: var(--panel); border-radius: 16px; box-shadow: 0 1px 0 rgba(18, 18, 18, 0.06);
 }
 .pl-id { grid-area: id; min-width: 0; display: grid; gap: 3px; }
-.pl-id.banded { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; }
-.pl-id.banded > :not(.pl-band) { grid-column: 2; }
-.pl-band { grid-row: 1 / span 2; align-self: center; width: 10px; height: 30px; border-radius: 5px; }
+.pl-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pl-band { flex: none; width: 22px; height: 12px; border-radius: 6px; } /* the wristband swatch, as on the deck */
 .pl-id b { font-size: 15px; font-weight: 800; }
-.pl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 14px; }
-.pl-meta > span + span:not(.badge)::before { content: '·'; margin-right: 8px; color: var(--faint); }
+.pl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--muted); font-size: 14px; }
 .pl-count { grid-area: count; display: grid; justify-items: end; gap: 1px; color: var(--muted); font-size: 14px; }
 .pl-count > .num { color: var(--text); font-size: 26px; line-height: 1; }
 .pl-count .pending { color: var(--text); font-weight: 700; }
@@ -92,9 +93,11 @@
   transition: background 160ms var(--ease-out), color 160ms var(--ease-out), transform 140ms var(--ease-out);
 }
 .vocab .chip:active { transform: scale(0.96); }
+.vocab .chip { position: relative; }
+.vocab .chip::before { content: ''; position: absolute; inset: -4px 0; } /* 44px hit area */
 .vocab .chip.off { border: 1.5px dashed var(--line-strong); background: transparent; color: var(--faint); text-decoration: line-through; }
 .add-tag { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-top: 4px; }
-.add-tag .field { height: 44px; border-radius: 12px; border: 1.5px solid var(--line-strong); background: var(--panel); padding: 0 14px; font-weight: 600; }
+.add-tag .field { height: 44px; border-radius: 999px; border: 2px solid var(--text); background: var(--panel); padding: 0 14px; font-weight: 600; }
 .add-tag .field:focus-visible { border-color: var(--text); outline-offset: 1px; }
 .add-tag .prompt { grid-column: 1 / -1; }
 .add-tag .btn { grid-column: 1 / -1; min-height: 48px; justify-content: center; }
@@ -132,7 +135,7 @@
 
 /* Connect: the cloakroom counter before the first night. */
 .connect { width: min(440px, 100%); margin: 0 auto; padding: 40px 20px calc(40px + env(safe-area-inset-bottom)); display: grid; align-content: start; justify-items: start; }
-.connect-stub { margin-bottom: 26px; filter: drop-shadow(0 22px 22px rgba(18, 18, 18, 0.18)); transform: rotate(-4deg); }
+.connect-stub { margin-bottom: 26px; transform: rotate(-4deg); }
 .connect h1 { margin: 0 0 8px; font-size: 30px; font-weight: 800; font-stretch: 90%; letter-spacing: -0.02em; line-height: 1.05; }
 .connect > p { margin: 0 0 6px; max-width: 46ch; }
 .connect .cta { margin-top: 22px; text-decoration: none; }
@@ -141,4 +144,4 @@
 .manual { width: 100%; margin-top: 22px; }
 .manual summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); font-weight: 600; cursor: pointer; }
 .manual .paste { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.manual .field { height: 44px; border-radius: 12px; border: 1.5px solid var(--line-strong); padding: 0 12px; }
+.manual .field { height: 44px; border-radius: 999px; border: 2px solid var(--text); padding: 0 16px; }

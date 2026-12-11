@@ -146,7 +146,7 @@ kbd {
 /* ---------- responsive ---------- */
 @media (max-width: 760px) {
   body { font-size: 14px; }
-  .topbar { gap: 12px; padding: 0 12px; overflow-x: auto; }
+  .topbar { gap: 12px; min-height: 48px; padding: 4px 12px; overflow-x: auto; }
   .brand span, .status .long, .status > span + span { display: none; }
   .status { gap: 10px; white-space: nowrap; flex: none; }
   .tabs a { padding: 0 8px; }
