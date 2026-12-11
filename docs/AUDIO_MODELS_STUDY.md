@@ -1,30 +1,30 @@
-# Studio Ex-Ante: Classificazione Audio Multi-Modello & Pipeline Effimera
+# Ex-Ante Study: Multi-Model Audio Classification & Ephemeral Pipeline
 
-> **Decisione v1: D021** (Essentia + CLAP; MERT e PENN solo dopo il benchmark di matching).
+> **v1 decision: D021** (Essentia + CLAP; MERT and PENN only after the matching benchmark).
 
-Documento di ricerca, analisi comparativa e progettazione architetturale per la **Pipeline 2** di **Spotify Curator**: arricchimento acustico e semantico senza memorizzazione dei file audio su disco.
+Research, comparative analysis and architecture design for **Pipeline 2** of **Spotify Curator**: acoustic and semantic enrichment without storing audio files on disk.
 
 ---
 
-## 1. Il Paradigma "Zero Storage" (Streaming Audio Effimero)
+## 1. The "Zero Storage" Paradigm (Ephemeral Audio Streaming)
 
-### 1.1 Perché "Zero Storage"?
-La memorizzazione locale di file musicali presenta svantaggi critici:
-- **Consumo disco**: 10.000 brani in formato compresso (MP3/AAC a 320 kbps) richiederebbero oltre 100 GB; in formato WAV/FLAC non compresso, oltre 500 GB.
-- **Copyright e privacy**: scaricare e trattenere copie permanenti di file musicali da piattaforme terze solleva problematiche legali e normative.
-- **Manutenibilità**: la gestione del ciclo di vita dei file (pulizia, ridondanza, corruzione del filesystem) introduce complessità non necessaria.
+### 1.1 Why "zero storage"?
+Storing music files locally has critical drawbacks:
+- **Disk use**: 10,000 tracks in a compressed format (MP3/AAC at 320 kbps) would need over 100 GB; uncompressed WAV/FLAC, over 500 GB.
+- **Copyright and privacy**: downloading and keeping permanent copies of music files from third-party platforms raises legal and regulatory issues.
+- **Maintainability**: managing the files' lifecycle (cleanup, redundancy, filesystem corruption) adds needless complexity.
 
-### 1.2 Architettura della Pipeline Effimera (`yt-dlp` -> RAM -> Modelli -> Scarto)
-La traccia audio non tocca mai lo storage permanente (SSD/HDD):
-1. **Risoluzione URL**: tramite metadati Spotify (`ISRC`, artista, titolo, durata), `yt-dlp` individua la corrispondenza più affidabile su YouTube Music o YouTube.
-2. **Streaming in Pipe UNIX**: `yt-dlp` invia il flusso audio compresso sullo `stdout` (`-o -`).
-3. **Decodifica in Memoria (FFmpeg)**: un processo `ffmpeg` riceve lo stream via pipe e decodifica l'audio in raw PCM (16-bit o float32, mono, ricampionato a 16.000 Hz o 22.050 Hz, sample rate standard per i modelli deep learning).
-4. **Segmentazione Ottimizzata (Smart Windowing)**: per evitare di processare 5-8 minuti di brano, la pipe estrae **3 segmenti di 30 secondi**:
-   - Intro/costruzione (a ~20% della durata);
-   - Drop/climax centrale (a ~50% della durata o nel punto di massima intensità RMS);
-   - Sviluppo finale (a ~75% della durata).
-5. **In-Memory Buffer / shm**: i dati risiedono unicamente in un buffer NumPy o transitoriamente su un ramdisk POSIX (`/dev/shm` o `tempfile.TemporaryDirectory` con cleanup garantito in blocco `try...finally`).
-6. **Estrazione Feature & Distruzione**: non appena i modelli hanno generato le feature scalari, i tag di classificazione e gli embeddings vettoriali, la memoria viene immediatamente deallocata.
+### 1.2 Ephemeral pipeline architecture (`yt-dlp` -> RAM -> models -> discard)
+The audio track never touches permanent storage (SSD/HDD):
+1. **URL resolution**: from Spotify metadata (`ISRC`, artist, title, duration), `yt-dlp` finds the most reliable match on YouTube Music or YouTube.
+2. **Streaming through a UNIX pipe**: `yt-dlp` sends the compressed audio stream to `stdout` (`-o -`).
+3. **In-memory decoding (FFmpeg)**: an `ffmpeg` process receives the stream through the pipe and decodes it to raw PCM (16-bit or float32, mono, resampled to 16,000 Hz or 22,050 Hz, standard sample rates for deep learning models).
+4. **Smart windowing**: to avoid processing 5–8 minutes of track, the pipe extracts **3 segments of 30 seconds**:
+   - intro/build (at ~20% of the duration);
+   - central drop/climax (at ~50% of the duration, or at the point of maximum RMS intensity);
+   - final development (at ~75% of the duration).
+5. **In-memory buffer / shm**: the data lives only in a NumPy buffer, or briefly on a POSIX ramdisk (`/dev/shm` or `tempfile.TemporaryDirectory` with cleanup guaranteed in a `try...finally` block).
+6. **Feature extraction & destruction**: as soon as the models have produced the scalar features, classification tags and vector embeddings, the memory is freed immediately.
 
 ```text
 [Spotify Track Metadata] -> [yt-dlp (URL resolver)]
@@ -45,111 +45,111 @@ La traccia audio non tocca mai lo storage permanente (SSD/HDD):
                                      v
                         [SQLite Database (curator.db)]
                                      |
-                      (Distruzione immediata del buffer)
+                      (buffer destroyed immediately)    
 ```
 
 ---
 
-## 2. Studio Comparativo dei Modelli e Algoritmi di Classificazione
+## 2. Comparative Study of Classification Models and Algorithms
 
-Per identificare il maggior numero di tag rilevanti per la curation (tecnici, mood, genere, sensazioni), sono stati analizzati i seguenti sistemi:
+To find as many tags relevant to curation as possible (technical, mood, genre, feel), these systems were analyzed:
 
 ### 2.1 Essentia & Essentia-TensorFlow (MTG Barcelona)
-- **Ruolo**: Spina dorsale deterministica per feature acustiche e classificazione standard.
-- **Caratteristiche**: Libreria C++ con binding Python altamente ottimizzata per CPU.
-- **Metriche estratte**:
-  - `BPM & Beat Position`: Algoritmo `RhythmExtractor2013` (stima accurata di tempo e confidenza ritmica).
-  - `Key & Scale`: `KeyExtractor` con notazione standard e Camelot Wheel (es. *8A / A minor*), essenziale per il mixing armonico.
-  - `Loudness EBU R128`: Loudness integrata in LUFS e Loudness Range (LRA), indicatore di compressione dinamica.
-  - `Spectral Energy & Danceability`: Calcolo di danceability, acousticness, valence, e distribuzione frequenziale.
-- **Modelli Pre-Addestrati (TensorFlow / ONNX)**:
-  - *discogs-effnet*: oltre 400 tag di generi e stili musicali da Discogs.
-  - *mood_happy, mood_sad, mood_relaxed, mood_aggressive, mood_party*: probabilità per ciascuna dimensione affettiva.
-  - *danceability & voice_instrumental*: classificazione binaria robusta.
-- **Valutazione di Idoneità**: **Indispensabile (Tier 1)**. Bassissimo consumo di CPU, esecuzione sub-secondo per traccia, zero dipendenze da GPU.
+- **Role**: the deterministic backbone for acoustic features and standard classification.
+- **Characteristics**: a C++ library with Python bindings, highly optimized for CPU.
+- **Metrics extracted**:
+  - `BPM & Beat Position`: the `RhythmExtractor2013` algorithm (accurate tempo estimate and rhythmic confidence).
+  - `Key & Scale`: `KeyExtractor` with standard notation and the Camelot wheel (e.g. *8A / A minor*), essential for harmonic mixing.
+  - `Loudness EBU R128`: integrated loudness in LUFS and Loudness Range (LRA), an indicator of dynamic compression.
+  - `Spectral Energy & Danceability`: danceability, acousticness, valence and frequency distribution.
+- **Pretrained models (TensorFlow / ONNX)**:
+  - *discogs-effnet*: over 400 Discogs genre and style tags.
+  - *mood_happy, mood_sad, mood_relaxed, mood_aggressive, mood_party*: a probability per affective dimension.
+  - *danceability & voice_instrumental*: robust binary classification.
+- **Fit**: **Indispensable (Tier 1)**. Very low CPU use, sub-second per track, no GPU dependency.
 
 ### 2.2 CLAP (Contrastive Language-Audio Pretraining — LAION / Microsoft)
-- **Ruolo**: Zero-Shot Semantic Audio Tagging (il modello chiave per tag arbitrari, mood e sensazioni).
-- **Come funziona**: Architettura dual-encoder addestrata con loss contrastiva. Mappa l'audio e il linguaggio naturale in un unico spazio di embedding vettoriale a 512 dimensioni.
-- **Perché è rivoluzionario per Spotify Curator**:
-  - Non richiede di addestrare una rete per ogni nuovo tag.
-  - Permette di interrogare il brano con stringhe testuali descrittive arbitrarie, ad esempio:
+- **Role**: zero-shot semantic audio tagging (the key model for arbitrary tags, moods and feel).
+- **How it works**: a dual-encoder architecture trained with a contrastive loss. It maps audio and natural language into one 512-dimension embedding space.
+- **Why it changes things for Spotify Curator**:
+  - No network has to be trained for each new tag.
+  - A track can be queried with arbitrary descriptive text, for example:
     - *"melodic techno with dark emotional synth lead"*
     - *"2014 golden era progressive house festival anthem"*
     - *"warm ambient sunset chillout with organic percussion"*
     - *"peak-time club bass house groove"*
-  - Calcola la *cosine similarity* tra l'embedding audio della traccia e l'embedding testuale dei tag definiti nelle playlist Target.
-- **Valutazione di Idoneità**: **Cardine (Tier 2)**. Consente di definire liberamente qualunque tag di sensazione o contesto nella web app e calcolare istantaneamente l'affinità con la traccia.
+  - It computes the *cosine similarity* between the track's audio embedding and the text embedding of the tags defined on the Target playlists.
+- **Fit**: **Cornerstone (Tier 2)**. Any feel or context tag can be defined freely in the web app and its affinity with the track computed instantly.
 
 ### 2.3 MERT (Music Understanding and Representation with Transformers)
-- **Ruolo**: Embeddings acustici densi per clustering e similarità musicale profonda.
-- **Caratteristiche**: Modello acustico autoregressivo e masked-language transformer (da 95M a 330M parametri) addestrato su milioni di tracce musicali.
-- **Output**: Vettore di embedding da 768 o 1024 dimensioni per traccia.
-- **Applicazione in Curator**:
-  - Consente la ricerca dei brani più simili per vicinanza vettoriale (*k-NN* tramite Euclidean o Cosine distance).
-  - Rileva cluster naturali di brani nella libreria personale per proporre nuove playlist o raggruppamenti coerenti.
-- **Valutazione di Idoneità**: **Complementare (Tier 3)**. Ideale per la feature di "Trova brani simili per timbro e struttura".
+- **Role**: dense acoustic embeddings for clustering and deep musical similarity.
+- **Characteristics**: an autoregressive acoustic model and masked-language transformer (95M to 330M parameters) trained on millions of music tracks.
+- **Output**: a 768- or 1024-dimension embedding vector per track.
+- **Use in Curator**:
+  - Find the most similar tracks by vector proximity (*k-NN* with Euclidean or cosine distance).
+  - Detect natural clusters of tracks in the personal library to propose new playlists or coherent groupings.
+- **Fit**: **Complementary (Tier 3)**. Ideal for a "find tracks similar in timbre and structure" feature.
 
 ### 2.4 PENN (Pitch Estimating Neural Networks)
-- **Ruolo**: Stima neurale del pitch ($f_0$) e analisi vocale ad altissima risoluzione.
-- **Caratteristiche**: Rete neurale specializzata nella rilevazione della frequenza fondamentale temporale e della periodicità armonica (voicing).
-- **Applicazione in Curator**:
-  - Distinzione netta tra brani puramente strumentali, brani con campionamenti vocali sporadici (vocal chops) e brani con linea vocale dominante/cantato continuo.
-  - Identificazione del profilo di registro vocale (tessitura melodica) e stabilità dell'intonazione.
-- **Valutazione di Idoneità**: **Specializzato (Tier 4)**. Da eseguire in combinazione con l'analisi vocale per arricchire i tag di tipo `vocal-heavy`, `instrumental-drop`, `melodic-lead`.
+- **Role**: neural pitch estimation ($f_0$) and very high-resolution vocal analysis.
+- **Characteristics**: a neural network specialized in detecting the fundamental frequency over time and harmonic periodicity (voicing).
+- **Use in Curator**:
+  - Clearly separate purely instrumental tracks, tracks with sporadic vocal samples (vocal chops) and tracks with a dominant vocal line / continuous singing.
+  - Identify the vocal register profile (melodic tessitura) and pitch stability.
+- **Fit**: **Specialist (Tier 4)**. To run together with vocal analysis to enrich tags such as `vocal-heavy`, `instrumental-drop`, `melodic-lead`.
 
 ### 2.5 MusicNN / Musly
-- **Ruolo**: Auto-tagging rapido e leggero per architetture a basso consumo di risorse.
-- **Applicazione**: Ottimo fallback quando le risorse computazionali su un container Debian sono vincolate a 1 core CPU e 1 GB RAM.
+- **Role**: fast, lightweight auto-tagging for low-resource setups.
+- **Use**: a good fallback when a Debian container is limited to 1 CPU core and 1 GB of RAM.
 
 ---
 
-## 3. Matrice Comparativa dei Modelli
+## 3. Model Comparison Matrix
 
-| Modello | Specializzazione Primaria | Tipo di Output | Consumo RAM | Tempo Inferenza (CPU, 30s) | Ruolo nel Sistema |
+| Model | Primary specialization | Output type | RAM use | Inference time (CPU, 30 s) | Role in the system |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Essentia Core** | BPM, Chiave musicale, LUFS, Dinamica | Valori numerici / categorici | < 50 MB | ~0.1 - 0.3 s | **Base imprescindibile (Tier 1)** |
-| **Essentia TF (EffNet)** | Generi musicali, Mood standard | Probabilità per 400+ tag | ~200 MB | ~0.5 - 1.0 s | **Tagging standard (Tier 1)** |
-| **CLAP (LAION/MS)** | Tagging zero-shot da prompt libero | Similarity score su testo / Vettore 512d | ~400 MB | ~1.5 - 3.0 s | **Tagging semantico & mood (Tier 2)** |
-| **MERT (v1-95M)** | Rappresentazione e affinità musicale | Vettore embedding 768d | ~600 MB | ~2.0 - 4.0 s | **Clustering & similarità (Tier 3)** |
-| **PENN** | Pitch $f_0$, Voicing, Melodia vocale | Curva $f_0$, presenza vocale | ~150 MB | ~0.8 - 1.5 s | **Analisi vocale / melodica (Tier 4)** |
+| **Essentia Core** | BPM, musical key, LUFS, dynamics | Numeric / categorical values | < 50 MB | ~0.1 - 0.3 s | **Essential base (Tier 1)** |
+| **Essentia TF (EffNet)** | Music genres, standard moods | Probabilities for 400+ tags | ~200 MB | ~0.5 - 1.0 s | **Standard tagging (Tier 1)** |
+| **CLAP (LAION/MS)** | Zero-shot tagging from free prompts | Similarity score on text / 512d vector | ~400 MB | ~1.5 - 3.0 s | **Semantic & mood tagging (Tier 2)** |
+| **MERT (v1-95M)** | Musical representation and affinity | 768d embedding vector | ~600 MB | ~2.0 - 4.0 s | **Clustering & similarity (Tier 3)** |
+| **PENN** | Pitch $f_0$, voicing, vocal melody | $f_0$ curve, vocal presence | ~150 MB | ~0.8 - 1.5 s | **Vocal / melodic analysis (Tier 4)** |
 
 ---
 
-## 4. Architettura di Estrazione Multilivello (Tiered Execution)
+## 4. Tiered Extraction Architecture
 
-Per garantire reattività dell'interfaccia e scalabilità dell'elaborazione in background:
+To keep the interface responsive and the background processing scalable:
 
-1. **Livello 1 — Analisi Immediata (Essentia Core + EffNet)**:
-   - Durata: < 1.5 secondi per traccia.
-   - Fornisce subito BPM, Camelot Key, Loudness, Energy e i macro-generi.
-   - Rende la traccia immediatamente ordinabile e filtrabile nel database.
-2. **Livello 2 — Classificazione Semantica (CLAP Zero-Shot)**:
-   - Viene calcolata la similarità dell'audio con i tag specifici definiti nelle playlist Target dell'utente (es. `festival-mainstage`, `groove-club`, `slow-burn`, `sunset-vibes`, `dark-hypnotic`).
-   - I tag che superano la soglia di confidenza (es. > 0.65) vengono salvati nella tabella `track_tags`.
-3. **Livello 3 — Embedding Globale (MERT / CLAP Audio Vector)**:
-   - Generazione dell'embedding compresso memorizzato come BLOB SQLite per abilitare il motore di raccomandazione interno e similarity search.
-4. **Livello 4 — Profilo Vocale/Melodico (PENN, su richiesta o per tracce con voce rilevata)**:
-   - Rilevazione accurata della linea melodica e quantificazione della componente vocale.
-
----
-
-## 5. Schema di Persistenza delle Feature (Zero Audio Files)
-
-Fonte unica: [`docs/SCHEMA.md`](SCHEMA.md). Le feature vanno in `track_audio_features` (colonna `camelot_key`), i tag in `track_tags`, gli embedding in `track_embeddings`. Nessun file `.mp3`, `.wav` o `.m4a` resta sul filesystem.
+1. **Tier 1 — Immediate analysis (Essentia Core + EffNet)**:
+   - Duration: < 1.5 seconds per track.
+   - Provides BPM, Camelot key, loudness, energy and macro-genres right away.
+   - Makes the track sortable and filterable in the database immediately.
+2. **Tier 2 — Semantic classification (CLAP zero-shot)**:
+   - The audio's similarity with the specific tags defined on the user's Target playlists is computed (e.g. `festival-mainstage`, `groove-club`, `slow-burn`, `sunset-vibes`, `dark-hypnotic`).
+   - Tags above the confidence threshold (e.g. > 0.65) are saved in the `track_tags` table.
+3. **Tier 3 — Global embedding (MERT / CLAP audio vector)**:
+   - The compressed embedding is generated and stored as an SQLite BLOB to power the internal recommendation engine and similarity search.
+4. **Tier 4 — Vocal/melodic profile (PENN, on demand or for tracks with detected vocals)**:
+   - Accurate detection of the melodic line and quantification of the vocal component.
 
 ---
 
-## 6. Piano di Implementazione Graduale
+## 5. Feature Persistence Schema (Zero Audio Files)
 
-1. **Fase 2.1 — Ingestion Stream yt-dlp**:
-   - Creazione del modulo Python `audio_streamer.py` con piping diretto `yt-dlp` -> `ffmpeg` in memoria.
-   - Benchmark di tempo di acquisizione e consumo di RAM.
-2. **Fase 2.2 — Modulo Essentia Core**:
-   - Integrazione di BPM, Camelot Key, LUFS ed Energy extraction.
-   - Memorizzazione in `track_audio_features`.
-3. **Fase 2.3 — Zero-Shot CLAP Tagging**:
-   - Implementazione dell'interfaccia di scoring CLAP con modelli quantizzati ONNX per inferenza CPU ultra-veloce.
-   - Matching automatico contro i tag delle playlist Target configurate.
-4. **Fase 2.4 — Integrazione MERT & PENN**:
-   - Calcolo embeddings densi per clustering e arricchimento vocale specialistico.
+Single source: [`docs/SCHEMA.md`](SCHEMA.md). Features go in `track_audio_features` (column `camelot_key`), tags in `track_tags`, embeddings in `track_embeddings`. No `.mp3`, `.wav` or `.m4a` file stays on the filesystem.
+
+---
+
+## 6. Gradual Implementation Plan
+
+1. **Phase 2.1 — yt-dlp stream ingestion**:
+   - Build the Python module `audio_streamer.py` with direct in-memory `yt-dlp` -> `ffmpeg` piping.
+   - Benchmark acquisition time and RAM use.
+2. **Phase 2.2 — Essentia Core module**:
+   - Integrate BPM, Camelot key, LUFS and energy extraction.
+   - Store in `track_audio_features`.
+3. **Phase 2.3 — Zero-shot CLAP tagging**:
+   - Implement the CLAP scoring interface with quantized ONNX models for very fast CPU inference.
+   - Automatic matching against the tags of the configured Target playlists.
+4. **Phase 2.4 — MERT & PENN integration**:
+   - Compute dense embeddings for clustering and specialist vocal enrichment.
