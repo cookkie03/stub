@@ -87,7 +87,7 @@ function App() {
 
   return <div className="shell">
     <header className="topbar">
-      <div className="brand"><Logo /><span>Curator</span></div>
+      <div className="brand"><Logo /><span>Stub</span></div>
       <nav className="tabs" aria-label="Sections">
         {TABS.map(([id, label]) => <a key={id} href={`#${id}`} className={route === id ? 'on' : ''} aria-current={route === id ? 'page' : undefined}>{label}</a>)}
       </nav>

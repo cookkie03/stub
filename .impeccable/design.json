@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-10T16:05:36+00:00",
-  "title": "Design System: Curator",
+  "title": "Design System: Stub",
   "extensions": {
     "colorMeta": {
       "ink": {
@@ -571,7 +571,7 @@
   ],
   "narrative": {
     "northStar": "The Night-Out Cloakroom",
-    "overview": "Curator is a cloakroom counter for tracks. The ground is Tyvek white, the action colour is ink, and every Target playlist wears one wristband hue for life. Approving a track snaps its band shut and sends the card into the stub pile, where it becomes one more numbered stub; rejecting stamps it \"Rejected\"; at the end of the session the counter shows claim tickets grouped by Target, and one confirm writes them to Spotify. The look borrows from club-night ephemera (wristbands, clasps, perforated stubs, serial numbers, rubber stamps), never from a streaming or dating app.\n\nThe system is light because the app is used outdoors, one-handed, on a phone in daylight. Density is low and the hierarchy is blunt: one card, one band, one bottom zone of thumb-sized buttons. Type is a single variable family (Archivo) that does its work through the width axis: wide for the wordmark, condensed for numerals and Target names, normal for reading. Motion follows the finger 1:1 and hands over to velocity-seeded springs; nothing a gesture touches runs on keyframes.\n\nIt replaces the earlier dark \"mixing desk\" look, and it rejects the dark card stack with one neon accent and a heart button, Spotify green, and any imitation of Tinder.",
+    "overview": "Stub is a cloakroom counter for tracks. The ground is Tyvek white, the action colour is ink, and every Target playlist wears one wristband hue for life. Approving a track snaps its band shut and sends the card into the stub pile, where it becomes one more numbered stub; rejecting stamps it \"Rejected\"; at the end of the session the counter shows claim tickets grouped by Target, and one confirm writes them to Spotify. The look borrows from club-night ephemera (wristbands, clasps, perforated stubs, serial numbers, rubber stamps), never from a streaming or dating app.\n\nThe system is light because the app is used outdoors, one-handed, on a phone in daylight. Density is low and the hierarchy is blunt: one card, one band, one bottom zone of thumb-sized buttons. Type is a single variable family (Archivo) that does its work through the width axis: wide for the wordmark, condensed for numerals and Target names, normal for reading. Motion follows the finger 1:1 and hands over to velocity-seeded springs; nothing a gesture touches runs on keyframes.\n\nIt replaces the earlier dark \"mixing desk\" look, and it rejects the dark card stack with one neon accent and a heart button, Spotify green, and any imitation of Tinder.",
     "keyCharacteristics": [
       "Tyvek-white ground, ink as the only UI accent, never pure black.",
       "A fixed nine-hue wristband wheel, used only as Target identity.",

@@ -39,7 +39,7 @@ A deck of real proposals backed by audio analysis of the user's own library, jud
 - No mutation reaches Spotify without explicit approval and a reconciliation log (D004, D016).
 - Terminology from CONTEXT.md: Target, Intake/Inbox, Proposal, confidence, match reasons, Approved and Applied.
 - Everything ships in English: UI copy, the product name, docs and code.
-- Open decision: **the product name** (today "Curator"), to be chosen in English. It may change during the visual work.
+- Product name: **Stub** (2026-12-11), the torn cloakroom ticket. The repository and backend keep the technical name `spotify-curator`.
 
 ## Brand Commitments
 
