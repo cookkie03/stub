@@ -68,11 +68,11 @@ def call(url: str, token: str | None = None, form: dict | None = None, json_body
             return _send(method, url, token, form, json_body)
         except HTTPError as error:
             if error.code == 401:
-                raise SpotifyError(401, "Sessione Spotify scaduta: accedi di nuovo", upstream=401) from error
+                raise SpotifyError(401, "Spotify session expired: log in again", upstream=401) from error
             if error.code == 429:
                 retry_after = float(error.headers.get("Retry-After") or 1)
                 if last or retry_after > MAX_RETRY_AFTER:
-                    raise SpotifyError(429, "Spotify sta limitando le richieste: riprova tra poco", retry_after, 429) from error
+                    raise SpotifyError(429, "Spotify is rate limiting requests: try again shortly", retry_after, 429) from error
                 sleep(retry_after)
                 continue
             if error.code >= 500 and not last:
@@ -81,13 +81,13 @@ def call(url: str, token: str | None = None, form: dict | None = None, json_body
                 continue
             detail = _error_detail(error)
             if url == TOKEN_URL and error.code == 400:
-                raise SpotifyError(400, f"Autorizzazione Spotify rifiutata: {detail or 'codice non valido'}", upstream=400) from error
+                raise SpotifyError(400, f"Spotify authorization refused: {detail or 'invalid code'}", upstream=400) from error
             if error.code in (403, 404):
                 raise SpotifyError(error.code, f"Spotify ha risposto {error.code}: {detail}".rstrip(": "), upstream=error.code) from error
             raise SpotifyError(502, f"Spotify ha risposto {error.code}", upstream=error.code) from error
         except (URLError, TimeoutError, ConnectionError) as error:
             if last:
-                raise SpotifyError(502, "Spotify non ha completato la richiesta") from error
+                raise SpotifyError(502, "Spotify did not complete the request") from error
             sleep(backoff)
             backoff *= 2
     raise AssertionError("unreachable")

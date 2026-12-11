@@ -54,7 +54,7 @@ def main() -> int:
     with database.session() as db:
         row = db.execute("SELECT spotify_id, display_name FROM spotify_users ORDER BY updated_at DESC LIMIT 1").fetchone()
     if not row:
-        print("Nessun account collegato: completa il consenso OAuth (H2) e riprova.")
+        print("No account connected: complete the OAuth consent (H2) and try again.")
         return 2
     client = auth.client_for(settings, database, row["spotify_id"])
     hide = {row["spotify_id"], row["display_name"]}

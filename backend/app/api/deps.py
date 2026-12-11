@@ -26,7 +26,7 @@ def active_user_id(request: Request) -> str:
         users = db.execute("SELECT spotify_id FROM spotify_users LIMIT 2").fetchall()
     if len(users) == 1:
         return users[0][0]
-    raise HTTPException(401, "Accedi con Spotify")
+    raise HTTPException(401, "Log in with Spotify")
 
 
 def client_of(request: Request, user_id: str) -> SpotifyClient:

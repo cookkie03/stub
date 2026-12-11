@@ -96,12 +96,12 @@ def benchmark(n: int, report: Path, samples: Path) -> None:
     finally:
         proc.kill()
     ok = [r for r in rows if r["status"] == "analyzed"]
-    lines = [f"# Benchmark analisi audio ({date.today().isoformat()})", "",
-             "Pipeline reale (D027–D029): ricerca e match yt-dlp, tre finestre da 30 s decodificate in RAM con range seek ffmpeg, "
-             "Essentia DSP + EffNet Discogs, CLAP LAION music (ramo audio), tag zero-shot. Worker in processo figlio, "
-             "prima traccia comprensiva del caricamento dei modelli. Host `debian`, CPU, 2 thread torch.", "",
-             "Comando: `.venv-audio/bin/python backend/scripts/sample_audio.py benchmark`", "",
-             "| Brano | Stato | Wall s | Stream s | Inferenza s | RSS picco MB | BPM | Camelot | LUFS | Generi EffNet | Tag CLAP |",
+    lines = [f"# Audio analysis benchmark ({date.today().isoformat()})", "",
+             "Real pipeline (D027–D029): yt-dlp search and match, three 30 s windows decoded in RAM with ffmpeg range seeks, "
+             "Essentia DSP + EffNet Discogs, CLAP LAION music (audio branch), zero-shot tags. Worker in a child process, "
+             "first track includes model loading. Host `debian`, CPU, 2 torch threads.", "",
+             "Command: `.venv-audio/bin/python backend/scripts/sample_audio.py benchmark`", "",
+             "| Track | Status | Wall s | Stream s | Inference s | Peak RSS MB | BPM | Camelot | LUFS | EffNet genres | CLAP tags |",
              "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {r['track']} | {r['status']} | {r['wall_s']} | {r['stream_duration_sec'] or '—'} | "
@@ -110,11 +110,11 @@ def benchmark(n: int, report: Path, samples: Path) -> None:
     if ok:
         walls = sorted(r["wall_s"] for r in ok[1:]) or [ok[0]["wall_s"]]
         peak = max(r["peak_rss_mb"] or 0 for r in ok)
-        lines += ["", f"- Analizzate: {len(ok)}/{len(rows)}. Tempo mediano a modelli caricati: **{walls[len(walls) // 2]} s**; "
-                  f"prima traccia (cold start): {ok[0]['wall_s']} s.",
-                  f"- RSS di picco del worker: **{peak} MB** (budget 2048 MB, D021).",
-                  "- Con il throttle di 10 s tra tracce la coda procede a circa 100–150 brani l'ora.",
-                  "- Gli output completi (senza embedding) sono in `docs/samples/models/`."]
+        lines += ["", f"- Analyzed: {len(ok)}/{len(rows)}. Median time with models loaded: **{walls[len(walls) // 2]} s**; "
+                  f"first track (cold start): {ok[0]['wall_s']} s.",
+                  f"- Worker peak RSS: **{peak} MB** (budget 2048 MB, D021).",
+                  "- With the 10 s throttle between tracks the queue moves at about 100–150 tracks an hour.",
+                  "- Full outputs (without embeddings) are in `docs/samples/models/`."]
     report.write_text("\n".join(lines) + "\n")
 
 

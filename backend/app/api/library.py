@@ -80,19 +80,19 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request) -> d
     with db_of(request).session() as db:
         row = db.execute("SELECT * FROM playlists WHERE id=? AND spotify_user_id=?", (playlist_id, uid)).fetchone()
         if not row:
-            raise HTTPException(404, "Playlist non trovata")
+            raise HTTPException(404, "Playlist not found")
         if body.role:
             if body.role == "target" and row["kind"] == "liked":
-                raise HTTPException(422, "Brani piaciuti non può essere una Target")
+                raise HTTPException(422, "Liked Songs cannot be a Target")
             db.execute("UPDATE playlists SET role=?, role_source='manual', updated_at=? WHERE id=?", (body.role, now(), playlist_id))
         if body.origin:
             if row["kind"] == "liked" and body.origin != "mine":
-                raise HTTPException(422, "Brani piaciuti è sempre tua")
+                raise HTTPException(422, "Liked Songs is always yours")
             db.execute("UPDATE playlists SET origin=?, origin_source='manual', updated_at=? WHERE id=?", (body.origin, now(), playlist_id))
             sync_mod.classify(db, playlist_id)  # an automatic role follows: made for you / others never become Targets
         if body.remove_after_move is not None:
             if body.remove_after_move and not (row["is_owned"] or row["kind"] == "liked"):
-                raise HTTPException(422, "Le playlist di terzi non vengono mai modificate (D017)")
+                raise HTTPException(422, "Other people's playlists are never modified (D017)")
             db.execute("UPDATE playlists SET remove_after_move=?, updated_at=? WHERE id=?",
                        (int(body.remove_after_move), now(), playlist_id))
         if body.profile_override is not None:
@@ -108,7 +108,7 @@ def sync(request: Request) -> dict:
     database = db_of(request)
     lock = request.app.state.jobs.lock(f"sync:{uid}")
     if not lock.acquire(blocking=False):
-        raise HTTPException(409, "Un sync è già in corso")
+        raise HTTPException(409, "A sync is already running")
     try:
         return sync_mod.run_sync(database, client_of(request, uid), uid, "manual",
                                  after=lambda u: proposals_mod.regenerate(database, u))
@@ -174,18 +174,18 @@ def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request) -> d
     with db_of(request).session() as db:
         row = db.execute("SELECT * FROM proposals WHERE id=? AND spotify_user_id=?", (proposal_id, uid)).fetchone()
         if not row:
-            raise HTTPException(404, "Proposta non trovata")
+            raise HTTPException(404, "Proposal not found")
         if row["status"] == "applied":
-            raise HTTPException(409, "Proposta già applicata su Spotify")
+            raise HTTPException(409, "Proposal already applied on Spotify")
         target = body.target_playlist_id if body.target_playlist_id is not None else row["target_playlist_id"]
         if body.target_playlist_id is not None:
             ok = db.execute("SELECT 1 FROM playlists WHERE id=? AND spotify_user_id=? AND role='target'", (target, uid)).fetchone()
             if not ok:
-                raise HTTPException(422, "La destinazione deve essere una playlist Target")
+                raise HTTPException(422, "The destination must be a Target playlist")
             db.execute("UPDATE proposals SET target_playlist_id=?, updated_at=? WHERE id=?", (target, now(), proposal_id))
         if body.status:
             if body.status == "approved" and not target:
-                raise HTTPException(422, "Scegli una playlist Target prima di approvare")
+                raise HTTPException(422, "Pick a Target playlist before approving")
             db.execute("UPDATE proposals SET status=?, decided_at=?, updated_at=? WHERE id=?",
                        (body.status, now() if body.status != "pending" else None, now(), proposal_id))
             if body.status == "pending":
@@ -217,7 +217,7 @@ def apply(request: Request) -> dict:
     uid = active_user_id(request)
     lock = request.app.state.jobs.lock(f"apply:{uid}")
     if not lock.acquire(blocking=False):
-        raise HTTPException(409, "Un'applicazione è già in corso")
+        raise HTTPException(409, "An apply is already running")
     try:
         return apply_mod.apply_approved(db_of(request), client_of(request, uid), uid)
     finally:
@@ -293,7 +293,7 @@ def track_detail(track_id: str, request: Request) -> dict:
                FROM tracks t LEFT JOIN track_audio_features f ON f.track_id=t.id LEFT JOIN audio_analysis_runs r ON r.track_id=t.id
                WHERE t.id=?""", (track_id,)).fetchone()
         if not track:
-            raise HTTPException(404, "Brano non trovato")
+            raise HTTPException(404, "Track not found")
         tags = [dict(r) for r in db.execute(
             "SELECT tag_name, category, confidence, model_source FROM track_tags WHERE track_id=? ORDER BY confidence DESC", (track_id,))]
         playlists = [dict(r) for r in db.execute(
@@ -331,7 +331,7 @@ def vocabulary(request: Request) -> dict:
 def upsert_vocabulary(item: VocabularyItem, request: Request) -> dict:
     name = item.tag_name.strip().lower().replace(" ", "-")
     if not name:
-        raise HTTPException(422, "Nome del tag obbligatorio")
+        raise HTTPException(422, "Tag name is required")
     with db_of(request).session() as db:
         db.execute(
             """INSERT INTO tag_vocabulary(tag_name, category, prompt, enabled, source) VALUES (?, ?, ?, ?, 'user')

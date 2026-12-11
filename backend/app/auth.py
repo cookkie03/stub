@@ -52,7 +52,7 @@ def authorize_url(settings: Settings, redirect_uri: str, state: str, challenge: 
 def start(settings: Settings, db: Database, redirect_uri: str, flow: str) -> tuple[str, str]:
     """Create a pending authorization; returns ``(state, authorize_url)``."""
     if not settings.spotify_client_id:
-        raise AuthError(503, "Configura SPOTIFY_CLIENT_ID")
+        raise AuthError(503, "Set SPOTIFY_CLIENT_ID")
     state = secrets.token_urlsafe(24)
     verifier, challenge = pkce_pair()
     with db.session() as conn:
@@ -83,9 +83,9 @@ def complete(settings: Settings, db: Database, state: str, code: str) -> str:
         if pending:
             conn.execute("DELETE FROM oauth_pending WHERE state = ?", (state,))
     if not pending:
-        raise AuthError(400, "Stato OAuth non valido o già usato: ricomincia l'accesso")
+        raise AuthError(400, "OAuth state invalid or already used: start the login again")
     if datetime.fromisoformat(pending["created_at"]) < datetime.now(UTC) - PENDING_TTL:
-        raise AuthError(400, "Richiesta di accesso scaduta: ricomincia l'accesso")
+        raise AuthError(400, "Login request expired: start the login again")
     return exchange_code(settings, db, code, pending["verifier"], pending["redirect_uri"])
 
 
@@ -126,18 +126,18 @@ def access_token(settings: Settings, db: Database, spotify_id: str, force_refres
     """Current access token, refreshed when it expires within 120 s (or on demand after a 401)."""
     user = load_user(db, spotify_id)
     if not user:
-        raise AuthError(401, "Profilo Spotify non trovato")
+        raise AuthError(401, "Spotify profile not found")
     if not force_refresh and datetime.fromisoformat(user["expires_at"]) > datetime.now(UTC) + REFRESH_MARGIN:
         return user["access_token"]
     if not user["refresh_token"] or not settings.spotify_client_id:
-        raise AuthError(401, "Token Spotify scaduto: accedi di nuovo")
+        raise AuthError(401, "Spotify token expired: log in again")
     try:
         refreshed = spotify.call(spotify.TOKEN_URL, form={
             "grant_type": "refresh_token", "refresh_token": user["refresh_token"], "client_id": settings.spotify_client_id,
         })
     except spotify.SpotifyError as error:
         if error.upstream == 400:
-            raise AuthError(401, "Autorizzazione Spotify revocata: accedi di nuovo") from error
+            raise AuthError(401, "Spotify authorization revoked: log in again") from error
         raise
     with db.session() as conn:
         conn.execute(

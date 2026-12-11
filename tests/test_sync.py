@@ -171,7 +171,7 @@ def test_long_retry_after_pauses_sync_without_calling_spotify(logged_in, fake, d
     assert logged_in.post("/api/sync").status_code == 429
     calls = len(fake.calls)
     second = logged_in.post("/api/sync")
-    assert second.status_code == 429 and "prossimo sync dopo le" in second.json()["detail"]
+    assert second.status_code == 429 and "next sync after" in second.json()["detail"]
     assert len(fake.calls) == calls  # no request while banned
     with database.session() as db:
         assert [r[0] for r in db.execute("SELECT status FROM sync_runs")] == ["failed"]  # only the real attempt

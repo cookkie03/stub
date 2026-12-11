@@ -193,7 +193,7 @@ def calibrate(samples) -> dict:
     model = fit_groups(x, y)
     before, table_before = ece(share, y)
     after, table = ece(oof, y)
-    groups = [{"evidenza": "solo artista" if g["max_coverage"] < 1 else "con audio", "n": g["n"],
+    groups = [{"evidence": "artist only" if g["max_coverage"] < 1 else "with audio", "n": g["n"],
                "accuracy": float(y[(x[:, 3] < g["max_coverage"]) & (x[:, 3] >= (0 if i == 0 else COVERAGE_GROUPS[i - 1]))].mean())
                if g["n"] else None} for i, g in enumerate(model["groups"])]
     return {"model": model, "ece_before": before, "ece": after, "table": table, "table_before": table_before,
@@ -212,45 +212,45 @@ def ablation(build, sample: int | None = None) -> dict[str, dict]:
 
 def report(name: str, result: dict, abl: dict, calib: dict, gen: dict | None, path: Path, hard: dict | None = None) -> None:
     ok = result["top1"] >= GATE["top1"] and result["top3"] >= GATE["top3"]
-    lines = [f"# Matching — valutazione leave-one-out ({date.today().isoformat()})", ""]
+    lines = [f"# Matching — leave-one-out evaluation ({date.today().isoformat()})", ""]
     if gen:
-        lines += ["> **Dataset sintetico — da confermare su dati reali.** Il consenso OAuth (H2) non è ancora arrivato:",
-                  "> i numeri misurano il motore su una libreria generata con parametri fissati prima della misura,",
-                  "> non la qualità sulle playlist dell'utente. Rieseguire con `--db data/curator.db` dopo il primo sync.", ""]
-    lines += [f"Comando: `{name}`", "",
-              "| Metrica | Valore | Gate | Esito |", "|---|---|---|---|",
+        lines += ["> **Synthetic dataset — to be confirmed on real data.** The OAuth consent (H2) has not arrived yet:",
+                  "> the numbers measure the engine on a library generated with parameters fixed before the measurement,",
+                  "> not the quality on the user's playlists. Re-run with `--db data/curator.db` after the first sync.", ""]
+    lines += [f"Command: `{name}`", "",
+              "| Metric | Value | Gate | Result |", "|---|---|---|---|",
               f"| top-1 | {result['top1']:.1%} | ≥ {GATE['top1']:.0%} | {'✅' if result['top1'] >= GATE['top1'] else '❌'} |",
               f"| top-3 | {result['top3']:.1%} | ≥ {GATE['top3']:.0%} | {'✅' if result['top3'] >= GATE['top3'] else '❌'} |",
-              f"| tracce valutate | {result['n']} | | |", f"| Target | {result['targets']} | | |", "",
-              f"**Gate {'superato' if ok else 'NON superato'}.**", ""]
+              f"| tracks evaluated | {result['n']} | | |", f"| Target | {result['targets']} | | |", "",
+              f"**Gate {'passed' if ok else 'NOT passed'}.**", ""]
     if hard:
-        lines += ["Sensibilità (generatore “difficile”: rumore 1.6, outlier 20%, tag radi, 4 artisti condivisi tra sorelle): "
+        lines += ["Sensitivity (“hard” generator: noise 1.6, 20% outliers, sparse tags, 4 artists shared between siblings): "
                   f"top-1 {hard['top1']:.1%}, top-3 {hard['top3']:.1%}.", "",
-                  "Nota: i tag di sotto-stile del generatore sono più discriminanti dei tag CLAP reali, per cui il contributo "
-                  "dei tag nell'ablazione è probabilmente sovrastimato.", ""]
+                  "Note: the generator's substyle tags are more discriminating than real CLAP tags, so the tags' contribution "
+                  "in the ablation is probably overstated.", ""]
     lines += [
               "## Per Target", "", "| Target | n | top-1 | top-3 |", "|---|---|---|---|"]
     lines += [f"| {k} | {v['n']} | {v['top1']:.0%} | {v['top3']:.0%} |" for k, v in sorted(result["per_target"].items())]
-    lines += ["", "## Ablazione (componente a peso 0)", "", "| Senza | top-1 | top-3 | Δ top-1 |", "|---|---|---|---|"]
+    lines += ["", "## Ablation (component at weight 0)", "", "| Without | top-1 | top-3 | Δ top-1 |", "|---|---|---|---|"]
     lines += [f"| {k} | {v['top1']:.1%} | {v['top3']:.1%} | {v['top1'] - result['top1']:+.1%} |" for k, v in abl.items()]
-    lines += ["", "## Calibrazione della fiducia (D033)", "",
-              "La fiducia è la probabilità che la Target proposta sia giusta: regressione logistica su quota softmax, punteggio, "
-              "margine sulla seconda e copertura delle evidenze. ECE misurato fuori campione (due fold).", "",
-              f"- Accuratezza top-1 del campione: **{calib['accuracy']:.0%}**",
-              f"- ECE: **{calib['ece']:.3f}** calibrata, contro {calib['ece_before']:.3f} con la sola quota softmax",
-              f"- Proposte al 100%: {calib['calibrated_at_100']:.0%} calibrate, contro {calib['share_at_100']:.0%} prima; "
-              f"fiducia massima {calib['max_calibrated']:.0%}", "",
-              "Calibrazione separata per tipo di evidenza (le due popolazioni hanno accuratezze molto diverse):", "",
-              "| Evidenza | n | accuratezza top-1 |", "|---|---|---|",
-              *[f"| {g['evidenza']} | {g['n']} | {g['accuracy']:.0%} |" if g["accuracy"] is not None else f"| {g['evidenza']} | 0 | — |"
+    lines += ["", "## Confidence calibration (D033)", "",
+              "Confidence is the probability that the proposed Target is right: logistic regression on softmax share, score, "
+              "margin over the runner-up and evidence coverage. ECE measured out of sample (two folds).", "",
+              f"- Sample top-1 accuracy: **{calib['accuracy']:.0%}**",
+              f"- ECE: **{calib['ece']:.3f}** calibrated, against {calib['ece_before']:.3f} with the softmax share alone",
+              f"- Proposals at 100%: {calib['calibrated_at_100']:.0%} calibrated, against {calib['share_at_100']:.0%} before; "
+              f"maximum confidence {calib['max_calibrated']:.0%}", "",
+              "Calibrated separately per evidence type (the two populations have very different accuracies):", "",
+              "| Evidence | n | top-1 accuracy |", "|---|---|---|",
+              *[f"| {g['evidence']} | {g['n']} | {g['accuracy']:.0%} |" if g["accuracy"] is not None else f"| {g['evidence']} | 0 | — |"
                 for g in calib["groups"]], "",
-              "| Fiducia | n | fiducia media | accuratezza |", "|---|---|---|---|"]
+              "| Confidence | n | mean confidence | accuracy |", "|---|---|---|---|"]
     lines += [f"| {b['bin']} | {b['n']} | {b['confidence']:.0%} | {b['accuracy']:.0%} |" for b in calib["table"]]
-    lines += ["", "Prima della calibrazione (quota softmax):", "", "| Fiducia | n | fiducia media | accuratezza |", "|---|---|---|---|"]
+    lines += ["", "Before calibration (softmax share):", "", "| Confidence | n | mean confidence | accuracy |", "|---|---|---|---|"]
     lines += [f"| {b['bin']} | {b['n']} | {b['confidence']:.0%} | {b['accuracy']:.0%} |" for b in calib["table_before"]]
-    lines += ["", "## Pesi", "", "```json", json.dumps(matching.load_weights(), indent=2), "```"]
+    lines += ["", "## Weights", "", "```json", json.dumps(matching.load_weights(), indent=2), "```"]
     if gen:
-        lines += ["", "## Parametri del generatore", "", "```json", json.dumps(gen, indent=2), "```"]
+        lines += ["", "## Generator parameters", "", "```json", json.dumps(gen, indent=2), "```"]
     path.write_text("\n".join(lines) + "\n")
 
 
