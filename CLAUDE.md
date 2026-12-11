@@ -24,6 +24,7 @@ Before changing anything or building a new feature, read the reference documents
 - `docs/SCHEMA.md`: full relational schema of the SQLite database.
 - `docs/DECISIONS.md`: architecture decision record (ADR).
 - `docs/ROADMAP.md`: plan by macro-phase and vertical slice.
+- `docs/REBRAND_PLAN.md`: the remaining slices of the "Stub" rebrand, with gates and done criteria.
 - `PRODUCT.md` and `DESIGN.md`: product brief and the "Cloakroom" design system for the UI.
 
 ---
