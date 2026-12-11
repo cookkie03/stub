@@ -327,8 +327,8 @@ export default function Library({ notify }) {
       </div>
       <div className="lib-meta">
         <span className="total"><span className="num">{total === null ? '…' : total.toLocaleString('en-US')}</span> tracks</span>
-        {active.map(([key, label, clear]) => <button type="button" key={key} className="fchip" onClick={clear} aria-label={`Remove filter ${label}`}>
-          {label}<IconX size={14} /></button>)}
+        <span className="fchips">{active.map(([key, label, clear]) => <button type="button" key={key} className="fchip" onClick={clear} aria-label={`Remove filter ${label}`}>
+          {label}<IconX size={14} /></button>)}</span>
         {!wide && <span className="lib-sort"><SortControl list={sortState} sorts={SORTS} /></span>}
       </div>
       {wide && <div className="thead" role="row">
