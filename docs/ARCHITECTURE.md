@@ -1,16 +1,16 @@
-# Architettura di Sistema — Spotify Curator
+# System Architecture — Spotify Curator
 
-## Visione e Obiettivo
-**Spotify Curator** è un sistema di catalogazione, arricchimento e curation continua per la libreria musicale Spotify personale.
+## Vision and Goal
+**Spotify Curator** is a system for cataloguing, enriching and continuously curating a personal Spotify music library.
 
-Il sistema supera il paradigma del "playlist generator casuale": il suo nucleo è la **manutenzione continua dell'ordine della libreria**, combinando:
-1. Sincronizzazione bidirezionale con Spotify (con gestione avanzata dei conflitti).
-2. Pipeline di arricchimento acustico e semantico ad alta precisione tramite streaming audio effimero (`yt-dlp`) e classificazione multi-modello (Essentia, CLAP, MERT, PENN).
-3. Dashboard web locale/privata (su rete Tailscale) per lo smistamento assistito da intelligenza artificiale: tracce provenienti da playlist temporanee (*Intake*) vengono ricollocate nelle playlist definitive (*Target*) attraverso una tassonomia ricca di tag tecnici, mood e sensazioni.
+It moves past the "random playlist generator" paradigm: its core is the **ongoing upkeep of order in the library**, combining:
+1. Bidirectional sync with Spotify (with advanced conflict handling).
+2. A high-precision acoustic and semantic enrichment pipeline built on ephemeral audio streaming (`yt-dlp`) and multi-model classification (Essentia, CLAP, MERT, PENN).
+3. A local/private web dashboard (on the Tailscale network) for AI-assisted sorting: tracks from temporary playlists (*Intake*) are moved into the permanent playlists (*Target*) through a rich taxonomy of technical, mood and feel tags.
 
 ---
 
-## 1. Topologia e Componenti
+## 1. Topology and Components
 
 ```text
                                   +---------------------------------------+
@@ -27,7 +27,7 @@ Il sistema supera il paradigma del "playlist generator casuale": il suo nucleo �
          v                       |  |   Spotify Auth & Token Manager  |  |
 +------------------+             |  +---------------------------------+  |
 |  RAM / shm Pipe  |             |  |   Bidirectional Sync Engine     |  |
-| (Effimero, no HD)|             |  +---------------------------------+  |
+| (ephemeral, no disk)|             |  +---------------------------------+  |
 +------------------+             |  |   Ephemeral yt-dlp Audio Pipe   |  |
          |                       |  +---------------------------------+  |
          v                       |  |   Multi-Model Audio Classifier  |  |
@@ -53,97 +53,98 @@ Il sistema supera il paradigma del "playlist generator casuale": il suo nucleo �
 
 ---
 
-## 2. Autenticazione Spotify (Pattern unificato da `syncer`)
+## 2. Spotify Authentication (pattern unified from `syncer`)
 
-Fonte unica: [`docs/AUTH.md`](AUTH.md), con le precisazioni di D019/D020 in `docs/DECISIONS.md`: token solo in SQLite (nessun file cache), scope minimi, redirect `https://curator.your-tailnet.ts.net/auth/callback` (web) e `http://127.0.0.1:8090/auth/callback` (flusso manuale).
+Single source: [`docs/AUTH.md`](AUTH.md), with the refinements of D019/D020 in `docs/DECISIONS.md`: tokens only in SQLite (no cache file), minimal scopes, redirect `https://curator.your-tailnet.ts.net/auth/callback` (web) and `http://127.0.0.1:8090/auth/callback` (manual flow).
 
 ---
 
-## 3. Pipeline 1: Sincronizzazione Bidirezionale Spotify <-> Database Locale
+## 3. Pipeline 1: Bidirectional Sync Spotify <-> Local Database
 
-> **Modificata da D016**: pull incrementale da Spotify; push solo di proposte approvate, con rilettura dello snapshot prima di scrivere. Il 3-way merge e il riordino descritti sotto sono fuori dalla v1 e restano come riferimento.
+> **Changed by D016**: incremental pull from Spotify; push only of approved proposals, re-reading the snapshot before writing. The 3-way merge and reordering described below are out of v1 and stay as reference.
 
-### Obiettivo
-Permettere modifiche sia da Spotify (app desktop, smartphone) sia dalla dashboard di Curation locale, sincronizzando lo stato in entrambi i sensi senza perdita di dati e risolvendo i conflitti concorrenti.
+### Goal
+Allow changes both from Spotify (desktop app, phone) and from the local curation dashboard, syncing state in both directions without data loss and resolving concurrent conflicts.
 
-### Monitoraggio Dati & Snapshot
-Spotify traccia le playlist mediante:
-- `snapshot_id`: stringa opaca alfanumerica aggiornata ad ogni mutazione remota.
-- `added_at`: timestamp UTC di inserimento di ciascun brano.
-- Lista ordinata di tracce (`items`).
+### Data Tracking & Snapshots
+Spotify tracks playlists through:
+- `snapshot_id`: an opaque alphanumeric string updated on every remote mutation.
+- `added_at`: the UTC timestamp at which each track was added.
+- The ordered list of tracks (`items`).
 
-Il database locale mantiene per ogni playlist:
-- `last_synced_snapshot_id`: lo `snapshot_id` al momento dell'ultimo sync completato.
-- `local_version`: contatore intero incrementato ad ogni mutazione locale.
-- `local_updated_at`: timestamp UTC dell'ultima modifica locale.
-- `pending_mutations`: tabella outbox che registra le azioni locali pendenti (`ADD_TRACK`, `REMOVE_TRACK`, `REORDER_TRACK`, `UPDATE_METADATA`).
+For each playlist the local database keeps:
+- `last_synced_snapshot_id`: the `snapshot_id` at the time of the last completed sync.
+- `local_version`: an integer counter incremented on every local mutation.
+- `local_updated_at`: the UTC timestamp of the last local change.
+- `pending_mutations`: an outbox table recording pending local actions (`ADD_TRACK`, `REMOVE_TRACK`, `REORDER_TRACK`, `UPDATE_METADATA`).
 
-### Algoritmo di Riconciliazione a 3 Vie (3-Way Merge)
-A ogni ciclo di sincronizzazione (avviato manualmente o da cron):
+### 3-Way Reconciliation Algorithm (3-Way Merge)
+On every sync cycle (started manually or by cron):
 
 ```text
-[Base Snapshot (DB)] <------- Confronto -------> [Current Remote (Spotify)]
+[Base Snapshot (DB)] <------- Compare --------> [Current Remote (Spotify)]
          ^                                                  ^
          |                                                  |
-     Confronto                                        Risoluzione
+      Compare                                           Resolve
          |                                                  |
          v                                                  v
-[Local Working Copy (DB)] <--- Merge / LWW-Set ------> [Stato Unificato]
+[Local Working Copy (DB)] <--- Merge / LWW-Set ------> [Unified State]
 ```
 
-1. **Rilevamento Modifiche**:
-   - **Spotify è cambiato?** `remote_snapshot_id != last_synced_snapshot_id`.
-   - **Il DB locale è cambiato?** Presenza di record in `pending_mutations` o `local_version > last_synced_version`.
+1. **Change detection**:
+   - **Has Spotify changed?** `remote_snapshot_id != last_synced_snapshot_id`.
+   - **Has the local DB changed?** Rows in `pending_mutations`, or `local_version > last_synced_version`.
 
-2. **Scenari di Risoluzione**:
-   - **Caso A (Solo modifiche remote)**: `remote_snapshot_id` diverso, zero mutazioni locali pendenti.
-     * Azione: Fast-forward. Il DB locale aggiorna la composizione della playlist, acquisisce nuove tracce e aggiorna `last_synced_snapshot_id`.
-   - **Caso B (Solo modifiche locali)**: `remote_snapshot_id == last_synced_snapshot_id`, mutazioni pendenti presenti.
-     * Azione: Push. Le modifiche locali vengono inviate a Spotify (`POST /playlists/{id}/items` per aggiunte, `DELETE /playlists/{id}/items` per rimozioni). Spotify restituisce il nuovo `snapshot_id`, salvato nel DB.
-   - **Caso C (Modifiche concorrenti su entrambi i lati nello stesso ciclo)**:
-     * **Insieme delle tracce (Set Membership)**: si applica un algoritmo **LWW-Element-Set / 3-Way Set Reconciliation**:
-       - *Nuove tracce aggiunte su Spotify*: vengono importate nel DB locale (non vengono cancellate).
-       - *Nuove tracce aggiunte localmente*: vengono inserite su Spotify.
-       - *Tracce rimosse localmente*: la rimozione locale prevale se l'aggiunta su Spotify era precedente all'ultimo sync base; se invece la traccia è stata aggiunta su Spotify *durante* l'intervallo corrente (`added_at > last_sync_time`), viene preservata per evitare cancellazioni involontarie.
-     * **Ordinamento (Track Ordering)**: se l'ordine è mutato sia in remoto che in locale, le nuove aggiunte vengono accodate mantenendo l'ordine relativo; l'evento di conflitto di riordino viene salvato in `sync_conflicts_log`.
-     * **Audit Trail**: ogni conflitto risolto viene registrato con payload dettagliato in `sync_conflicts_log`.
+2. **Resolution scenarios**:
+   - **Case A (remote changes only)**: `remote_snapshot_id` differs, no pending local mutations.
+     * Action: fast-forward. The local DB updates the playlist's contents, picks up new tracks and updates `last_synced_snapshot_id`.
+   - **Case B (local changes only)**: `remote_snapshot_id == last_synced_snapshot_id`, pending mutations present.
+     * Action: push. Local changes are sent to Spotify (`POST /playlists/{id}/items` for additions, `DELETE /playlists/{id}/items` for removals). Spotify returns the new `snapshot_id`, which is saved in the DB.
+   - **Case C (concurrent changes on both sides in the same cycle)**:
+     * **Set membership**: an **LWW-Element-Set / 3-way set reconciliation** algorithm applies:
+       - *New tracks added on Spotify*: imported into the local DB (never deleted).
+       - *New tracks added locally*: inserted on Spotify.
+       - *Tracks removed locally*: the local removal wins if the Spotify addition predates the last base sync; if instead the track was added on Spotify *during* the current interval (`added_at > last_sync_time`), it is kept to avoid accidental deletions.
+     * **Track ordering**: if the order changed both remotely and locally, new additions are appended keeping their relative order; the reorder conflict event is saved in `sync_conflicts_log`.
+     * **Audit trail**: every resolved conflict is logged with a detailed payload in `sync_conflicts_log`.
 
 ---
 
-## 4. Pipeline 2: Metadati Estesi, Audio Effimero yt-dlp & Classificazione Multi-Modello
+## 4. Pipeline 2: Extended Metadata, Ephemeral yt-dlp Audio & Multi-Model Classification
 
-Requisito: zero storage. L'audio passa da `yt-dlp` a `ffmpeg` via pipe e resta solo in RAM; si persistono feature, tag ed embedding, mai file audio (D005, D011, D018).
+Requirement: zero storage. Audio flows from `yt-dlp` to `ffmpeg` through a pipe and stays only in RAM; features, tags and embeddings are persisted, never audio files (D005, D011, D018).
 
-Modelli e strategia: fonte unica [`docs/AUDIO_MODELS_STUDY.md`](AUDIO_MODELS_STUDY.md). La v1 usa Essentia + CLAP; MERT e PENN restano dietro feature flag finché il benchmark non li giustifica (D021).
+Models and strategy: single source [`docs/AUDIO_MODELS_STUDY.md`](AUDIO_MODELS_STUDY.md). v1 uses Essentia + CLAP; MERT and PENN stay behind a feature flag until the benchmark justifies them (D021).
 
 ---
 
 ## 5. Frontend & Curation Engine: Target vs Intake
 
-### Filosofia del Curation Workflow
-Una libreria non si ordina guardando una lista piatta di brani; si ordina avendo chiare le **destinazioni**.
+### Curation Workflow Philosophy
+A library isn't put in order by looking at a flat list of tracks; it's put in order by keeping the **destinations** clear.
 
-### Classificazione Asimmetrica delle Playlist
-Il sistema introduce il concetto esplicito di ruolo per ogni playlist:
-- **Playlist TARGET ("Da tenere / Destinazioni")**:
-  - Sono le playlist ufficiali e curate della libreria personale (es. *mākę mɜ fēəl*, *mainstage 2.0*, *groove club*, *slow burn*, *golden hour*).
-  - Ciascuna possiede un profilo semantico e una tassonomia di tag attesi (con pesi e soglie di confidenza).
-- **Playlist INTAKE ("Da riorganizzare / Temporanee / Da scartare")**:
-  - Playlist di ingestione: *Brani piaciuti* (Liked Songs), *Release Radar*, *Discover Weekly*, playlist salvate da terzi o cartelle "Inbox".
-  - Le tracce presenti in queste playlist sono candidate allo smistamento verso le playlist Target.
-  - Una volta che le tracce sono state smistate e applicate, l'utente può decidere se svuotare o archiviare la playlist di Intake.
+### Asymmetric Playlist Classification
+The system makes every playlist's role explicit:
+- **TARGET playlists ("keepers / destinations")**:
+  - The official, curated playlists of the personal library (e.g. *mākę mɜ fēəl*, *mainstage 2.0*, *groove club*, *slow burn*, *golden hour*).
+  - Each has a semantic profile and a taxonomy of expected tags (with weights and confidence thresholds).
+- **INTAKE playlists ("to reorganize / temporary / to discard")**:
+  - Ingestion playlists: *Liked Songs*, *Release Radar*, *Discover Weekly*, playlists saved from other people, or "Inbox" folders.
+  - Tracks in these playlists are candidates for sorting into Target playlists.
+  - Once the tracks have been sorted and applied, the user can choose to empty or archive the Intake playlist.
 
-### Tassonomia dei Tag Multidimensionale
-I tag associati a tracce e playlist sono organizzati per categorie ortogonali:
-1. **Tecnici**: BPM (`126-128`), Tonalità (`8A / A minor`), Densità armonica, Livello vocale (Strumentale vs Vocale).
-2. **Genere & Sub-genere**: `melodic-techno`, `tech-house`, `progressive-house-golden-era`, `afro-house`, `synthwave`.
-3. **Mood & Atmosfera**: `euphoric`, `dark`, `hypnotic`, `melancholic`, `uplifting`, `driving`.
-4. **Contesto & Sensazione**: `peak-time-festival`, `sunset-session`, `night-drive`, `deep-focus`, `afterhours`.
+### Multidimensional Tag Taxonomy
+Tags on tracks and playlists are organized into orthogonal categories:
+1. **Technical**: BPM (`126-128`), key (`8A / A minor`), harmonic density, vocal level (instrumental vs vocal).
+2. **Genre & subgenre**: `melodic-techno`, `tech-house`, `progressive-house-golden-era`, `afro-house`, `synthwave`.
+3. **Mood & atmosphere**: `euphoric`, `dark`, `hypnotic`, `melancholic`, `uplifting`, `driving`.
+4. **Context & feel**: `peak-time-festival`, `sunset-session`, `night-drive`, `deep-focus`, `afterhours`.
 
-### Interfaccia Utente (SPA React)
-- **Vista DB Browser**: esplorazione tabellare/a griglia di tutte le tracce sincronizzate, con filtri istantanei per tag, range BPM, tonalità, presenza di classificazione.
-- **Curation Board**:
-  - Colonna sinistra: Selettore Playlist Intake con badge di tracce pendenti.
-  - Centro: Coda di brani da smistare con preview audio istantanea, tag rilevati dai modelli con score di confidenza percentuale e suggerimento della playlist Target raccomandata.
-  - Scorciatoie da tastiera per triage rapido (`1`-`5` per assegnare Target, `Spazio` per preview, `Invio` per approvare, `X` per scartare/archiviare).
-  - Colonna destra: Playlist Target attive con contatore brani e indicatori di coerenza di genere/mood.
+### User Interface (React SPA)
+- **DB browser view (Library)**: a table/grid of every synced track, with instant filters by tag, BPM range, key and classification status.
+- **Curation deck** (mobile-first; it replaced the three-column curation board, see `PRODUCT.md` and `DESIGN.md`):
+  - One proposal at a time as a card: cover art, the suggested Target with its fit, two alternative Targets.
+  - Gestures: right approves into the suggested Target, left rejects, up opens every Target ranked by fit, down postpones to the end of the deck; undo is always available.
+  - Keyboard on desktop: arrows, `1`–`9` to send to a Target, `Space` for the preview, `U` to undo, `A` to apply.
+  - Approved tracks pile up as numbered stubs; one confirmed summary per Target writes them to Spotify.
+  - The source selector narrows the deck to one Intake playlist.
