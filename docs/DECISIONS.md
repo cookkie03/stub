@@ -1,162 +1,168 @@
-# Decisioni di Architettura e Design (ADR)
+# Architecture and Design Decisions (ADR)
 
-## D001 — Il playlist manager viene prima del Composer
-Il generatore estemporaneo di playlist e' fuori dal perimetro iniziale. Il valore principale e' tenere ordinata una libreria musicale che cresce continuamente nel tempo.
+## D001 — The playlist manager comes before the Composer
+The on-the-fly playlist generator is out of the initial scope. The main value is keeping a music library that keeps growing in order over time.
 
-## D002 — Tassonomia libera, con preset modificabili
-Le categorie iniziali sono suggerimenti. L'utente puo' creare, rinominare, abilitare e disabilitare tag e playlist di destinazione tramite l'interfaccia.
+## D002 — Free taxonomy, with editable presets
+The initial categories are suggestions. The user can create, rename, enable and disable tags and destination playlists from the interface.
 
-## D003 — Python nativo con chiamate dirette, non runtime Hermes
-L'app usa un client Python proprio con le API ufficiali Spotify 2026 e conserva autonomamente le credenziali OAuth, evitando dipendenze da runtime esterni.
+## D003 — Native Python with direct calls, not the Hermes runtime
+The app uses its own Python client against the official 2026 Spotify API and keeps the OAuth credentials itself, avoiding dependencies on external runtimes.
 
-## D004 — Revisione prima della scrittura su Spotify
-La classificazione genera proposte. Il servizio che modifica Spotify riceve solo proposte esplicitamente approvate dall'utente, garantendo un audit trail completo.
+## D004 — Review before writing to Spotify
+Classification produces proposals. The service that changes Spotify receives only proposals the user explicitly approved, which guarantees a full audit trail.
 
-## D005 — Audio come estensione a Zero-Storage
-Qualunque elaborazione audio avviene tramite streaming effimero in memoria, senza acquisizione o memorizzazione persistente di registrazioni musicali protette da copyright.
+## D005 — Audio as a zero-storage extension
+Any audio processing happens through ephemeral in-memory streaming, without acquiring or persistently storing copyrighted music recordings.
 
-## D006 — Accesso privato su Tailscale
-Sia in sviluppo che in produzione con Docker, l'app e' accessibile esclusivamente tramite l'interfaccia di rete privata Tailscale. Nessuna porta e' esposta su interfacce pubbliche.
+## D006 — Private access over Tailscale
+Both in development and in production with Docker, the app is reachable only through the private Tailscale network interface. No port is exposed on public interfaces.
 
-## D007 — Identita' tramite Spotify OAuth
-Non esistono credenziali separate per l'applicazione. L'identita' coincide con il profilo Spotify autorizzato.
+## D007 — Identity through Spotify OAuth
+There are no separate credentials for the application. Identity is the authorized Spotify profile.
 
-## D008 — Documentazione interna e specifiche strutturate
-L'architettura, le decisioni e le specifiche precedono il codice e sono versionate nella cartella `docs/` e tracciate con gli agent skills.
+## D008 — Internal documentation and structured specs
+Architecture, decisions and specs come before the code, are versioned in the `docs/` folder and tracked with the agent skills.
 
-## D009 — Autenticazione Spotify PKCE Unificata con Headless Manual Paste (da `syncer`)
-- **Contesto**: In ambienti headless, server remoti o container Docker su Tailscale, l'intercettazione automatica del callback via browser locale puo' risultare complessa o inaccessibile.
-- **Decisione**: Adottare il pattern implementato in `cookkie03/syncer` (`spotify-backup/auth_helper.py`):
-  1. OAuth 2.0 PKCE puro (`code_verifier` a 128 char + SHA256 base64url `code_challenge`), senza `CLIENT_SECRET`.
-  2. Duplice modalita': flusso web automatico (`/auth/login`) e flusso headless a due passi in cui l'utente visita il link di autorizzazione e incolla l'URL di redirect nel terminale o nella UI.
-  3. Token cache persistente con permessi `0600` e auto-refresh trasparente.
+## D009 — Unified Spotify PKCE authentication with headless manual paste (from `syncer`)
+- **Context**: in headless environments, remote servers or Docker containers on Tailscale, catching the callback automatically through a local browser can be complex or impossible.
+- **Decision**: adopt the pattern implemented in `cookkie03/syncer` (`spotify-backup/auth_helper.py`):
+  1. Pure OAuth 2.0 PKCE (128-char `code_verifier` + SHA256 base64url `code_challenge`), no `CLIENT_SECRET`.
+  2. Two modes: an automatic web flow (`/auth/login`) and a two-step headless flow where the user visits the authorization link and pastes the redirect URL into the terminal or the UI.
+  3. A persistent token cache with `0600` permissions and transparent auto-refresh.
 
-## D010 — Pipeline 1: Sincronizzazione Bidirezionale con Riconciliazione a 3 Vie (3-Way Merge)
-- **Contesto**: Sia l'app mobile Spotify che la dashboard di Curator possono modificare playlist, item e ordinamento contemporaneamente nello stesso intervallo di tempo.
-- **Decisione**: Implementare un motore di sincronizzazione bidirezionale basato su:
-  1. Snapshot base comune memorizzato in SQLite (`last_synced_snapshot_id`).
-  2. Rilevamento modifiche remote tramite `snapshot_id` e modifiche locali tramite tabella outbox `pending_mutations`.
-  3. Algoritmo di risoluzione dei conflitti non distruttivo (LWW-Element-Set): unione delle nuove aggiunte da entrambi i lati; le cancellazioni locali hanno precedenza sulle tracce pregresse ma non su quelle appena aggiunte da Spotify; registrazione puntuale di ogni conflitto in `sync_conflicts_log`.
+## D010 — Pipeline 1: bidirectional sync with 3-way reconciliation (3-way merge)
+- **Context**: both the Spotify mobile app and the Curator dashboard can change playlists, items and ordering at the same time within the same interval.
+- **Decision**: build a bidirectional sync engine based on:
+  1. A common base snapshot stored in SQLite (`last_synced_snapshot_id`).
+  2. Remote change detection through `snapshot_id` and local change detection through a `pending_mutations` outbox table.
+  3. A non-destructive conflict resolution algorithm (LWW-Element-Set): new additions from both sides are merged; local deletions win over older tracks but not over tracks Spotify just added; every conflict is logged in `sync_conflicts_log`.
 
-## D011 — Pipeline 2: Audio Streaming Effimero via yt-dlp con "Zero Disk Storage"
-- **Contesto**: Conservare file musicali su disco comporta saturazione di storage (centinaia di GB) e implicazioni legali/copyright.
-- **Decisione**: Streaming audio effimero a ciclo chiuso:
-  1. `yt-dlp` risolve l'audio della traccia e lo invia direttamente sullo `stdout` (`-o -`).
-  2. `ffmpeg` riceve lo stream in memoria tramite pipe e decodifica solo finestre strategiche (3 segmenti da 30s) in buffer RAM / `/dev/shm`.
-  3. I modelli estraggono feature, tag ed embeddings direttamente dal buffer in RAM.
-  4. Il buffer viene distrutto immediatamente nel blocco `try...finally`. Nessun file `.mp3`, `.wav` o `.m4a` rimane memorizzato sul disco.
+## D011 — Pipeline 2: ephemeral audio streaming via yt-dlp with "zero disk storage"
+- **Context**: keeping music files on disk fills storage (hundreds of GB) and has legal/copyright implications.
+- **Decision**: closed-loop ephemeral audio streaming:
+  1. `yt-dlp` resolves the track's audio and sends it straight to `stdout` (`-o -`).
+  2. `ffmpeg` receives the stream in memory through a pipe and decodes only strategic windows (3 segments of 30 s) into a RAM buffer / `/dev/shm`.
+  3. The models extract features, tags and embeddings directly from the RAM buffer.
+  4. The buffer is destroyed immediately in a `try...finally` block. No `.mp3`, `.wav` or `.m4a` file stays on disk.
 
-## D012 — Classificazione Audio Multi-Modello (Essentia, CLAP Zero-Shot, MERT, PENN)
-- **Contesto**: Un solo modello non copre contemporaneamente la precisione ritmica, l'armonia, la classificazione aperta per mood/sensazioni e l'analisi vocale.
-- **Decisione**: Architettura multi-modello a livelli (*tiered execution*):
-  1. *Tier 1 (Essentia Core)*: Estrazione ultra-rapida su CPU di BPM, Camelot Key (es. 8A), LUFS e dinamica.
-  2. *Tier 2 (CLAP LAION/MS)*: Zero-shot audio tagging mediante calcolo della *cosine similarity* tra l'audio embedding e prompt testuali liberi di genere/mood/sensazione.
-  3. *Tier 3 (MERT)*: Embeddings musicali densi (768d) per similarity search k-NN e clustering automatico di libreria.
-  4. *Tier 4 (PENN)*: Analisi neurale ad alta frequenza del pitch ($f_0$) e stima del rapporto vocale/strumentale.
+## D012 — Multi-model audio classification (Essentia, CLAP zero-shot, MERT, PENN)
+- **Context**: no single model covers rhythmic precision, harmony, open classification of moods/feel and vocal analysis at the same time.
+- **Decision**: a tiered multi-model architecture (*tiered execution*):
+  1. *Tier 1 (Essentia Core)*: very fast CPU extraction of BPM, Camelot key (e.g. 8A), LUFS and dynamics.
+  2. *Tier 2 (CLAP LAION/MS)*: zero-shot audio tagging through the *cosine similarity* between the audio embedding and free-text genre/mood/feel prompts.
+  3. *Tier 3 (MERT)*: dense music embeddings (768d) for k-NN similarity search and automatic library clustering.
+  4. *Tier 4 (PENN)*: high-rate neural pitch analysis ($f_0$) and an estimate of the vocal/instrumental ratio.
 
-## D013 — Modello Asimmetrico Playlist: Target ("Da tenere") vs Intake ("Da riorganizzare")
-- **Contesto**: Le playlist personali hanno scopi diversi: alcune sono collezioni definitive tematiche, altre sono raccoglitori temporanei (Release Radar, Discover Weekly, Inbox).
-- **Decisione**: Classificare esplicitamente ogni playlist nel database con il campo `role`:
-  1. `target`: Playlist di destinazione stabili, provviste di profilo di tag e parametri attesi.
-  2. `intake`: Playlist temporanee di cattura brani; le loro tracce vengono analizzate e proposte per lo smistamento nelle Target.
-  3. `archive`: Playlist dismesse o escluse dalla scansione attiva.
-  Tassonomia dei tag ortogonale: Tecnici, Generi, Mood emotivo, Sensazione/Contesto d'uso.
+## D013 — Asymmetric playlist model: Target ("keepers") vs Intake ("to reorganize")
+- **Context**: personal playlists serve different purposes: some are definitive themed collections, others are temporary catch-alls (Release Radar, Discover Weekly, Inbox).
+- **Decision**: explicitly classify every playlist in the database with the `role` field:
+  1. `target`: stable destination playlists, with a tag profile and expected parameters.
+  2. `intake`: temporary playlists that capture tracks; their tracks are analyzed and proposed for sorting into the Targets.
+  3. `archive`: retired playlists or ones excluded from active scanning.
+  An orthogonal tag taxonomy: technical, genres, emotional mood, feel/context of use.
 
-## D014 — Schemi SQL in Bozza Evolutiva guidata dai Metadati Reali
-- **Contesto**: Fissare colonne statiche prima di aver visto l'intera estensione dei payload remoti porta a continue migrazioni distruttive.
-- **Decisione**: `docs/SCHEMA.md` resta in stato di **bozza architetturale (WIP)** finché non verranno campionati e documentati sul campo:
-  1. Tutti i metadati disponibili da Spotify Web API;
-  2. Tutti i metadati estratti da `yt-dlp` (inclusi testo brano/lyrics se presenti, descrizioni, capitoli e tag video);
-  3. L'esatto dizionario di output della pipeline multi-modello (Essentia, CLAP, MERT, PENN).
+## D014 — SQL schemas as an evolving draft driven by real metadata
+- **Context**: fixing static columns before seeing the full extent of the remote payloads leads to repeated destructive migrations.
+- **Decision**: `docs/SCHEMA.md` stays an **architectural draft (WIP)** until these are sampled and documented in the field:
+  1. All the metadata available from the Spotify Web API;
+  2. All the metadata `yt-dlp` extracts (including lyrics when present, descriptions, chapters and video tags);
+  3. The exact output dictionary of the multi-model pipeline (Essentia, CLAP, MERT, PENN).
 
-## D015 — Qualità della UI/UX: Standard Impeccable & Taste (Co-Design a 4 Mani)
-- **Contesto**: Un tool di curation musicale richiede un'esperienza visiva e tattile impeccabile; le interfacce generiche "AI-scaffolded" falliscono sul piano del piacere d'uso e dell'efficienza.
-- **Decisione**: Per il frontend si applicano le skill e linee guida di **Taste** e **Impeccable**:
-  1. Nessuna UI frettolosa o generica; design curato nei dettagli (spaziature, tipografia ad alto contrasto, feedback tattile, palette elegante scura coerente con l'ascolto musicale).
-  2. Progettazione e iterazione del prodotto a 4 mani insieme all'utente prima dell'implementazione definitiva.
+## D015 — UI/UX quality: Impeccable & Taste standards (co-designed)
+- **Context**: a music curation tool needs an impeccable visual and tactile experience; generic "AI-scaffolded" interfaces fail on pleasure of use and efficiency.
+- **Decision**: the frontend follows the **Taste** and **Impeccable** skills and guidelines:
+  1. No rushed or generic UI; design cared for down to the details (spacing, high-contrast type, tactile feedback, an elegant palette suited to listening to music).
+  2. The product is designed and iterated together with the user before the final implementation.
 
 ---
 
-## Consolidamento 2026-12-08
+## Consolidation 2026-12-08
 
-Le decisioni seguenti risolvono i conflitti emersi tra README, ARCHITECTURE, AUTH,
-SCHEMA, AUDIO_MODELS_STUDY, DEPLOYMENT, issue #1 e codice. Dove una decisione
-precedente e' modificata, quella nuova prevale. Piano operativo: `docs/PRODUCTION_PLAN.md`.
+The decisions below resolve the conflicts that surfaced between README, ARCHITECTURE, AUTH,
+SCHEMA, AUDIO_MODELS_STUDY, DEPLOYMENT, issue #1 and the code. Where an earlier
+decision is changed, the new one wins. Operating plan: `docs/PRODUCTION_PLAN.md`.
 
-## D016 — Sync: pull completo da Spotify, push solo da proposte approvate (modifica D010)
-- **Conflitto**: D010 prevede push di qualunque mutazione locale (anche riordino); D004 e il principio "nessuna mutazione invisibile" ammettono solo scritture approvate.
-- **Decisione**: Spotify -> DB e' un pull incrementale basato su `snapshot_id`. DB -> Spotify avviene solo tramite proposte `approved`, che sono l'outbox (`pending_mutations` coincide con la coda di applicazione). Prima di applicare si rilegge lo snapshot remoto: se la traccia non e' piu' nella playlist Intake o e' gia' nella Target, la mutazione viene saltata e registrata in `sync_conflicts_log`. Le aggiunte remote non vengono mai cancellate. Il riordino locale e' fuori dalla v1.
+## D016 — Sync: full pull from Spotify, push only from approved proposals (changes D010)
+- **Conflict**: D010 pushes any local mutation (reordering included); D004 and the "no invisible mutations" principle allow only approved writes.
+- **Decision**: Spotify -> DB is an incremental pull based on `snapshot_id`. DB -> Spotify happens only through `approved` proposals, which are the outbox (`pending_mutations` is the apply queue). Before applying, the remote snapshot is re-read: if the track is no longer in the Intake playlist or is already in the Target, the mutation is skipped and logged in `sync_conflicts_log`. Remote additions are never deleted. Local reordering is out of v1.
 
-## D017 — Semantica "sposta" configurabile per playlist Intake
-- **Decisione**: una proposta approvata aggiunge sempre la traccia alla Target (`POST /playlists/{id}/items`). La rimozione dalla sorgente avviene solo se la playlist Intake ha `remove_after_move=1` (default 0). Per Brani piaciuti vale `DELETE /me/library`, che richiede `user-library-modify`. Playlist di proprieta' di terzi (Release Radar, Discover Weekly) non vengono mai modificate.
+## D017 — Configurable "move" semantics per Intake playlist
+- **Decision**: an approved proposal always adds the track to the Target (`POST /playlists/{id}/items`). Removal from the source happens only if the Intake playlist has `remove_after_move=1` (default 0). For Liked Songs that's `DELETE /me/library`, which needs `user-library-modify`. Playlists owned by others (Release Radar, Discover Weekly) are never modified.
 
-## D018 — Zero storage effettivo: si elimina l'upload audio su disco (applica D005/D011)
-- **Conflitto**: il codice salva gli upload in `data/audio/` (`audio_assets`), il volume Compose dichiara `audio/`, il README cita l'"import locale di file audio". Questo contraddice D005 e D011.
-- **Decisione**: l'endpoint `POST /api/audio`, la tabella `audio_assets` e la cartella `data/audio/` vengono rimossi. Le clip demo di `generate_demo_audio.py` diventano fixture di test, generate in una directory temporanea. Un test verifica che dopo l'analisi non resti alcun file audio, ne' sul volume ne' in `/tmp`.
+## D018 — Real zero storage: the audio upload to disk is removed (applies D005/D011)
+- **Conflict**: the code saves uploads in `data/audio/` (`audio_assets`), the Compose volume declares `audio/`, the README mentions "local import of audio files". This contradicts D005 and D011.
+- **Decision**: the `POST /api/audio` endpoint, the `audio_assets` table and the `data/audio/` folder are removed. The demo clips from `generate_demo_audio.py` become test fixtures, generated in a temporary directory. A test checks that no audio file is left after analysis, neither on the volume nor in `/tmp`.
 
-## D019 — Rete di produzione: loopback + Tailscale Serve HTTPS (precisa D006)
-- **Conflitto**: Compose pubblica HTTP sull'IP Tailscale, ma Spotify accetta solo redirect HTTPS oppure HTTP su loopback `127.0.0.1`. DEPLOYMENT.md cita un endpoint Mac non piu' attuale.
-- **Decisione**: host di produzione `debian` (tailnet `your-tailnet`). Il container pubblica solo su `127.0.0.1:8090`. Tailscale Serve espone `https://curator.your-tailnet.ts.net` come servizio `svc:curator`, solo tailnet e mai Funnel, con lo stesso schema dei servizi gia' attivi sull'host. Fallback senza servizio: `https://debian.your-tailnet.ts.net:8790`. Redirect OAuth: `https://curator.your-tailnet.ts.net/auth/callback`. Il flusso manuale usa `http://127.0.0.1:8090/auth/callback` (loopback ammesso da Spotify).
+## D019 — Production network: loopback + Tailscale Serve HTTPS (refines D006)
+- **Conflict**: Compose publishes HTTP on the Tailscale IP, but Spotify accepts only HTTPS redirects or HTTP on the `127.0.0.1` loopback. DEPLOYMENT.md mentions a Mac endpoint that's no longer current.
+- **Decision**: production host `debian` (tailnet `your-tailnet`). The container publishes only on `127.0.0.1:8090`. Tailscale Serve exposes `https://curator.your-tailnet.ts.net` as the `svc:curator` service, tailnet only and never Funnel, following the pattern of the services already running on the host. Fallback without the service: `https://debian.your-tailnet.ts.net:8790`. OAuth redirect: `https://curator.your-tailnet.ts.net/auth/callback`. The manual flow uses `http://127.0.0.1:8090/auth/callback` (loopback, which Spotify allows).
 
-## D020 — Token solo in SQLite, scope minimi (precisa D009)
-- **Conflitto**: AUTH.md prevede sia la cache su file `0600` sia il DB, e scope piu' ampi del README (`user-read-email`, `user-top-read`).
-- **Decisione**: un'unica fonte, la tabella `spotify_users` nel volume, con file DB `0600`. Scope: `user-read-private`, `user-library-read`, `user-library-modify`, `playlist-read-private`, `playlist-read-collaborative`, `playlist-modify-private`, `playlist-modify-public`. Altri scope si aggiungono solo con una feature che li usa. Il token di `syncer` non va mai riusato: un refresh PKCE lo ruoterebbe e romperebbe il backup.
+## D020 — Tokens only in SQLite, minimal scopes (refines D009)
+- **Conflict**: AUTH.md has both a `0600` file cache and the DB, and broader scopes than the README (`user-read-email`, `user-top-read`).
+- **Decision**: a single source, the `spotify_users` table in the volume, with a `0600` DB file. Scopes: `user-read-private`, `user-library-read`, `user-library-modify`, `playlist-read-private`, `playlist-read-collaborative`, `playlist-modify-private`, `playlist-modify-public`. More scopes are added only with a feature that uses them. The `syncer` token is never reused: a PKCE refresh would rotate it and break the backup.
 
-## D021 — Modelli audio v1: Essentia + CLAP; MERT e PENN dopo un benchmark (modifica D012)
-- **Conflitto**: D012 prevede quattro modelli. L'host ha 13 GB di RAM (circa 3 liberi), nessuna GPU, ed e' condiviso con altri servizi. Il principio "minimalismo" chiede di non aggiungere componenti senza un bisogno misurato.
-- **Decisione**: v1 = Tier 1 Essentia (BPM, chiave/Camelot, LUFS, danceability, voice/instrumental, EffNet generi e mood) + Tier 2 CLAP (tag zero-shot ed embedding a 512 dimensioni, usato anche per la similarita'). MERT (Tier 3) e PENN (Tier 4) restano dietro feature flag e si attivano solo se il benchmark di matching (D023) migliora almeno di 3 punti di top-1 a parita' di budget RAM (al massimo 2 GB per il worker).
+## D021 — v1 audio models: Essentia + CLAP; MERT and PENN after a benchmark (changes D012)
+- **Conflict**: D012 has four models. The host has 13 GB of RAM (about 3 free), no GPU, and is shared with other services. The "minimalism" principle asks not to add components without a measured need.
+- **Decision**: v1 = Tier 1 Essentia (BPM, key/Camelot, LUFS, danceability, voice/instrumental, EffNet genres and moods) + Tier 2 CLAP (zero-shot tags and the 512-dimension embedding, also used for similarity). MERT (Tier 3) and PENN (Tier 4) stay behind a feature flag and are enabled only if the matching benchmark (D023) improves top-1 by at least 3 points within the same RAM budget (2 GB at most for the worker).
 
-## D022 — Preview in Curation Board tramite embed Spotify
-- **Conflitto**: ARCHITECTURE prevede la "preview da stream effimero", la issue #1 esclude la riproduzione incorporata e Spotify non fornisce piu' `preview_url` alle nuove app.
-- **Decisione**: con `Spazio` si apre l'embed ufficiale `open.spotify.com/embed/track/{id}`. L'audio ricavato con yt-dlp serve solo all'analisi e non viene mai riprodotto ne' ritrasmesso.
+## D022 — Preview in the Curation Board through the Spotify embed
+- **Conflict**: ARCHITECTURE has a "preview from the ephemeral stream", issue #1 excludes embedded playback, and Spotify no longer provides `preview_url` to new apps.
+- **Decision**: `Space` opens the official `open.spotify.com/embed/track/{id}` embed. Audio obtained with yt-dlp is used only for analysis and is never played back or retransmitted.
 
-## D023 — Profili Target appresi dai brani gia' presenti, con metrica oggettiva
-- **Decisione**: il profilo di una Target si calcola dalle sue tracce: centroide degli embedding CLAP, distribuzione di BPM, chiave e tag. L'utente puo' sovrascriverlo, ma non deve configurarlo per forza. La qualita' si misura con una valutazione leave-one-out sulle Target esistenti (top-1 e top-3) ed e' il gate di rilascio del motore di matching.
+## D023 — Target profiles learned from the tracks already there, with an objective metric
+- **Decision**: a Target's profile is computed from its tracks: centroid of the CLAP embeddings, distribution of BPM, key and tags. The user can override it but doesn't have to configure it. Quality is measured with a leave-one-out evaluation on the existing Targets (top-1 and top-3), and that is the release gate of the matching engine.
 
-## D024 — Schema congelato con migrazioni versionate (attua D014)
-- **Decisione**: si campionano prima i payload reali (Spotify, `yt-dlp --dump-json` senza audio, output dei modelli) in `docs/samples/`, ripuliti da token e dati personali non necessari. Poi si congela lo schema v1 con migrazioni SQL numerate (`backend/app/migrations/NNN_*.sql`, `PRAGMA user_version`), WAL e foreign key. La migrazione delle tabelle attuali (`spotify_tracks`, `proposals`, ...) conserva i dati.
+## D024 — Schema frozen with versioned migrations (implements D014)
+- **Decision**: the real payloads are sampled first (Spotify, `yt-dlp --dump-json` without audio, model outputs) into `docs/samples/`, cleaned of tokens and unnecessary personal data. Then the v1 schema is frozen with numbered SQL migrations (`backend/app/migrations/NNN_*.sql`, `PRAGMA user_version`), WAL and foreign keys. Migrating the current tables (`spotify_tracks`, `proposals`, ...) keeps the data.
 
-## D025 — Co-design UI asincrono (modifica D015)
-- **Conflitto**: D015 chiede la progettazione a quattro mani prima dell'implementazione; il piano di produzione deve procedere senza fermarsi.
-- **Decisione**: l'agente applica le linee guida Impeccable/Taste. Produce un design brief e due direzioni visive come prototipi, sceglie quella migliore secondo criteri scritti, la implementa e allega screenshot desktop e mobile. Il co-design con l'utente diventa un'iterazione successiva al go-live e non blocca il rilascio.
+## D025 — Asynchronous UI co-design (changes D015)
+- **Conflict**: D015 asks for co-design before implementation; the production plan has to proceed without stopping.
+- **Decision**: the agent applies the Impeccable/Taste guidelines. It produces a design brief and two visual directions as prototypes, picks the better one against written criteria, implements it and attaches desktop and mobile screenshots. Co-design with the user becomes an iteration after go-live and doesn't block the release.
 
-## D026 — Lo human-in-the-loop resta solo sull'approvazione
-- **Decisione**: "produzione senza intervento umano" significa che sviluppo, deploy, sync, analisi e generazione delle proposte procedono da soli. Le scritture su Spotify richiedono sempre l'approvazione esplicita dell'utente (D004). Gli unici passi umani obbligati sono due: registrare il Redirect URI nella Spotify Developer Dashboard e concedere il consenso OAuth una volta.
+## D026 — Human-in-the-loop stays only on approval
+- **Decision**: "production without human intervention" means development, deployment, sync, analysis and proposal generation run on their own. Writes to Spotify always need the user's explicit approval (D004). The only mandatory human steps are two: registering the Redirect URI in the Spotify Developer Dashboard and granting the OAuth consent once.
 
-## D027 — CLAP dal checkpoint LAION originale, non dalla copia Hugging Face (precisa D021)
-- **Conflitto**: il piano usa `laion/larger_clap_music` di `transformers`. Lo spike M4 ha mostrato embedding quasi identici per qualsiasi audio: i pesi su Hugging Face non sono addestrati (bias di pooler e proiezione a zero, `logit_scale` circa 0,03; la discussione sul repository lo conferma).
-- **Decisione**: si usa il checkpoint musicale originale `music_audioset_epoch_15_esc_90.14.pt` (`lukewys/laion_clap`) con il pacchetto `laion-clap` 1.1.7 (HTSAT-base, embedding a 512 dimensioni). `backend/scripts/slim_clap.py` lo riduce a un state dict float32 senza stato dell'ottimizzatore (da 2,35 GB a 764 MB), caricato con `mmap=True`; `fetch_models.sh` lo scarica e lo riduce. Ogni finestra contribuisce con un ritaglio centrale di 10 s, quindi l'output e' deterministico. `laion-clap` richiede `numpy<2`, per cui tutta l'app fissa `numpy==1.26.4`. Verifica: clic → "a drum beat", sinusoide → "a pure sine tone"; "Levels" → progressive-house, golden-era-edm, euphoric. Il container gira offline: l'immagine include i tre tokenizer che `laion-clap` carica all'import e la config di RoBERTa. Il ramo testuale si costruisce dalla config, senza scaricare i 500 MB di pesi pre-addestrati che il checkpoint sovrascriverebbe; un controllo sulle chiavi mancanti impedisce che resti un peso inizializzato a caso.
+## D027 — CLAP from the original LAION checkpoint, not the Hugging Face copy (refines D021)
+- **Conflict**: the plan uses `transformers`' `laion/larger_clap_music`. The M4 spike showed near-identical embeddings for any audio: the Hugging Face weights aren't trained (pooler and projection biases at zero, `logit_scale` about 0.03; the repository discussion confirms it).
+- **Decision**: use the original music checkpoint `music_audioset_epoch_15_esc_90.14.pt` (`lukewys/laion_clap`) with the `laion-clap` 1.1.7 package (HTSAT-base, 512-dimension embedding). `backend/scripts/slim_clap.py` slims it to a float32 state dict without optimizer state (from 2.35 GB to 764 MB), loaded with `mmap=True`; `fetch_models.sh` downloads and slims it. Each window contributes a central 10 s crop, so the output is deterministic. `laion-clap` needs `numpy<2`, so the whole app pins `numpy==1.26.4`. Checks: click → "a drum beat", sine → "a pure sine tone"; "Levels" → progressive-house, golden-era-edm, euphoric. The container runs offline: the image includes the three tokenizers `laion-clap` loads at import and RoBERTa's config. The text branch is built from the config, without downloading the 500 MB of pretrained weights the checkpoint would overwrite; a check on missing keys keeps any randomly initialized weight from slipping through.
 
-## D028 — Stream effimero: `yt-dlp -j` + range seek di ffmpeg (attua D018)
-- **Conflitto**: ARCHITECTURE prevede `yt-dlp -o -` in pipe verso ffmpeg. Per tre finestre (20/50/75%) significa scaricare quasi tutto il brano solo per leggerne 90 s.
-- **Decisione**: `yt-dlp -j --no-cache-dir` risolve solo i metadati e l'URL del formato audio. Poi ffmpeg apre l'URL con gli header HTTP restituiti, usa `-ss/-t` (richieste range) e scrive PCM float32 a 48 kHz mono su `pipe:1`, che finisce in un buffer numpy. Niente tocca il disco. La scelta del video scarta durate oltre ±7 s, cover, live, remix e versioni non richieste, e preferisce i canali "- Topic". Se non c'e' un candidato affidabile lo stato e' `unmatched`, senza altri tentativi. Il test `test_zero_storage_end_to_end` serve un WAV da un server HTTP in memoria e controlla volume dati, `/tmp`, `/dev/shm` e un `TMPDIR` privato prima e dopo l'analisi.
+## D028 — Ephemeral stream: `yt-dlp -j` + ffmpeg range seeks (implements D018)
+- **Conflict**: ARCHITECTURE pipes `yt-dlp -o -` into ffmpeg. For three windows (20/50/75%) that means downloading almost the whole track just to read 90 s of it.
+- **Decision**: `yt-dlp -j --no-cache-dir` resolves only the metadata and the URL of the audio format. Then ffmpeg opens the URL with the returned HTTP headers, uses `-ss/-t` (range requests) and writes float32 48 kHz mono PCM to `pipe:1`, which ends up in a numpy buffer. Nothing touches the disk. Video selection discards durations beyond ±7 s, covers, lives, remixes and versions that weren't asked for, and prefers "- Topic" channels. With no reliable candidate the status is `unmatched`, with no further attempts. The `test_zero_storage_end_to_end` test serves a WAV from an in-memory HTTP server and checks the data volume, `/tmp`, `/dev/shm` and a private `TMPDIR` before and after the analysis.
 
-## D029 — Worker audio in un processo figlio, testo CLAP in un figlio a vita breve
-- **Conflitto**: TensorFlow (Essentia) e PyTorch (CLAP) insieme superavano il budget di 2 GB (picco misurato 2150 MB) e un crash o un OOM non deve fermare l'app web.
-- **Decisione**: l'analisi gira in un processo `spawn` a lunga durata (modelli caricati una volta, timeout 300 s, kill e respawn se muore); l'app registra `peak_rss_mb` per ogni run. Ogni processo carica solo il ramo CLAP che usa. Il worker tiene il ramo audio. Gli embedding dei prompt del vocabolario si calcolano in un figlio a vita breve con il solo ramo testuale (picco 1,1 GB) e restano in cache in `data/cache/clap-text-<hash>.npy` (vettori, non audio). Dopo il caricamento e dopo ogni traccia si chiama `malloc_trim`; l'immagine imposta `MALLOC_ARENA_MAX=2`. Se il picco di un job supera 1900 MB, il worker viene riciclato. `mem_limit` del container: 4 GB (worker, figlio testo transitorio, web). Misure (`docs/eval/audio-benchmark.md`): picco del worker 1815 MB su sei brani reali (prima 2150 MB con un solo brano), 11,9 s mediani per brano. All'avvio i run rimasti in `streaming` tornano in coda. Il picco si misura per job (`VmHWM` azzerato con `/proc/self/clear_refs` prima di ogni job), altrimenti il picco del caricamento dei modelli (1,73 GB) verrebbe attribuito a ogni job e causerebbe riciclaggi inutili. EffNet usa il grafo `discogs-effnet-bs1` (stessi pesi di `bs64`, embedding identici entro 7e-7), una finestra da 30 s alla volta. Il grafo `bs64` imbottiva ogni finestra da 29 patch a 64: 55% di calcolo sprecato e un transitorio di 356 MB, contro 133 MB e il 17% di tempo in meno con `bs1`. Il figlio testuale viene avviato dal processo principale prima di consegnare il job, perché un processo daemon (il worker) non può generare figli. Se il calcolo fallisce, l'analisi procede senza tag CLAP invece di fallire.
+## D029 — Audio worker in a child process, CLAP text in a short-lived child
+- **Conflict**: TensorFlow (Essentia) and PyTorch (CLAP) together exceeded the 2 GB budget (measured peak 2150 MB), and a crash or OOM must not stop the web app.
+- **Decision**: analysis runs in a long-lived `spawn` process (models loaded once, 300 s timeout, kill and respawn if it dies); the app records `peak_rss_mb` for every run. Each process loads only the CLAP branch it uses. The worker keeps the audio branch. The vocabulary prompt embeddings are computed in a short-lived child with only the text branch (peak 1.1 GB) and cached in `data/cache/clap-text-<hash>.npy` (vectors, not audio). `malloc_trim` is called after loading and after each track; the image sets `MALLOC_ARENA_MAX=2`. If a job's peak exceeds 1900 MB, the worker is recycled. Container `mem_limit`: 4 GB (worker, transient text child, web). Measurements (`docs/eval/audio-benchmark.md`): worker peak 1815 MB over six real tracks (2150 MB before, with a single track), 11.9 s median per track. At startup, runs left in `streaming` go back to the queue. The peak is measured per job (`VmHWM` reset through `/proc/self/clear_refs` before each job); otherwise the model-loading peak (1.73 GB) would be attributed to every job and cause needless recycling. EffNet uses the `discogs-effnet-bs1` graph (same weights as `bs64`, identical embeddings within 7e-7), one 30 s window at a time. The `bs64` graph padded every window from 29 patches to 64: 55% wasted compute and a 356 MB transient, against 133 MB and 17% less time with `bs1`. The text child is started by the main process before handing over the job, because a daemon process (the worker) can't spawn children. If that computation fails, the analysis goes on without CLAP tags instead of failing.
 
-## D030 — Fallback `:8790` attivo finché `svc:curator` non è approvato (attua D019)
-- **Conflitto**: `tailscale serve --service=svc:curator` configura il servizio sull'host, ma senza approvazione nella console admin il servizio non riceve un VIP né un record DNS (H3). `https://curator.your-tailnet.ts.net` quindi non risponde. Inoltre l'host che ospita un servizio non risolve il nome dei propri servizi, per cui non può fare da client di verifica.
-- **Decisione**: `scripts/serve-tailscale.sh` configura entrambi: `svc:curator`, pronto a funzionare appena approvato, e il fallback `https://debian.your-tailnet.ts.net:8790`, attivo subito, solo tailnet e mai Funnel. Il controllo Funnel considera solo le voci marcate "Funnel on". Finché H3 manca, il login web richiede `CURATOR_PUBLIC_URL=https://debian.your-tailnet.ts.net:8790` e la relativa Redirect URI nella dashboard Spotify; il flusso manuale (`auth_cli.py`, loopback `127.0.0.1:8090`) funziona in ogni caso.
+## D030 — `:8790` fallback active until `svc:curator` is approved (implements D019)
+- **Conflict**: `tailscale serve --service=svc:curator` configures the service on the host, but without approval in the admin console the service gets no VIP or DNS record (H3). So `https://curator.your-tailnet.ts.net` doesn't answer. Also, the host serving a service doesn't resolve the names of its own services, so it can't act as the checking client.
+- **Decision**: `scripts/serve-tailscale.sh` configures both: `svc:curator`, ready to work as soon as it's approved, and the fallback `https://debian.your-tailnet.ts.net:8790`, active right away, tailnet only and never Funnel. The Funnel check considers only entries marked "Funnel on". Until H3 arrives, the web login needs `CURATOR_PUBLIC_URL=https://debian.your-tailnet.ts.net:8790` and the matching Redirect URI in the Spotify dashboard; the manual flow (`auth_cli.py`, loopback `127.0.0.1:8090`) works in any case.
 
-## D031 — Coda audio: prima un campione di ogni Target
-- **Conflitto**: con la sola priorità alle Inbox, sul primo sync reale (17.363 brani, 11.700 in Inbox) i membri delle Target sarebbero stati analizzati dopo circa 40 ore. Fino ad allora i profili delle Target non hanno centroide, fascia BPM né tag, e le proposte si basano solo sugli artisti.
-- **Decisione**: `enqueue_audio` porta a priorità 20 i primi 25 brani di ogni Target ancora in coda (circa 1.200 brani, 4 ore). Seguono le Inbox (10) e infine il resto. Ricalcolato a ogni sync, non tocca i run già partiti.
+## D031 — Audio queue: a sample of every Target first
+- **Conflict**: with priority only for Inboxes, on the first real sync (17,363 tracks, 11,700 in Inboxes) the Target members would have been analyzed after about 40 hours. Until then the Target profiles have no centroid, BPM band or tags, and proposals rest on artists alone.
+- **Decision**: `enqueue_audio` raises to priority 20 the first 25 tracks of every Target still queued (about 1,200 tracks, 4 hours). Inboxes (10) follow, then the rest. Recomputed on every sync; it doesn't touch runs already started.
 
-## D032 — Rispettare `Retry-After` di Spotify anche quando è lungo
-- **Conflitto**: dopo il primo sync completo (circa 500 chiamate in 7 minuti) Spotify ha risposto 429 con `Retry-After` di 5389 s sugli endpoint delle playlist. Lo scheduler ritentava ogni 30 minuti, registrava un fallimento a ogni tentativo e continuava a chiamare l'API durante il blocco.
-- **Decisione**: un 429 con `Retry-After` oltre la soglia di retry del client (60 s) mette in pausa il sync di quell'account fino alla scadenza. Durante la pausa nessuna richiesta parte e nessun run fallito viene registrato; il sync manuale risponde 429 con l'orario di ripresa. Lo stato vive in memoria: dopo un riavvio, al massimo un tentativo prima di riattivare la pausa.
+## D032 — Honour Spotify's `Retry-After` even when it's long
+- **Conflict**: after the first full sync (about 500 calls in 7 minutes) Spotify answered 429 with a `Retry-After` of 5389 s on the playlist endpoints. The scheduler retried every 30 minutes, logged a failure on each attempt and kept calling the API during the block.
+- **Decision**: a 429 with a `Retry-After` above the client's retry threshold (60 s) pauses that account's sync until it expires. During the pause no request goes out and no failed run is logged; the manual sync answers 429 with the resume time. The state lives in memory: after a restart, at most one attempt before the pause kicks in again.
 
-## D033 — Fiducia calibrata sulla libreria dell'utente
-- **Conflitto**: la fiducia era la quota softmax della Target migliore. Il punteggio fa la media dei soli segnali disponibili, quindi un brano con il solo artista in comune valeva 1,0. Contro altre Target a zero, la quota arrivava al 100%. Sul primo sync reale il 5% delle proposte era al 99–100% con il 21% di accuratezza, e le proposte al 7% erano giuste nell'89% dei casi (ECE 0,506).
-- **Decisione**: la fiducia della Target migliore è una probabilità calibrata. Una regressione logistica su quota softmax, punteggio, margine sulla seconda, copertura delle evidenze (quota dei pesi con dati) e punteggio × copertura, adattata con leave-one-out sulle Target dell'utente (`eval_matching.py --db … --calibrate`, 120 brani per Target). Il modello è separato per tipo di evidenza (solo artista: 59% di accuratezza; con audio: 12%) e le feature sono limitate all'intervallo p1–p99 visto in addestramento, così un margine insolito non estrapola al 100%. Le alternative si dividono il resto in proporzione al punteggio, con tetto alla fiducia della migliore. ECE fuori campione 0,041, fiducia massima 94%. Va ricalibrata quando l'analisi audio avanza, perché la copertura cambia. Senza modello in `matching_weights.json` si torna alla quota softmax.
+## D033 — Confidence calibrated on the user's library
+- **Conflict**: confidence was the softmax share of the best Target. The score averages only the signals available, so a track with just a shared artist scored 1.0. Against other Targets at zero, the share reached 100%. On the first real sync 5% of proposals were at 99–100% with 21% accuracy, while proposals at 7% were right 89% of the time (ECE 0.506).
+- **Decision**: the best Target's confidence is a calibrated probability. A logistic regression on softmax share, score, margin over the runner-up, evidence coverage (share of the weights that have data) and score × coverage, fitted with leave-one-out on the user's Targets (`eval_matching.py --db … --calibrate`, 120 tracks per Target). The model is separate per evidence type (artist only: 59% accuracy; with audio: 12%) and the features are clamped to the p1–p99 range seen in training, so an unusual margin doesn't extrapolate to 100%. The alternatives share the rest in proportion to their score, capped at the best one's confidence. Out-of-sample ECE 0.041, maximum confidence 94%. It needs recalibrating as audio analysis advances, because coverage changes. Without a model in `matching_weights.json` it falls back to the softmax share.
 
-## D034 — Origine delle playlist e autori multipli
-- **Conflitto**: l'API Web non restituisce più le playlist di proprietà di Spotify. Quelle "create per te" che l'utente vede nella libreria sono copie salvate sul suo account: proprietario è l'utente e ogni brano risulta aggiunto da lui. Con il solo `is_owned`, "Daily Mix 1" (49 brani) diventava una Target automatica. Campionati i payload reali (sola lettura): nessun campo distingue una copia, salvo che tutti i brani hanno la stessa data di aggiunta.
-- **Decisione**: `playlists.origin` vale `mine`, `spotify` o `others`. È `spotify` se il proprietario è `spotify`, oppure se la playlist è dell'utente, il nome segue uno schema dei mix personalizzati (Daily Mix N, Discover Weekly, Release Radar, This Is…, … Mix, … Radio, Blend, Time Capsule, La mia playlist futuristica…) e tutti i brani sono stati aggiunti nello stesso giorno. Una playlist `spotify` o `others` non diventa mai Target in automatico. La correzione dell'utente (`origin_source='manual'`) vince sull'euristica a ogni sync. I permessi di scrittura restano legati a `is_owned` (una copia è comunque modificabile). `contributors` conta gli `added_by` distinti degli elementi. Le playlist lette prima della migrazione vengono rilette 10 per sync (`CONTRIBUTOR_BACKFILL`), per non riaprire il 429 di D032.
+## D034 — Playlist origin and multiple authors
+- **Conflict**: the Web API no longer returns Spotify-owned playlists. The "made for you" ones the user sees in the library are copies saved to their account: the owner is the user and every track appears added by them. With `is_owned` alone, "Daily Mix 1" (49 tracks) became an automatic Target. Real payloads were sampled (read-only): no field marks a copy, except that all tracks share the same added date.
+- **Decision**: `playlists.origin` is `mine`, `spotify` or `others`. It's `spotify` if the owner is `spotify`, or if the playlist is the user's, its name matches a personalized-mix pattern (Daily Mix N, Discover Weekly, Release Radar, This Is…, … Mix, … Radio, Blend, Time Capsule, La mia playlist futuristica…) and all its tracks were added on the same day. A `spotify` or `others` playlist never becomes a Target automatically. The user's correction (`origin_source='manual'`) wins over the heuristic on every sync. Write permissions stay tied to `is_owned` (a copy can still be edited). `contributors` counts the distinct `added_by` of the items. Playlists read before the migration are re-read 10 per sync (`CONTRIBUTOR_BACKFILL`), so as not to reopen D032's 429.
 
+## D035 — Matching gate not reached on real data: fallback
+- **Conflict**: DoD §5.6 asks for top-3 ≥ 80% and top-1 ≥ 55% in leave-one-out on the real Targets. The first measurement (54.3% / 66.3%) was biased: the held-out track stayed in the profiles of the other Targets containing it (59% of Target tracks sit in more than one Target, 30% in three or more), and a right Target other than the one under test counted as an error. With the corrected evaluation the result is 47.2% / 70.7% over 5217 tracks and 59 Targets. The artist score saturated around 7 tracks: a Target where the artist is 1 track out of 500 tied with one built around them. Multiplying it by the artist's share in the Target (constants fixed in advance, checked on two different samples, +8 points of top-1 on both) brings the result to 53.5% / 74.0%: the gate is still not reached. Only 8% of distinct Target tracks have audio analysis (712 of 8466; 19% counting every appearance in more than one Target), so 88% of the samples rest on the artist alone. With audio, top-1 rises to 54%; at this coverage CLAP is worth +1 point, tags, BPM and key about zero. Many Targets generated by the automatic rule (D029) overlap: for those, top-1 is ambiguous by construction.
+- **Decision**: the engine stays in production with the fallback the plan already foresaw. No proposal is applied without explicit approval (D017), and confidence is calibrated on the corrected evaluation (ECE 0.048, no proposal at 100%; above 80% it's right 84% of the time), so the user can sort by confidence. The gate is re-measured when audio analysis covers at least 80% of distinct Target tracks. With the current queue order (Target seeds, then Inboxes, then the rest) and 163 tracks an hour that takes about 4–5 days; priority was given to all Target tracks instead (`TARGET_MEMBER_PRIORITY`, after the seeds and before the Inboxes), about 43 hours instead of 4–5 days, because without audio profiles of the Targets even the Inbox audio doesn't help sorting. It's undone by bringing the constant below `INTAKE_PRIORITY`. Merging overlapping Targets stays the user's call. If the gate fails even at full coverage, MERT and PENN are evaluated as per D021, subject to the user's consent to download the models. Until then DoD §5.6 stays open and the go-live report marks it as such.
+- **Outcome (2026-12-10)**: re-measured when audio analysis reached 80% of distinct Target tracks, with the same corrected evaluation: **59.0% top-1, 81.1% top-3** over 4911 tracks and 56 Targets, gate passed (`docs/eval/matching-real-2026-12-10.md`). An intermediate measurement at 23% coverage gave 55.8% / 77.0%: the improvement comes from audio, not from a model change. Without CLAP top-1 drops 2.5 points; tags, BPM and key stay about zero. Calibration redone on the same samples: ECE 0.016, no proposal at 100%, maximum confidence 95%. MERT and PENN aren't needed and aren't downloaded. DoD §5.6 is closed.
 
-## D035 — Gate del matching non raggiunto sui dati reali: fallback
-- **Conflitto**: la DoD §5.6 chiede top-3 ≥ 80% e top-1 ≥ 55% in leave-one-out sulle Target reali. La prima misura (54,3% / 66,3%) era distorta: la traccia esclusa restava nei profili delle altre Target che la contengono (il 59% delle tracce delle Target sta in più Target, il 30% in tre o più), e una Target giusta diversa da quella in prova contava come errore. Con la valutazione corretta il risultato è 47,2% / 70,7% su 5217 tracce e 59 Target. Il punteggio artista saturava verso 7 brani: una Target in cui l'artista è 1 brano su 500 pareggiava con una costruita attorno a lui. Moltiplicarlo per la quota dell'artista nella Target (costanti fissate a priori, verificate su due campioni diversi, +8 punti di top-1 su entrambi) porta il risultato a 53,5% / 74,0%: il gate resta non raggiunto. Solo l'8% delle tracce distinte delle Target ha l'analisi audio (712 su 8466; 19% contando ogni presenza in più Target), quindi l'88% dei campioni si basa sul solo artista. Con l'audio il top-1 sale al 54%; a questa copertura CLAP vale +1 punto, tag, BPM e chiave circa zero. Molte Target generate dalla regola automatica (D029) si sovrappongono: per quelle il top-1 è ambiguo per costruzione.
-- **Decisione**: il motore resta in produzione con il fallback già previsto dal piano. Nessuna proposta viene applicata senza approvazione esplicita (D017), e la fiducia è calibrata sulla valutazione corretta (ECE 0,048, nessuna proposta al 100%; sopra l'80% è giusta l'84% delle volte), così l'utente può smistare per fiducia. Il gate si rimisura quando l'analisi audio copre almeno l'80% delle tracce distinte delle Target. Con l'ordine attuale della coda (seed delle Target, poi Inbox, poi il resto) e 163 tracce l'ora servono circa 4–5 giorni; si è scelto di dare priorità a tutte le tracce delle Target (`TARGET_MEMBER_PRIORITY`, dopo i seed e prima delle Inbox), circa 43 ore invece di 4–5 giorni, perché senza profili audio delle Target nemmeno l'audio delle Inbox serve a smistare. Si annulla riportando la costante sotto `INTAKE_PRIORITY`. Accorpare le Target sovrapposte resta una scelta dell'utente. Se il gate fallisce anche a copertura piena, si valutano MERT e PENN come da D021, previo consenso dell'utente al download dei modelli. Fino ad allora la DoD §5.6 resta aperta e il report di go-live la segna come tale.
-- **Esito (2026-12-10)**: rimisurato quando l'analisi audio ha raggiunto l'80% delle tracce distinte delle Target, con la stessa valutazione corretta: **59,0% top-1, 81,1% top-3** su 4911 tracce e 56 Target, gate superato (`docs/eval/matching-real-2026-12-10.md`). Una misura intermedia al 23% di copertura dava 55,8% / 77,0%: il miglioramento viene dall'audio, non da un cambio del modello. Senza CLAP il top-1 scende di 2,5 punti; tag, BPM e chiave restano circa a zero. Calibrazione rifatta sugli stessi campioni: ECE 0,016, nessuna proposta al 100%, fiducia massima 95%. MERT e PENN non servono e non vengono scaricati. La DoD §5.6 è chiusa.
+## D036 — The curation board becomes a mobile-first swipe deck ("Cloakroom")
+- **Context**: the main use is on a phone, on the move, one-handed with headphones. The three-column keyboard board (D025) doesn't fit that.
+- **Decision**: curation is a deck of one card per proposal. Right approves into the suggested Target, left rejects, up opens every Target ranked by fit, down postpones to the end of the deck (client-side only); undo is always visible. Desktop keeps keyboard shortcuts. Approvals collect as numbered stubs and still reach Spotify only through the confirmed per-Target apply summary (D004, D016). Only the gesture is borrowed from dating apps: identity and vocabulary are musical. The visual world, "Cloakroom" (club ephemera: Tyvek ground, ink, one wristband hue per Target), is recorded in `PRODUCT.md`, `DESIGN.md` and `.impeccable/surfaces/src-board-jsx.md`. The app ships as a full-screen PWA. The old board's queue search, sort and confidence/Target filters are deferred until after the first deploy: no capability is lost, because every proposal stays reachable by swiping or postponing.
+
+## D037 — English everywhere
+- **Decision**: UI copy, the product name, documentation, code, comments, test names and commit messages are in English. Italian Spotify playlist names inside the editorial-playlist pattern stay, because they match real titles.
