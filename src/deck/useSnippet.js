@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+// Auto-listen for the deck (D038). One shared <audio> element, so once the first tap has
+// unlocked playback (iOS, Chrome), every later card can start on its own. The snippet is
+// 30 s streamed by the backend and never stored; a track without one falls back to the
+// Spotify embed on tap.
+
+const KEY = 'deck.autoListen'
+const snippetUrl = id => `/api/tracks/${encodeURIComponent(id)}/snippet`
+let shared = null
+const audioEl = () => {
+  if (!shared) { shared = new Audio(); shared.preload = 'auto' }
+  return shared
+}
+
+export function prepareSnippet(trackId) {
+  if (!trackId) return
+  fetch(`${snippetUrl(trackId)}/prepare`, { method: 'POST', headers: { 'X-Curator-CSRF': '1' }, credentials: 'same-origin' }).catch(() => {})
+}
+
+// status: 'off' | 'loading' | 'playing' | 'paused' | 'ended' | 'unavailable'
+export function useSnippet(current, next, { onNext, onPrevious } = {}) {
+  const [auto, setAuto] = useState(() => localStorage.getItem(KEY) === '1')
+  const [status, setStatus] = useState('off')
+  const [progress, setProgress] = useState(0)
+  const trackRef = useRef(null)
+  const handlers = useRef({ onNext, onPrevious })
+  handlers.current = { onNext, onPrevious }
+
+  const play = useCallback(trackId => {
+    const a = audioEl()
+    trackRef.current = trackId
+    setProgress(0)
+    setStatus('loading')
+    if (!a.src.endsWith(snippetUrl(trackId))) a.src = snippetUrl(trackId)
+    else a.currentTime = 0
+    a.play().catch(err => {
+      if (trackRef.current !== trackId) return
+      // NotAllowedError: the browser wants a tap first; the button shows "play" again.
+      setStatus(err?.name === 'NotAllowedError' ? 'paused' : 'unavailable')
+    })
+  }, [])
+
+  const stop = useCallback(() => {
+    const a = audioEl()
+    trackRef.current = null
+    a.pause()
+    a.removeAttribute('src')
+    a.load()
+    setStatus('off')
+    setProgress(0)
+  }, [])
+
+  // Element events -> status. Bound once; they read the track the element is playing.
+  useEffect(() => {
+    const a = audioEl()
+    const on = {
+      playing: () => setStatus('playing'),
+      waiting: () => setStatus('loading'),
+      pause: () => setStatus(s => (s === 'playing' || s === 'loading' ? 'paused' : s)),
+      ended: () => setStatus('ended'),
+      error: () => { if (trackRef.current) setStatus('unavailable') },
+      timeupdate: () => setProgress(a.duration ? a.currentTime / a.duration : 0),
+    }
+    for (const [k, fn] of Object.entries(on)) a.addEventListener(k, fn)
+    return () => {
+      for (const [k, fn] of Object.entries(on)) a.removeEventListener(k, fn)
+      a.pause()
+    }
+  }, [])
+
+  // A new top card: play it when auto-listen is on, and warm the URL of the one behind it.
+  const id = current?.track_id
+  const available = !!current?.has_snippet
+  useEffect(() => {
+    if (id && auto && available) play(id)  // swaps the source: the element stays unlocked
+    else if (trackRef.current) stop()
+    if (id && !available) setStatus('unavailable')
+    else if (id && !auto) setStatus('off')
+    if (auto && next?.has_snippet) prepareSnippet(next.track_id)
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lock-screen and headphone controls: next = later, previous = undo.
+  useEffect(() => {
+    const ms = navigator.mediaSession
+    if (!ms || !current) return undefined
+    ms.metadata = new window.MediaMetadata({
+      title: current.title, artist: current.artists, album: current.album_name || '',
+      artwork: current.album_artwork_url ? [{ src: current.album_artwork_url, sizes: '640x640' }] : [],
+    })
+    const set = (action, fn) => { try { ms.setActionHandler(action, fn) } catch { /* unsupported action */ } }
+    set('play', () => audioEl().play())
+    set('pause', () => audioEl().pause())
+    set('nexttrack', () => handlers.current.onNext?.())
+    set('previoustrack', () => handlers.current.onPrevious?.())
+    return () => { for (const a of ['play', 'pause', 'nexttrack', 'previoustrack']) set(a, null) }
+  }, [current])
+
+  // The headphones button. Returns false when this card has no snippet (caller opens the embed).
+  const toggle = useCallback(() => {
+    if (!id) return true
+    if (!available || status === 'unavailable') return false
+    if (!auto) {
+      localStorage.setItem(KEY, '1')
+      setAuto(true)
+      play(id)
+      if (next?.has_snippet) prepareSnippet(next.track_id)
+      return true
+    }
+    if (status === 'paused' || status === 'ended') { status === 'ended' ? play(id) : audioEl().play().catch(() => {}); return true }
+    localStorage.setItem(KEY, '0')
+    setAuto(false)
+    stop()
+    return true
+  }, [id, available, next, auto, status, play, stop])
+
+  return { auto, status, progress, toggle }
+}

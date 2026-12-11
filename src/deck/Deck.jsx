@@ -5,6 +5,7 @@ import { IconCheck, IconChevron, IconLater, IconRewind, IconUp, IconX } from '..
 import { hueMap, NO_HUE } from './hues.js'
 import Sheet from './Sheet.jsx'
 import { LeavingCard, NextCard, SwipeCard } from './SwipeCard.jsx'
+import { useSnippet } from './useSnippet.js'
 
 // The Deck: one proposal on top, decided with a gesture.
 // right approve · left reject · up pick a Target · down later. Keys: ← → ↑ ↓, Enter, X, 1–9, U, A, Space, I.
@@ -148,6 +149,9 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     else if (dir === 'down') later(velocity)
   }, [decide, later])
 
+  const snippet = useSnippet(current, next, { onNext: () => later(), onPrevious: undo })
+  const onListen = useCallback(() => { if (!snippet.toggle()) setListening(v => !v) }, [snippet])
+
   const openCounter = useCallback(() => { writes.current.then(() => setSheet('counter')) }, [])
 
   useEffect(() => {
@@ -163,12 +167,12 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       else if (k === 'ArrowDown') { if (current) hit(() => later()) }
       else if (k === 'u' || k === 'U') hit(undo)
       else if ((k === 'a' || k === 'A') && approved) hit(openCounter)
-      else if (k === ' ') { if (current) hit(() => setListening(v => !v)) }
+      else if (k === ' ') { if (current) hit(onListen) }
       else if (k === 'i' || k === 'I') { if (current) hit(() => setSheet('details')) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheet, keyed, current, decide, later, undo, approved, openCounter])
+  }, [sheet, keyed, current, decide, later, undo, approved, openCounter, onListen])
 
   const finishApply = useCallback(summary => {
     setGroups({})
@@ -212,7 +216,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
           {next && <NextCard key={`next-${next.id}`} item={next} band={bandFor(next)} x={x} y={y} />}
           <SwipeCard key={current.id} item={current} band={bandFor(current)} alternatives={alternatives}
             x={x} y={y} enterFrom={enterFrom} onCommit={onCommit} onDetails={() => setSheet('details')}
-            listening={listening} onListen={() => setListening(v => !v)}
+            listening={listening} onListen={onListen} snippet={snippet}
             onSendTo={id => decide('approved', id)} onMore={() => setSheet('targets')} />
         </>}
       {leaving.map(l => <LeavingCard key={l.id} item={l.item} band={l.band} from={l.from} dir={l.dir} velocity={l.velocity} land={l.land}

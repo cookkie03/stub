@@ -24,16 +24,26 @@ function Artwork({ src }) {
   return <img src={src} alt="" draggable="false" onError={() => setFailed(true)} />
 }
 
+const listenLabel = (snippet, listening) => {
+  if (!snippet || snippet.status === 'unavailable') return listening ? 'Close the Spotify preview' : 'Open the Spotify preview'
+  if (!snippet.auto) return 'Auto-listen: play a snippet of every card'
+  if (snippet.status === 'paused' || snippet.status === 'ended') return 'Play the snippet again'
+  return 'Stop auto-listen'
+}
+
 export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacity, downOpacity, listening,
-  onListen, onSendTo, onMore, interactive = true }) {
+  onListen, onSendTo, onMore, snippet, interactive = true }) {
+  const live = snippet?.auto && snippet.status !== 'unavailable' && snippet.status !== 'off'
+  const pressed = listening || !!live
   return <>
     <div className="card-art" data-nodrag={listening ? '' : undefined}>
       {listening
         ? <iframe title={`Preview of ${item.title}`} src={`https://open.spotify.com/embed/track/${item.track_id}?utm_source=curator`}
           allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />
         : <Artwork src={item.album_artwork_url} />}
-      {interactive && <button type="button" className={`listen ${listening ? 'on' : ''}`} data-nodrag onClick={onListen}
-        aria-pressed={listening} aria-label={listening ? 'Close preview' : 'Play preview'}>
+      {interactive && <button type="button" data-nodrag onClick={onListen} aria-pressed={pressed} aria-label={listenLabel(snippet, listening)}
+        className={`listen ${pressed ? 'on' : ''} ${live ? `snip ${snippet.status}` : ''}`}
+        style={live ? { '--p': `${Math.round(snippet.progress * 360)}deg` } : undefined}>
         <IconHeadphones size={20} /></button>}
       {upOpacity && <motion.div className="hint hint-up" style={{ opacity: upOpacity }} aria-hidden="true"><IconUp size={18} />Another Target</motion.div>}
       {downOpacity && <motion.div className="hint hint-down" style={{ opacity: downOpacity }} aria-hidden="true">Later</motion.div>}
@@ -65,7 +75,7 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
   </>
 }
 
-export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails, listening, onListen, onSendTo, onMore, enterFrom }) {
+export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails, listening, onListen, onSendTo, onMore, snippet, enterFrom }) {
   const ref = useRef(null)
   const controls = useDragControls()
   const reduce = useReducedMotion()
@@ -115,7 +125,7 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
     aria-roledescription="track card"
     aria-label={`${item.title}, ${item.artists}. Proposed: ${band.name || 'none'}`}>
     <CardFace item={item} band={band} alternatives={alternatives} clip={clip} voidOpacity={voidOpacity}
-      upOpacity={upOpacity} downOpacity={downOpacity} listening={listening} onListen={onListen} onSendTo={onSendTo} onMore={onMore} />
+      upOpacity={upOpacity} downOpacity={downOpacity} listening={listening} onListen={onListen} onSendTo={onSendTo} onMore={onMore} snippet={snippet} />
   </motion.article>
 }
 

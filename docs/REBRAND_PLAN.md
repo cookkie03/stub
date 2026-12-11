@@ -36,7 +36,7 @@ screenshots at 390 and 1440 in `docs/ui/`; `graphify update .`; one or more comm
 world: surface brief that inherits `DESIGN.md`, craft, `impeccable detect`, the finish reviewer
 until it says ship, and the documenter when the system grows.
 
-### S2 — Name and shell
+### S2 — Name and shell ✅ (802fa32)
 - Wordmark, `<title>`, manifest `name`/`short_name`, apple title, README/PRODUCT/DESIGN product
   name → Stub.
 - Navigation stays as top pills on the phone too (decided 2026-12-11): the deck's thumb row
@@ -44,8 +44,8 @@ until it says ship, and the documenter when the system grows.
   56 px on an iPhone SE. Revisit only if real use (G1) says otherwise.
 - **Done when**: no "Curator" left in the UI, e2e green.
 
-### S3 — Automatic audio snippet (the "headphones" promise)
-Supersedes the playback half of D022 (new ADR D038): audio already resolved for analysis can
+### S3 — Automatic audio snippet (the "headphones" promise) ✅
+Changes D022 (ADR D038). Measured on `debian`: yt-dlp resolution 3.4 s, first MP3 byte 0.36 s once resolved, hence the prepare call: audio already resolved for analysis can
 be streamed to the user's own device as a preview, never stored, tailnet only.
 - `GET /api/tracks/{id}/snippet`: reuse the analysis match (`ytdlp_video_id`), resolve the
   signed URL with `yt-dlp -j` (kept only in an in-memory TTL cache, never written), and pipe a
