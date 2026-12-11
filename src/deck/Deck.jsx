@@ -21,7 +21,6 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   const [history, setHistory] = useState([])
   const [groups, setGroups] = useState({})       // target id -> approved, not yet applied
   const [sheet, setSheet] = useState(null)       // 'targets' | 'details' | 'counter'
-  const [listening, setListening] = useState(false)
   const [leaving, setLeaving] = useState([])
   const [enterFrom, setEnterFrom] = useState(null)
   const [upLearned, setUpLearned] = useState(() => Number(localStorage.getItem('deck.upSwipes') || 0) >= 3)
@@ -68,7 +67,6 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     .sort((a, b) => b.confidence - a.confidence).slice(0, 2)
     .map(a => ({ id: a.playlist_id, name: byId[a.playlist_id].name, fit: a.confidence, ...hues[a.playlist_id] })), [current, byId, hues])
 
-  useEffect(() => { setListening(false) }, [current?.id])
 
   // Optimistic writes, sent in order. A refused write puts the card back where it was.
   const writes = useRef(Promise.resolve())
@@ -151,7 +149,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   }, [decide, later])
 
   const snippet = useSnippet(current, next, { onNext: () => later(), onPrevious: undo })
-  const onListen = useCallback(() => { if (!snippet.toggle()) setListening(v => !v) }, [snippet])
+  const onListen = useCallback(() => { snippet.toggle() }, [snippet])
 
   const openCounter = useCallback(() => { writes.current.then(() => setSheet('counter')) }, [])
 
@@ -217,7 +215,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
           {next && <NextCard key={`next-${next.id}`} item={next} band={bandFor(next)} x={x} y={y} />}
           <SwipeCard key={current.id} item={current} band={bandFor(current)} alternatives={alternatives}
             x={x} y={y} enterFrom={enterFrom} onCommit={onCommit} onDetails={() => setSheet('details')}
-            listening={listening} onListen={onListen} snippet={snippet}
+            onListen={onListen} snippet={snippet}
             onSendTo={id => decide('approved', id)} onMore={() => setSheet('targets')} />
         </>}
       {leaving.map(l => <LeavingCard key={l.id} item={l.item} band={l.band} from={l.from} dir={l.dir} velocity={l.velocity} land={l.land}
@@ -234,7 +232,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       <button type="button" className="tb small" onClick={() => later()} disabled={!current || items.length < 2} aria-label="Move to the end of the deck (↓)"><IconLater size={20} /></button>
     </div>
     <p className="keys" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd> decide</span><span><kbd>↑</kbd> Target</span>
-      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> listen</span><span><kbd>U</kbd> undo</span></p>
+      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>U</kbd> undo</span></p>
 
     <Sheet open={sheet === 'targets'} onClose={() => setSheet(null)} label="Pick a Target">
       {close => <TargetList targets={targets} keyed={keyed} hues={hues} fitFor={fitFor} groups={groups}

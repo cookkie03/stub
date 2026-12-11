@@ -69,7 +69,7 @@ def test_apply_appends_and_is_idempotent(logged_in, fake):
     result = logged_in.post("/api/proposals/apply").json()
     assert result["applied"] == 3 and result["skipped"] == 0
     assert fake.playlist_track_ids("tgt")[-3:] == ["in0", "in1", "in2"]
-    assert fake.playlist_track_ids("inbox") == ["in0", "in1", "in2"]  # remove_after_move off by default
+    assert fake.playlist_track_ids("inbox") == []  # D041: an owned Inbox moves by default
     writes = len(fake.writes)
     again = logged_in.post("/api/proposals/apply").json()
     assert again["applied"] == 0 and len(fake.writes) == writes
