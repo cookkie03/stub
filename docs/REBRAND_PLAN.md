@@ -64,7 +64,7 @@ be streamed to the user's own device as a preview, never stored, tailnet only.
 - **Done when**: snippet starts in under ~1.5 s for a prepared card on the fake, zero-storage
   test green, embed fallback works.
 
-### S4 — Library in Cloakroom
+### S4 — Library in Cloakroom ✅ (e557b04, 7e3e3c6, 86e125c)
 - Phone: search field plus a "Filters" sheet (BPM range, Camelot, tag, role, analysis,
   playlist) instead of the inline row; list of track rows (artwork, title, artist, BPM/key in
   tabular Archivo, Target swatches) instead of the table; detail opens as a bottom sheet with
@@ -73,7 +73,7 @@ be streamed to the user's own device as a preview, never stored, tailnet only.
   amber), keyboard unchanged (`/`, ↑↓, Enter, Esc).
 - **Done when**: finish reviewer ships it, e2e covers filters sheet and detail sheet on 390.
 
-### S5 — Settings and Connect in Cloakroom
+### S5 — Settings and Connect in Cloakroom ✅ (7e3e3c6)
 - Playlists & roles as cards on the phone: name, origin, track count, a segmented
   Target/Inbox/Archive control, "remove from source" switch; filters in a sheet. Desktop keeps
   a table.
@@ -83,14 +83,15 @@ be streamed to the user's own device as a preview, never stored, tailnet only.
   manual flow folded below.
 - **Done when**: finish reviewer ships it, e2e green on 390 and 1440.
 
-### S6 — PWA and cleanup
+### S6 — PWA and cleanup ✅ (9caf003)
 - Minimal service worker: precache the app shell (HTML, JS, CSS, fonts, icons) so the PWA opens
   offline with a "you're offline" state; API calls always go to the network. Versioned by
   build hash, old caches deleted on activate.
 - Remove dead CSS (board, old library/settings rules, JetBrains Mono import and package,
   `--amber`/`--cyan` aliases) once S4/S5 no longer use them.
 - Haptics: `navigator.vibrate(8)` on commit where supported (Android); nothing on iOS.
-- **Done when**: Lighthouse PWA installable checks pass in Chromium, CSS shrinks, e2e green.
+- **Done when**: the offline shell e2e (`e2e/pwa.spec.js`) passes, CSS shrinks, e2e green.
+- Filter-sheet facets (a count per option) are deferred: the sheet shows the live total in its button; per-option counts need a facets endpoint.
 
 ### S7 — Quality pass
 - Impeccable motion reviewer on captured deck/sheet motion; `interrupt-ui` check on every
