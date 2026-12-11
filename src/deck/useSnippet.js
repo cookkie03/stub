@@ -116,3 +116,46 @@ export function useSnippet(current, next, { onNext, onPrevious } = {}) {
 
   return { auto, status, progress, toggle }
 }
+
+// One track, played on demand (Library detail). Same shared element, so it never overlaps the deck.
+export function useTrackSnippet(trackId, available) {
+  const [status, setStatus] = useState('off')
+  const [progress, setProgress] = useState(0)
+  const mine = useRef(false)
+
+  useEffect(() => {
+    const a = audioEl()
+    const own = fn => () => { if (mine.current) fn() }
+    const on = {
+      playing: own(() => setStatus('playing')),
+      waiting: own(() => setStatus('loading')),
+      pause: own(() => setStatus(s => (s === 'ended' ? s : 'paused'))),
+      ended: own(() => setStatus('ended')),
+      error: own(() => setStatus('unavailable')),
+      timeupdate: own(() => setProgress(a.duration ? a.currentTime / a.duration : 0)),
+    }
+    for (const [k, fn] of Object.entries(on)) a.addEventListener(k, fn)
+    return () => {
+      for (const [k, fn] of Object.entries(on)) a.removeEventListener(k, fn)
+      if (mine.current) { a.pause(); a.removeAttribute('src'); a.load() }
+      mine.current = false
+      setStatus('off')
+      setProgress(0)
+    }
+  }, [trackId])
+
+  const toggle = useCallback(() => {
+    if (!trackId || !available || status === 'unavailable') return false
+    const a = audioEl()
+    if (status === 'playing' || status === 'loading') { a.pause(); return true }
+    if (status === 'paused') { a.play().catch(() => {}); return true }
+    mine.current = true
+    a.src = snippetUrl(trackId)
+    setStatus('loading')
+    setProgress(0)
+    a.play().catch(err => setStatus(err?.name === 'NotAllowedError' ? 'paused' : 'unavailable'))
+    return true
+  }, [trackId, available, status])
+
+  return { auto: true, status, progress, toggle }
+}

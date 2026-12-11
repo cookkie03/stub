@@ -41,7 +41,7 @@ def _track_row(row) -> dict:
     data = dict(row)
     if isinstance(data.get("artists_json"), str):  # keep the display string in "artists"
         data["artist_list"] = json.loads(data.pop("artists_json") or "[]")
-    for key in ("artists_json", "genres_json", "moods_json", "match_reasons", "alternatives", "tags_json"):
+    for key in ("artists_json", "genres_json", "moods_json", "match_reasons", "alternatives", "tags_json", "target_ids_json"):
         if key in data and isinstance(data[key], str):
             data[key.removesuffix("_json")] = json.loads(data.pop(key) or "null")
     if "has_snippet" in data:
@@ -277,11 +277,14 @@ def tracks(request: Request, q: str = "", bpm_min: float | None = None, bpm_max:
         rows = db.execute(
             """SELECT t.id, t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
                       f.bpm, f.camelot_key, f.loudness_lufs, f.danceability, f.instrumentalness, r.status AS analysis_status,
+                      t.ytdlp_video_id IS NOT NULL AS has_snippet,
                       (SELECT group_concat(p.name, ' · ') FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id
                         WHERE i.track_id=t.id AND p.spotify_user_id=?) AS playlists,
+                      (SELECT json_group_array(p.id) FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id
+                        WHERE i.track_id=t.id AND p.spotify_user_id=? AND p.role='target') AS target_ids_json,
                       (SELECT json_group_array(tag_name) FROM (SELECT tag_name FROM track_tags g WHERE g.track_id=t.id
                         GROUP BY tag_name ORDER BY MAX(confidence) DESC LIMIT 5)) AS tags_json """
-            + base + f" ORDER BY {order} NULLS LAST LIMIT ? OFFSET ?", (uid, *params, limit, offset)).fetchall()
+            + base + f" ORDER BY {order} NULLS LAST LIMIT ? OFFSET ?", (uid, uid, *params, limit, offset)).fetchall()
     return {"total": total, "tracks": [_track_row(r) for r in rows]}
 
 
