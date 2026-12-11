@@ -56,12 +56,12 @@ class AnalyzerProcess:
         self.conn.send(job)
         if not self.conn.poll(timeout):
             self.kill()
-            return {"status": "failed", "error": f"timeout dopo {int(timeout)} s"}
+            return {"status": "failed", "error": f"timed out after {int(timeout)} s"}
         try:
             result = self.conn.recv()
         except EOFError:
             self.kill()
-            return {"status": "failed", "error": "processo di analisi terminato (memoria?)"}
+            return {"status": "failed", "error": "analysis process died (out of memory?)"}
         if (result.get("peak_rss_mb") or 0) > RECYCLE_RSS_MB:
             log.info("recycling audio worker", extra={"duration_ms": int(result["peak_rss_mb"])})
             self.kill()

@@ -222,34 +222,34 @@ class Engine:
                 knn = float(np.sort(sims)[-KNN:].mean())
                 cen = float(centroid @ track.embedding) if centroid is not None else knn
                 comp["clap"] = max(0.0, 0.5 * knn + 0.5 * cen)
-                reasons.append(f"Suono simile a «{profile.name}» (CLAP {comp['clap']:.2f})")
+                reasons.append(f"Sounds like “{profile.name}” (CLAP {comp['clap']:.2f})")
         if profile.artists:
             hits = [(aid, name) for aid, name in track.artists if profile.artists.get(aid)]
             comp["artist"] = artist_score(profile, hits) if hits else 0.0
             if hits:
                 aid, name = hits[0]
-                reasons.append(f"Artista già presente: {name} ({profile.artists[aid]} brani)")
+                reasons.append(f"Artist already there: {name} ({profile.artists[aid]} tracks)")
         if track.bpm and profile.bpm_band:
             comp["bpm"] = _bpm_score(track.bpm, profile.bpm_band)
             lo, _, hi = profile.bpm_band
             if comp["bpm"] >= 0.99:
-                reasons.append(f"BPM {track.bpm:.0f} nel range {lo:.0f}–{hi:.0f}")
+                reasons.append(f"BPM {track.bpm:.0f} within {lo:.0f}–{hi:.0f}")
         if track.camelot and profile.camelot:
             total = sum(profile.camelot.values())
             comp["key"] = sum(c * camelot_compat(track.camelot, k) for k, c in profile.camelot.items()) / total
             if comp["key"] >= 0.25:
-                reasons.append(f"Chiave {track.camelot} compatibile")
+                reasons.append(f"Key {track.camelot} compatible")
         if track.tags and profile.tags:
             comp["tags"] = _cos(track.tags, profile.tags)
             shared = sorted((k for k in track.tags if profile.tags.get(k, 0) >= 0.2), key=lambda k: -profile.tags[k])[:3]
             if shared:
-                reasons.append("Tag condivisi: " + ", ".join(shared))
+                reasons.append("Shared tags: " + ", ".join(shared))
         if track.genres and profile.genres:
             comp["genre"] = _cos(track.genres, profile.genres)
         approved = sum(self.approvals.get((aid, profile.playlist_id), 0) for aid, _ in track.artists)
         if approved:
             comp["history"] = min(1.0, approved / 3.0)
-            reasons.append(f"Hai già approvato questo artista qui ({approved}×)")
+            reasons.append(f"You already approved this artist here ({approved}×)")
         return comp, reasons
 
     def score(self, comp: dict[str, float]) -> float:
@@ -296,7 +296,7 @@ class Engine:
                 prob = p_best
             else:
                 prob = min(p_best, (1.0 - p_best) * s / alt_total) if alt_total > 0 and s > 0 else 0.0
-            ranked.append(Ranked(p.playlist_id, p.name, s, round(100 * prob) if s > 0 else 0, r or ["Nessun segnale forte"], c,
+            ranked.append(Ranked(p.playlist_id, p.name, s, round(100 * prob) if s > 0 else 0, r or ["No strong signal"], c,
                                  shares[i], coverages[i]))
         return sorted(ranked, key=lambda r: -r.score)
 

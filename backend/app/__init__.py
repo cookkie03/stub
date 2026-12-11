@@ -1,1 +1,1 @@
-"""Backend locale di Spotify Curator."""
+"""Spotify Curator local backend."""

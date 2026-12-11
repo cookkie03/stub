@@ -20,7 +20,7 @@ class ManualComplete(BaseModel):
 def login(request: Request):
     settings = settings_of(request)
     if not settings.spotify_ready:
-        raise HTTPException(503, "Configura SPOTIFY_CLIENT_ID nel file .env")
+        raise HTTPException(503, "Set SPOTIFY_CLIENT_ID in the .env file")
     state, url = auth.start(settings, db_of(request), settings.spotify_redirect_uri, "web")
     request.session["spotify_oauth_state"] = state
     return RedirectResponse(url)
@@ -32,11 +32,11 @@ def callback(request: Request, code: str | None = None, state: str | None = None
         return RedirectResponse(f"/?spotify_error={'access_denied' if error == 'access_denied' else 'error'}")
     expected = request.session.pop("spotify_oauth_state", None)
     if not code or not state:
-        raise HTTPException(400, "Callback OAuth incompleta: mancano code o state")
+        raise HTTPException(400, "Incomplete OAuth callback: code or state missing")
     # Web flow: state must match this browser's session. A state created by the manual
     # flow is also accepted (the loopback redirect may land here on the host itself).
     if state != expected and not _is_manual_state(request, state):
-        raise HTTPException(400, "Stato OAuth non valido")
+        raise HTTPException(400, "Invalid OAuth state")
     request.session["spotify_id"] = auth.complete(settings_of(request), db_of(request), state, code)
     return RedirectResponse("/")
 
@@ -58,11 +58,11 @@ def manual_start(request: Request) -> dict:
 def manual_complete(body: ManualComplete, request: Request) -> dict:
     code, state, error = auth.extract_callback(body.callback_url_or_code)
     if error:
-        raise HTTPException(400, f"Spotify ha negato l'accesso: {error}")
+        raise HTTPException(400, f"Spotify denied access: {error}")
     if not code:
-        raise HTTPException(422, "Non trovo il parametro code: incolla l'URL completo della barra degli indirizzi")
+        raise HTTPException(422, "No code parameter found: paste the full URL from the address bar")
     if state and state != body.session_token:
-        raise HTTPException(400, "L'URL incollato appartiene a un'altra richiesta di accesso")
+        raise HTTPException(400, "The pasted URL belongs to a different login request")
     spotify_id = auth.complete(settings_of(request), db_of(request), body.session_token, code)
     request.session["spotify_id"] = spotify_id
     return {"ok": True, "spotify_id": spotify_id}
@@ -92,6 +92,6 @@ def profiles(request: Request) -> dict:
 @router.post("/api/profiles/{spotify_id}/activate")
 def activate_profile(spotify_id: str, request: Request) -> dict:
     if not auth.load_user(db_of(request), spotify_id):
-        raise HTTPException(404, "Profilo Spotify non trovato")
+        raise HTTPException(404, "Spotify profile not found")
     request.session["spotify_id"] = spotify_id
     return {"ok": True}

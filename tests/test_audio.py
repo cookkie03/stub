@@ -403,7 +403,7 @@ def test_analyzer_process_recycles_above_rss_budget_and_on_crash():
     proc.run({"track": {}})
     assert proc.proc is not None
     proc.conn = Conn(None)
-    assert "terminato" in proc.run({"track": {}})["error"] and proc.proc is None
+    assert "died" in proc.run({"track": {}})["error"] and proc.proc is None
 
 
 def test_text_cache_is_prepared_in_the_parent_and_failures_degrade(database, monkeypatch):

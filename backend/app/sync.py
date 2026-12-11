@@ -254,7 +254,7 @@ def run_sync(database: Database, client: SpotifyClient, user_id: str, trigger: s
     wait = RATE_LIMITED_UNTIL.get(user_id, 0) - time.time()
     if wait > 0:  # calling while banned only prolongs the ban: no request, no failed run
         resume = time.strftime("%H:%M", time.localtime(time.time() + wait))
-        raise SpotifyError(429, f"Spotify ha chiesto di attendere: prossimo sync dopo le {resume}", wait, 429)
+        raise SpotifyError(429, f"Spotify asked us to wait: next sync after {resume}", wait, 429)
     sync_id = uuid.uuid4().hex
     stats = {"saved_tracks": 0, "playlists": 0, "playlists_changed": 0, "playlist_items": 0,
              "new_tracks": 0, "removed_items": 0, "proposals_created": 0}

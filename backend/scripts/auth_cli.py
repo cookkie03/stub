@@ -22,30 +22,30 @@ from backend.app.db import Database  # noqa: E402
 def main(argv: list[str] | None = None, read=input, write=print) -> int:
     settings = load_settings()
     if not settings.spotify_ready:
-        write("SPOTIFY_CLIENT_ID mancante: aggiungilo al file .env e riavvia.")
+        write("SPOTIFY_CLIENT_ID missing: add it to the .env file and restart.")
         return 2
     database = Database(settings.db_path)
     database.initialize()
     state, url = auth.start(settings, database, settings.manual_redirect_uri, "manual")
-    write("1. Apri questo link e accetta:\n\n" + url + "\n")
-    write(f"2. Il browser finirà su {settings.manual_redirect_uri}?code=… (errore di pagina normale).")
-    pasted = (argv[0] if argv else read("3. Incolla qui l'URL completo (o solo il code): ")).strip()
+    write("1. Open this link and accept:\n\n" + url + "\n")
+    write(f"2. The browser will land on {settings.manual_redirect_uri}?code=… (a page error there is expected).")
+    pasted = (argv[0] if argv else read("3. Paste the full URL (or just the code) here: ")).strip()
     code, got_state, error = auth.extract_callback(pasted)
     if error:
         write(f"Spotify ha negato l'accesso: {error}")
         return 1
     if not code:
-        write("Non trovo il parametro code nell'input.")
+        write("No code parameter found in the input.")
         return 1
     if got_state and got_state != state:
-        write("Lo state non corrisponde a questa richiesta: rilancia il comando.")
+        write("The state does not match this request: run the command again.")
         return 1
     try:
         spotify_id = auth.complete(settings, database, state, code)
     except auth.AuthError as err:
-        write(f"Accesso non riuscito: {err}")
+        write(f"Login failed: {err}")
         return 1
-    write(f"Collegato: {spotify_id}. Il primo sync parte entro {settings.sync_interval_minutes} minuti (o dal pulsante Sync).")
+    write(f"Connected: {spotify_id}. The first sync starts within {settings.sync_interval_minutes} minutes (or from the Sync button).")
     return 0
 
 

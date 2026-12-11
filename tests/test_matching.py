@@ -52,7 +52,7 @@ def test_rank_explains_and_prefers_matching_target():
     best = ranked[0]
     assert best.confidence >= 90 and set(best.components) >= {"clap", "artist", "bpm", "key", "tags", "genre"}
     text = " ".join(best.reasons)
-    assert "Suono simile" in text and "Fisher" in text and "BPM 126" in text and "6A" in text and "house" in text
+    assert "Sounds like" in text and "Fisher" in text and "BPM 126" in text and "6A" in text and "house" in text
     assert engine.rank("missing") == []
 
 
@@ -61,7 +61,7 @@ def test_rejected_pairs_are_never_proposed_and_approvals_help():
     engine = Engine(tracks, profiles, rejected={("new", 1)}, approvals={("fisher", 2): 3})
     ranked = engine.rank("new")
     assert [r.playlist_id for r in ranked] == [2]
-    assert ranked[0].components["history"] == 1.0 and "approvato" in " ".join(ranked[0].reasons)
+    assert ranked[0].components["history"] == 1.0 and "approved" in " ".join(ranked[0].reasons)
     assert {r.playlist_id for r in engine.rank("new", ignore_history=True)} == {1, 2}
 
 
@@ -75,7 +75,7 @@ def test_profile_override_replaces_learned_values():
 def test_no_signal_gives_zero_confidence():
     engine = Engine({"x": TrackData("x")}, [build_profile(1, "empty", [])])
     ranked = engine.rank("x")
-    assert ranked[0].confidence == 0 and ranked[0].reasons == ["Nessun segnale forte"]
+    assert ranked[0].confidence == 0 and ranked[0].reasons == ["No strong signal"]
     assert engine.score({}) == 0.0
 
 
