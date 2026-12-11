@@ -133,6 +133,6 @@ In the `.env` file:
 SPOTIFY_CLIENT_ID=your_spotify_client_id
 # Redirect URI: set identically in the Spotify Developer Dashboard
 # Local example: http://127.0.0.1:8000/auth/callback
-# Tailscale example: https://curator.your-tailnet.ts.net/auth/callback
+# Tailscale example: https://stub.your-tailnet.ts.net/auth/callback
 SPOTIFY_REDIRECT_URI=http://127.0.0.1:8000/auth/callback
 ```

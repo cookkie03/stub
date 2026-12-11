@@ -16,8 +16,8 @@ services:
       - path: .env
         required: false
     environment:
-      CURATOR_PUBLIC_URL: "https://curator.your-tailnet.ts.net"
-      CURATOR_ALLOWED_HOSTS: "curator.your-tailnet.ts.net,debian.your-tailnet.ts.net,127.0.0.1,localhost"
+      CURATOR_PUBLIC_URL: "https://stub.your-tailnet.ts.net"
+      CURATOR_ALLOWED_HOSTS: "stub.your-tailnet.ts.net,debian.your-tailnet.ts.net,127.0.0.1,localhost"
       CURATOR_SCHEDULER: "1"
       CURATOR_AUDIO: "${CURATOR_AUDIO:-1}"
     volumes:

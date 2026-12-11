@@ -96,7 +96,7 @@ export function Connect({ session, onConnected, notify }) {
       <p className="muted">The Spotify app Client ID is missing. It takes two minutes, once:</p>
       <ol className="steps">
         <li>Create an app at developer.spotify.com/dashboard (Web API).</li>
-        <li>Add the redirect URIs <code>https://curator.your-tailnet.ts.net/auth/callback</code> and <code>http://127.0.0.1:8090/auth/callback</code>.</li>
+        <li>Add the redirect URIs <code>https://stub.your-tailnet.ts.net/auth/callback</code> and <code>http://127.0.0.1:8090/auth/callback</code>.</li>
         <li>Put <code>SPOTIFY_CLIENT_ID=…</code> in the <code>.env</code> file and restart the container.</li>
       </ol>
     </> : <>

@@ -21,8 +21,8 @@ def test_untrusted_host_is_rejected(settings, fake, monkeypatch):
     from backend.app import spotify_client
 
     monkeypatch.setattr(spotify_client, "urlopen", fake.urlopen)
-    app = create_app(replace(settings, allowed_hosts=("curator.your-tailnet.ts.net", "127.0.0.1")))
-    with TestClient(app, base_url="https://curator.your-tailnet.ts.net") as ok:
+    app = create_app(replace(settings, allowed_hosts=("stub.your-tailnet.ts.net", "127.0.0.1")))
+    with TestClient(app, base_url="https://stub.your-tailnet.ts.net") as ok:
         assert ok.get("/api/health").status_code == 200
     with TestClient(app, base_url="http://evil.example") as bad:
         assert bad.get("/api/health").status_code == 400

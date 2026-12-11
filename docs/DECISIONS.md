@@ -170,3 +170,12 @@ decision is changed, the new one wins. Operating plan: `docs/PRODUCTION_PLAN.md`
 ## D038 — Auto-listen snippets streamed from the analysis match (changes D022)
 - **Conflict**: D022 kept yt-dlp audio for analysis only and used the Spotify embed to listen. On a phone the embed needs a second tap inside an iframe for every card, which breaks the swipe rhythm of the deck (D036); the user asked for the backend snippet as the next slice of the rebrand.
 - **Decision**: `GET /api/tracks/{id}/snippet` streams 30 s of the YouTube rendition found during analysis (`tracks.ytdlp_video_id`), from 40% of the track, with a short fade in and out, as MP3 128 kbps. `yt-dlp -j` resolves the signed URL, kept only in an in-memory TTL cache (30 min, 64 entries); `ffmpeg` reads a range-seeked window and encodes to its stdout pipe, relayed chunk by chunk with `Cache-Control: no-store`. Nothing is written to disk (zero storage, D018), and swiping away kills `ffmpeg`. `POST …/snippet/prepare` warms the next card's URL, at most one resolution every 2 s. The deck's headphones button turns auto-listen on and off (remembered on the device); one shared `<audio>` element keeps playback unlocked on iOS; Media Session maps next to "later" and previous to "undo". A track without a match (`has_snippet: false`) still opens the Spotify embed. The stream reaches only the logged-in user over the tailnet; it is not a public endpoint. It needs the audio image (ffmpeg and yt-dlp come with `AUDIO=1`); in the light image every snippet answers 404 and the deck falls back to the embed.
+
+## D039 — The tailnet name becomes `stub` (changes D019, D030)
+
+**Context**: with the rebrand the user renamed the Tailscale service from `svc:curator` to `svc:stub`.
+**Decision**: the app answers at `https://stub.your-tailnet.ts.net` (Tailscale Serve, `svc:stub`); `CURATOR_PUBLIC_URL`,
+the allowed hosts and the web redirect URI follow it, and `svc:curator` is cleared. The `:8790` fallback stays.
+The `CURATOR_*` environment variables keep their names: they are configuration, not product copy.
+**Consequence**: the Spotify dashboard must list `https://stub.your-tailnet.ts.net/auth/callback`. A login must start and end
+on the same host, since the OAuth state lives in a host-only session cookie.
