@@ -20,7 +20,7 @@ becomes Stub. "Cloakroom" stays the name of the visual world in `DESIGN.md`.
 | Deck (curation) | Done, reviewed, e2e (slice 1) | Listening is the Spotify embed; no autoplay snippet |
 | Logo, icons, PWA manifest | Done | Name still "Curator"; no service worker, so no offline shell |
 | Copy | All English (D037) | — |
-| Shell / navigation | Top pill tabs, sync button | On a phone the tabs sit at the top, out of thumb reach; wordmark says Curator |
+| Shell / navigation | Top pill tabs, sync button | Wordmark says Curator |
 | Library | Old desktop table, only recoloured | On 390 px the filters take a third of the screen, the table is a cramped grid, the detail panel uses the old mono type |
 | Settings + Connect | Old desktop tables, only recoloured | Playlist roles table doesn't fit a phone; tags/jobs/conflicts are desktop lists |
 | Legacy CSS | ~70% of `styles.css` is board/library/settings CSS from the dark theme | JetBrains Mono, `--amber`, dead board rules |
@@ -39,10 +39,10 @@ until it says ship, and the documenter when the system grows.
 ### S2 — Name and shell
 - Wordmark, `<title>`, manifest `name`/`short_name`, apple title, README/PRODUCT/DESIGN product
   name → Stub.
-- Phone navigation: below 760 px the three sections move to a bottom bar in the thumb zone
-  (ink pills on Tyvek, safe-area aware); desktop keeps the top pills. The sync control stays in
-  the top bar.
-- **Done when**: no "Curator" left in the UI, nav reachable one-handed at 390 px, e2e green.
+- Navigation stays as top pills on the phone too (decided 2026-12-11): the deck's thumb row
+  already owns the thumb zone, switching sections is rare, and a bottom bar would cost the card
+  56 px on an iPhone SE. Revisit only if real use (G1) says otherwise.
+- **Done when**: no "Curator" left in the UI, e2e green.
 
 ### S3 — Automatic audio snippet (the "headphones" promise)
 Supersedes the playback half of D022 (new ADR D038): audio already resolved for analysis can

@@ -1,6 +1,6 @@
-# Spotify Curator
+# Spotify Curator — "Stub"
 
-A personal Spotify playlist manager: it syncs your library and playlists, keeps a
+Stub is the app; `spotify-curator` is the repository. A personal Spotify playlist manager: it syncs your library and playlists, keeps a
 freely editable taxonomy and proposes where each track should go.
 
 ## Goal of the first release

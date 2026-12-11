@@ -1,5 +1,5 @@
 ---
-name: Curator
+name: Stub
 description: A night-out cloakroom for tracks. Each Target is a Tyvek wristband colour; each approval snaps the band on and tears a numbered stub.
 colors:
   ink: "#121212"
@@ -221,13 +221,13 @@ components:
     padding: "12px 18px"
 ---
 
-# Design System: Curator
+# Design System: Stub
 
 ## Overview
 
 **Creative North Star: "The Night-Out Cloakroom"**
 
-Curator is a cloakroom counter for tracks. The ground is Tyvek white, the action colour is ink, and every Target playlist wears one wristband hue for life. Approving a track snaps its band shut and sends the card into the stub pile, where it becomes one more numbered stub; rejecting stamps it "Rejected"; at the end of the session the counter shows claim tickets grouped by Target, and one confirm writes them to Spotify. The look borrows from club-night ephemera (wristbands, clasps, perforated stubs, serial numbers, rubber stamps), never from a streaming or dating app.
+Stub is a cloakroom counter for tracks. The ground is Tyvek white, the action colour is ink, and every Target playlist wears one wristband hue for life. Approving a track snaps its band shut and sends the card into the stub pile, where it becomes one more numbered stub; rejecting stamps it "Rejected"; at the end of the session the counter shows claim tickets grouped by Target, and one confirm writes them to Spotify. The look borrows from club-night ephemera (wristbands, clasps, perforated stubs, serial numbers, rubber stamps), never from a streaming or dating app.
 
 The system is light because the app is used outdoors, one-handed, on a phone in daylight. Density is low and the hierarchy is blunt: one card, one band, one bottom zone of thumb-sized buttons. Type is a single variable family (Archivo) that does its work through the width axis: wide for the wordmark, condensed for numerals and Target names, normal for reading. Motion follows the finger 1:1 and hands over to velocity-seeded springs; nothing a gesture touches runs on keyframes.
 

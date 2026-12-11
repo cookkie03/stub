@@ -85,7 +85,7 @@ export function Connect({ session, onConnected, notify }) {
 
   return <div className="connect">
     <h1>Connect Spotify</h1>
-    <p className="muted">Curator reads your library and writes to Spotify only when you approve an apply. The token stays in the local database.</p>
+    <p className="muted">Stub reads your library and writes to Spotify only when you approve an apply. The token stays in the local database.</p>
     <div className="row"><a className="btn primary" href="/auth/login">Log in with Spotify</a></div>
     <details style={{ marginTop: 22 }}>
       <summary className="muted" style={{ cursor: 'pointer' }}>Redirect not working from this device?</summary>
