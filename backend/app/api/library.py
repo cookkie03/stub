@@ -44,6 +44,8 @@ def _track_row(row) -> dict:
     for key in ("artists_json", "genres_json", "moods_json", "match_reasons", "alternatives", "tags_json"):
         if key in data and isinstance(data[key], str):
             data[key.removesuffix("_json")] = json.loads(data.pop(key) or "null")
+    if "has_snippet" in data:
+        data["has_snippet"] = bool(data["has_snippet"])
     return data
 
 
@@ -120,6 +122,7 @@ PROPOSAL_SELECT = """
 SELECT q.id, q.track_id, q.source_playlist_id, q.target_playlist_id, q.confidence, q.match_reasons, q.alternatives,
        q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note,
        t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
+       t.ytdlp_video_id IS NOT NULL AS has_snippet,
        f.bpm, f.camelot_key, f.musical_key, f.scale, f.loudness_lufs, f.danceability, f.instrumentalness,
        r.status AS analysis_status,
        (SELECT json_group_array(json_object('tag', tag_name, 'confidence', confidence, 'category', category))

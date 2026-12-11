@@ -19,9 +19,21 @@ async function prepare(page) {
   page.on('pageerror', err => errors.push(err.message))
   // The Spotify embed is third-party: stub it so the test stays offline and deterministic.
   await page.route('https://open.spotify.com/**', route => route.fulfill({ contentType: 'text/html', body: '<html><body style="margin:0;background:#282828;color:#b3b3b3;font:13px sans-serif;display:grid;place-items:center;height:152px">Spotify embed (stub)</body></html>' }))
+  // Snippets come from YouTube in production; here every one is a short generated tone (D038).
+  await page.route('**/api/tracks/*/snippet', route => route.fulfill({ contentType: 'audio/wav', body: TONE }))
   // Fake album art: a deterministic gradient per track instead of an unresolvable host.
   await page.route('https://img.example/**', route => route.fulfill({ contentType: 'image/svg+xml', body: artwork(route.request().url()) }))
 }
+
+// 3 s of a 440 Hz tone, 8 kHz mono 16-bit PCM.
+const TONE = (() => {
+  const rate = 8000, n = rate * 3, buf = Buffer.alloc(44 + n * 2)
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16)
+  buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28)
+  buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 6000), 44 + i * 2)
+  return buf
+})()
 
 function artwork(url) {
   let h = 0
@@ -78,11 +90,22 @@ test('deck: keys and gestures decide, postpone, pick a Target and undo', async (
   await page.keyboard.press('u')
   await expect(title(page)).toHaveText(first)
 
-  // Space opens the official Spotify embed inside the card (D022).
+  // Space turns auto-listen on: the card plays its snippet, and the next card starts on its own (D038).
+  const snippets = []
+  page.on('request', r => { if (r.method() === 'GET' && r.url().endsWith('/snippet')) snippets.push(r.url()) })
+  const listen = page.locator('.card.top .listen')
   await page.keyboard.press(' ')
-  await expect(page.locator('.card.top .card-art iframe')).toBeVisible()
+  await expect(listen).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.card.top .listen.snip.playing')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => new Set(snippets).size).toBeGreaterThanOrEqual(2)
+  await expect(page.locator('.card.top .listen.snip.playing')).toBeVisible()
+  await page.keyboard.press('u')
+  await expect(title(page)).toHaveText(first)
   await page.keyboard.press(' ')
-  await expect(page.locator('.card.top .card-art iframe')).toHaveCount(0)
+  await expect(listen).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.card.top .listen.snip')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('deck.autoListen'))).toBe('0')
 
   // → approves the suggestion, ← rejects, 2 sends to the second Target of the wheel, U undoes.
   await page.keyboard.press('ArrowRight')
@@ -110,6 +133,23 @@ test('deck: keys and gestures decide, postpone, pick a Target and undo', async (
   await swipe(page, 260)
   await expect.poll(() => remaining(page)).toBe(total - 4)
   await expect(page.locator('.stubs-n')).toHaveText('3')
+})
+
+test('deck: a track without a snippet opens the Spotify embed instead', async ({ page }) => {
+  await page.route('**/api/proposals?*', async route => {
+    const response = await route.fetch()
+    const data = await response.json()
+    for (const p of data.proposals) p.has_snippet = false
+    await route.fulfill({ response, json: data })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/__e2e/login')
+  await expect(page.locator('.card.top')).toBeVisible()
+  await page.keyboard.press(' ')
+  await expect(page.locator('.card.top .card-art iframe')).toBeVisible()
+  await expect(page.locator('.card.top .listen')).toHaveAttribute('aria-label', 'Close the Spotify preview')
+  await page.keyboard.press(' ')
+  await expect(page.locator('.card.top .card-art iframe')).toHaveCount(0)
 })
 
 test('deck: apply approved proposals against the fake, with a conflict', async ({ page }) => {

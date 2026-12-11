@@ -114,6 +114,8 @@ On every sync cycle (started manually or by cron):
 
 Requirement: zero storage. Audio flows from `yt-dlp` to `ffmpeg` through a pipe and stays only in RAM; features, tags and embeddings are persisted, never audio files (D005, D011, D018).
 
+The same match feeds the deck's listening snippets (D038): `GET /api/tracks/{id}/snippet` resolves the signed URL into an in-memory TTL cache and pipes a 30 s `ffmpeg` window, encoded to MP3, straight to the HTTP response. No file, no `/tmp`.
+
 Models and strategy: single source [`docs/AUDIO_MODELS_STUDY.md`](AUDIO_MODELS_STUDY.md). v1 uses Essentia + CLAP; MERT and PENN stay behind a feature flag until the benchmark justifies them (D021).
 
 ---

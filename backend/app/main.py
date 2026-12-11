@@ -9,7 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import runtime
-from .api import auth_routes, health, library
+from .api import auth_routes, health, library, snippet
 from .config import Settings, load_settings
 from .db import Database
 from .scheduler import Jobs
@@ -36,7 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.allowed_hosts:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
     install_error_handlers(app)
-    for module in (health, auth_routes, library):
+    for module in (health, auth_routes, library, snippet):
         app.include_router(module.router)
     if settings.static_dir.exists():
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="web")

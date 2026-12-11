@@ -17,9 +17,14 @@ from fastapi import APIRouter, Request  # noqa: E402
 from fastapi.responses import RedirectResponse  # noqa: E402
 
 from backend.app import auth, spotify_client  # noqa: E402
+from backend.app.audio import snippet, streamer  # noqa: E402
 from backend.app.config import Settings  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 from tests.fakes.scenario import seeded_fake  # noqa: E402
+
+
+def _offline(video_id: str):
+    raise streamer.StreamError("offline e2e server")
 
 
 def build(port: int):
@@ -29,6 +34,7 @@ def build(port: int):
     settings = Settings(data_dir=data_dir, static_dir=ROOT / "dist", spotify_client_id="e2e-client",
                         spotify_redirect_uri=f"http://127.0.0.1:{port}/auth/callback", session_secret="e2e")  # noqa: S106
     app = create_app(settings)
+    snippet.cache = snippet.UrlCache(_offline)  # never reach YouTube from the e2e; the browser stubs snippets
     e2e = APIRouter()
 
     @e2e.get("/__e2e/login", include_in_schema=False)

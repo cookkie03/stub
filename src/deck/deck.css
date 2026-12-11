@@ -64,6 +64,15 @@
 }
 .listen.on { background: var(--bg); color: var(--text); }
 .listen:active { transform: scale(0.94); }
+/* Auto-listen: the button's rim is the snippet's progress, ink on Tyvek. */
+.listen.snip {
+  border: 3px solid transparent;
+  background: linear-gradient(var(--bg), var(--bg)) padding-box,
+    conic-gradient(var(--text) var(--p, 0deg), rgba(18, 18, 18, 0.16) 0) border-box;
+}
+.listen.snip.loading { animation: listen-wait 1.1s ease-in-out infinite alternate; }
+.listen.snip.paused, .listen.snip.ended { color: var(--muted); }
+@keyframes listen-wait { from { opacity: 1; } to { opacity: 0.55; } }
 
 .hint {
   position: absolute; left: 50%; top: 14px; translate: -50% 0; display: inline-flex; align-items: center; gap: 6px;
