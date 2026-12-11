@@ -1,68 +1,68 @@
-# Specifiche di Autenticazione Spotify: Pattern PKCE Unificato
+# Spotify Authentication Spec: Unified PKCE Pattern
 
-Documento di specifica per il modulo di autenticazione Spotify di **Spotify Curator**, ricavato e unificato a partire dall'analisi dell'implementazione di riferimento presente nel repository pubblico `cookkie03/syncer` (`spotify-backup/auth_helper.py`).
-
----
-
-## 1. Principi e Obiettivi di Sicurezza
-
-1. **OAuth 2.0 con PKCE (RFC 7636)**:
-   - Elimina la necessità di memorizzare un `CLIENT_SECRET` lato server o client.
-   - Resiste all'intercettazione del codice di autorizzazione (*Authorization Code Interception Attack*).
-   - Richiede unicamente il `SPOTIFY_CLIENT_ID` registrato nella Spotify Developer Dashboard.
-2. **Ambiente Multi-Deployment**:
-   - Funzionamento nativo sia in ambiente **Web/GUI** (accesso tramite browser e reverse proxy Tailscale), sia in ambiente **Headless / Server** (accesso via terminale/SSH o container Docker senza browser locale).
-3. **Persistenza Portabile e Rinnovo Trasparente**:
-   - Storage locale protetto (SQLite + cache crittografata/protetta con permessi `0600`).
-   - Meccanismo di auto-refresh automatico prima della scadenza dell'access token (validità standard Spotify: 3600 secondi).
+Spec for the Spotify authentication module of **Spotify Curator**, derived and unified from the reference implementation in the public repository `cookkie03/syncer` (`spotify-backup/auth_helper.py`).
 
 ---
 
-## 2. Analisi dell'Implementazione di Riferimento (`cookkie03/syncer`)
+## 1. Security Principles and Goals
 
-Dall'analisi di `cookkie03/syncer/spotify-backup/auth_helper.py`, emergono i seguenti pattern cardine:
+1. **OAuth 2.0 with PKCE (RFC 7636)**:
+   - No `CLIENT_SECRET` needs to be stored on the server or the client.
+   - Resists interception of the authorization code (*Authorization Code Interception Attack*).
+   - Needs only the `SPOTIFY_CLIENT_ID` registered in the Spotify Developer Dashboard.
+2. **Multiple deployment environments**:
+   - Works natively both in a **web/GUI** environment (browser access through the Tailscale reverse proxy) and in a **headless/server** environment (terminal/SSH access, or a Docker container with no local browser).
+3. **Portable persistence and transparent renewal**:
+   - Protected local storage (SQLite + an encrypted/protected cache with `0600` permissions).
+   - Automatic refresh before the access token expires (Spotify's standard validity: 3600 seconds).
 
-1. **Generazione dei Parametri PKCE**:
-   - `code_verifier`: stringa pseudocasuale sicura a 128 caratteri ottenuta con `secrets.token_urlsafe(128)[:128]`.
-   - `code_challenge`: calcolo dell'hash crittografico SHA-256 su ASCII bytes del `code_verifier`, codifica in base64 URL-safe e rimozione del padding `=` (`base64.urlsafe_b64encode(digest).rstrip(b'=').decode('ascii')`).
-   - `state`: token casuale `secrets.token_urlsafe(24)` per la validazione CSRF.
-2. **Supporto al Flusso Manuale in Due Passi (Headless / Two-Step Flow)**:
-   - Se l'ambiente non dispone di browser (`--manual` o variabile d'ambiente `SPOTIFY_AUTH_OPEN_BROWSER=0`), il sistema stampa nel terminale l'URL completo di autorizzazione:
+---
+
+## 2. Analysis of the Reference Implementation (`cookkie03/syncer`)
+
+`cookkie03/syncer/spotify-backup/auth_helper.py` shows these key patterns:
+
+1. **PKCE parameter generation**:
+   - `code_verifier`: a secure 128-character pseudorandom string from `secrets.token_urlsafe(128)[:128]`.
+   - `code_challenge`: the SHA-256 hash of the `code_verifier`'s ASCII bytes, base64 URL-safe encoded with the `=` padding stripped (`base64.urlsafe_b64encode(digest).rstrip(b'=').decode('ascii')`).
+   - `state`: a random `secrets.token_urlsafe(24)` token for CSRF validation.
+2. **Two-step manual flow (headless)**:
+   - When there is no browser (`--manual` or the environment variable `SPOTIFY_AUTH_OPEN_BROWSER=0`), the system prints the full authorization URL in the terminal:
      `https://accounts.spotify.com/authorize?client_id=...&response_type=code&redirect_uri=...&code_challenge=...&state=...`
-   - L'utente apre il link sul proprio smartphone o computer personale.
-   - Al completamento, Spotify reindirizza il browser a un URL del tipo:
+   - The user opens the link on their phone or personal computer.
+   - When done, Spotify redirects the browser to a URL like:
      `http://127.0.0.1:9000/callback?code=AQ...&state=...`
-   - Anche se il browser locale dell'utente visualizza un errore di connessione (perché la porta 9000 non è raggiungibile da remoto), l'utente copia l'intero URL dalla barra degli indirizzi e lo incolla nel prompt del terminale.
-   - La funzione `extract_callback_params` estrae con tolleranza `code`, `error` e `state` ed esegue lo scambio del token con le API di Spotify.
-3. **Scambio del Token e Persistenza**:
-   - Richiesta HTTP `POST https://accounts.spotify.com/api/token` con payload form-urlencoded:
+   - Even though the user's browser shows a connection error (port 9000 isn't reachable remotely), the user copies the whole URL from the address bar and pastes it into the terminal prompt.
+   - `extract_callback_params` leniently extracts `code`, `error` and `state` and exchanges the code for a token with the Spotify API.
+3. **Token exchange and persistence**:
+   - HTTP `POST https://accounts.spotify.com/api/token` with a form-urlencoded payload:
      - `client_id`
      - `grant_type: "authorization_code"`
      - `code`
      - `redirect_uri`
      - `code_verifier`
-   - Salvataggio atomico del JSON risultante nel file `.cache` (con scrittura prima su `.cache.tmp`, `chmod 0600` e sostituzione atomica `replace()`).
+   - The resulting JSON is saved atomically to the `.cache` file (written first to `.cache.tmp`, `chmod 0600`, then swapped in with an atomic `replace()`).
 
 ---
 
-## 3. Implementazione Unificata in Spotify Curator
+## 3. Unified Implementation in Spotify Curator
 
-In Spotify Curator il flusso è integrato sia all'interno dell'applicazione FastAPI (per uso web ordinario), sia come script/endpoint dedicato per la configurazione iniziale da terminale.
+In Spotify Curator the flow is built into the FastAPI application (for normal web use) and also exposed as a dedicated script/endpoint for the initial setup from a terminal.
 
-### 3.1 Scope OAuth Richiesti
-Per abilitare sia la lettura approfondita dell'inventario che la scrittura nelle playlist e nella libreria personale:
+### 3.1 Required OAuth Scopes
+To allow both a thorough read of the inventory and writes to playlists and the personal library:
 
 ```python
 SPOTIFY_SCOPES = [
-    # Lettura e gestione libreria
+    # Read and manage the library
     "user-library-read",
     "user-library-modify",
-    # Lettura e modifica playlist personali e collaborative
+    # Read and edit personal and collaborative playlists
     "playlist-read-private",
     "playlist-read-collaborative",
     "playlist-modify-public",
     "playlist-modify-private",
-    # Identità e contesto utente
+    # User identity and context
     "user-read-private",
     "user-read-email",
     "user-read-recently-played",
@@ -70,34 +70,34 @@ SPOTIFY_SCOPES = [
 ]
 ```
 
-### 3.2 Flussi di Autenticazione Supportati
+### 3.2 Supported Authentication Flows
 
-#### A. Flusso Web (FastAPI Endpoints)
+#### A. Web flow (FastAPI endpoints)
 1. `GET /auth/login`:
-   - Calcola `code_verifier` e `code_challenge`.
-   - Salva verifier e state nella sessione crittografata con `itsdangerous`.
-   - Esegue il redirect a `https://accounts.spotify.com/authorize`.
+   - Computes `code_verifier` and `code_challenge`.
+   - Stores the verifier and state in the session, signed with `itsdangerous`.
+   - Redirects to `https://accounts.spotify.com/authorize`.
 2. `GET /auth/callback`:
-   - Valida che il parametro `state` coincida con quello salvato nella sessione.
-   - Invia la richiesta di scambio a Spotify includendo il `code_verifier`.
-   - Richiede le informazioni del profilo utente (`GET https://api.spotify.com/v1/me`).
-   - Salva o aggiorna l'utente nella tabella `spotify_users` di SQLite.
-   - Memorizza lo `spotify_id` nella sessione dell'utente e reindirizza alla home della web app.
+   - Checks that the `state` parameter matches the one stored in the session.
+   - Sends the exchange request to Spotify including the `code_verifier`.
+   - Fetches the user profile (`GET https://api.spotify.com/v1/me`).
+   - Saves or updates the user in SQLite's `spotify_users` table.
+   - Stores the `spotify_id` in the user's session and redirects to the web app's home.
 
-#### B. Flusso Headless / Manual Paste (Per Docker e macchine remote)
-Disponibile sia tramite endpoint API sia tramite script CLI `backend/scripts/auth_cli.py`:
+#### B. Headless / manual paste flow (for Docker and remote machines)
+Available both as API endpoints and as the CLI script `backend/scripts/auth_cli.py`:
 1. `POST /auth/manual/start`:
-   - Restituisce l'`auth_url` da aprire nel browser e un `session_token` temporaneo.
+   - Returns the `auth_url` to open in the browser and a temporary `session_token`.
 2. `POST /auth/manual/complete`:
-   - Accetta `{ session_token: "...", callback_url_or_code: "..." }`.
-   - Estrae ed esegue lo scambio token memorizzando le credenziali.
+   - Accepts `{ session_token: "...", callback_url_or_code: "..." }`.
+   - Extracts the code, runs the token exchange and stores the credentials.
 
-### 3.3 Gestione del Ciclo di Vita del Token (Auto-Refresh)
-Tutte le chiamate a Spotify passano dal metodo centralizzato `spotify_request`:
+### 3.3 Token Lifecycle (Auto-Refresh)
+Every call to Spotify goes through the central `spotify_request` method:
 
 ```python
 def user_token(user: sqlite3.Row) -> str:
-    """Verifica e rinnova il token se mancano meno di 120 secondi alla scadenza."""
+    """Check the token and refresh it when it has less than 120 seconds left."""
     expires_at = datetime.fromisoformat(user["expires_at"])
     if expires_at <= datetime.now(timezone.utc) + timedelta(seconds=120):
         data = urllib.parse.urlencode({
@@ -127,12 +127,12 @@ def user_token(user: sqlite3.Row) -> str:
     return user["access_token"]
 ```
 
-### 3.4 Configurazione e Parametri Ambiente
-Nel file `.env`:
+### 3.4 Configuration and Environment
+In the `.env` file:
 ```bash
-SPOTIFY_CLIENT_ID=il_tuo_client_id_spotify
-# Redirect URI: configurata identica nella Spotify Developer Dashboard
-# Esempio locale: http://127.0.0.1:8000/auth/callback
-# Esempio Tailscale: https://curator.your-tailnet.ts.net/auth/callback
+SPOTIFY_CLIENT_ID=your_spotify_client_id
+# Redirect URI: set identically in the Spotify Developer Dashboard
+# Local example: http://127.0.0.1:8000/auth/callback
+# Tailscale example: https://curator.your-tailnet.ts.net/auth/callback
 SPOTIFY_REDIRECT_URI=http://127.0.0.1:8000/auth/callback
 ```
