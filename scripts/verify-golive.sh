@@ -55,6 +55,10 @@ ok=PASS
 run "docker inspect --format 'name={{.Name}} restart={{.HostConfig.RestartPolicy.Name}} health={{.State.Health.Status}} readonly={{.HostConfig.ReadonlyRootfs}} mem={{.HostConfig.Memory}} user={{.Config.User}}' stub" 3 || ok=FAIL
 docker inspect --format '{{.HostConfig.RestartPolicy.Name}} {{.State.Health.Status}}' stub 2>/dev/null | grep -q '^unless-stopped healthy$' || ok=FAIL
 run "docker port stub" 5
+# The PWA shell must ship: manifest, icons and service worker (a missing COPY once served them as 404).
+for f in manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png sw.js; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8090/$f"); echo "  $f $code"; [ "$code" = 200 ] || ok=FAIL
+done
 run "ss -ltn | awk 'NR==1 || /:8090 |:8790 /'" 10
 if ss -ltn | awk '{print $4}' | grep -E ':8090$' | grep -vq '^127\.0\.0\.1:8090$'; then ok=FAIL; note "Porta 8090 esposta fuori dal loopback."; fi
 verdict 2 "$ok"
