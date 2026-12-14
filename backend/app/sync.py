@@ -20,6 +20,7 @@ import time
 import uuid
 from collections.abc import Callable
 
+from . import prefs
 from .db import Database, now
 from .spotify_client import SpotifyClient, SpotifyError
 
@@ -110,7 +111,7 @@ def _ensure_playlist(db: sqlite3.Connection, user_id: str, spotify_id: str, kind
              role=CASE WHEN playlists.role_source='auto' THEN excluded.role ELSE playlists.role END""",
         (user_id, spotify_id, kind, meta["name"], meta.get("description"), meta.get("owner_id"), meta.get("owner_name"),
          int(bool(meta["is_owned"])), int(bool(meta.get("collaborative"))), role, meta["item_total"], sync_id, stamp, stamp,
-         int(kind == "liked" or bool(meta["is_owned"]))),  # D041: move by default where Spotify allows it
+         int((kind == "liked" or bool(meta["is_owned"])) and prefs.move_by_default(db))),  # D041/D042: move where allowed
     )
     return db.execute("SELECT * FROM playlists WHERE spotify_user_id=? AND spotify_id=?", (user_id, spotify_id)).fetchone()
 

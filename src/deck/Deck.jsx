@@ -4,7 +4,7 @@ import { api, fmt } from '../api.js'
 import { IconCheck, IconChevron, IconLater, IconRewind, IconUp, IconX } from '../icons.jsx'
 import { hueMap, NO_HUE } from './hues.js'
 import Sheet from './Sheet.jsx'
-import { LeavingCard, NextCard, SwipeCard } from './SwipeCard.jsx'
+import { FromInbox, LeavingCard, NextCard, SwipeCard } from './SwipeCard.jsx'
 import { useSnippet } from './useSnippet.js'
 
 // The Deck: one proposal on top, decided with a gesture.
@@ -76,6 +76,18 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       .catch(err => { onFail(); notify(err.message, 'error') })
     return writes.current
   }, [notify])
+
+  // Move or copy, for this track only (D042). Optimistic; every Inbox it sits in follows.
+  const toggleKeep = useCallback(() => {
+    if (!current) return
+    const moves = (current.sources || []).some(s => s.editable && s.moves)
+    const keep = moves
+    const patch = list => list.map(p => p.id !== current.id ? p : { ...p, keep_in_source: keep,
+      sources: p.sources.map(s => ({ ...s, keep_in_source: keep, moves: s.editable && !keep })) })
+    const before = current
+    setItems(patch)
+    send(current.id, { keep_in_source: keep }, () => setItems(list => list.map(p => p.id === before.id ? before : p)))
+  }, [current, send])
 
   const fly = useCallback((item, dir, velocity, band) => {
     const id = `${item.id}-${performance.now()}`
@@ -168,10 +180,11 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       else if ((k === 'a' || k === 'A') && approved) hit(openCounter)
       else if (k === ' ') { if (current) hit(onListen) }
       else if (k === 'i' || k === 'I') { if (current) hit(() => setSheet('details')) }
+      else if (k === 'k' || k === 'K') { if (current) hit(toggleKeep) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheet, keyed, current, decide, later, undo, approved, openCounter, onListen])
+  }, [sheet, keyed, current, decide, later, undo, approved, openCounter, onListen, toggleKeep])
 
   const finishApply = useCallback(summary => {
     setGroups({})
@@ -216,7 +229,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
           <SwipeCard key={current.id} item={current} band={bandFor(current)} alternatives={alternatives}
             x={x} y={y} enterFrom={enterFrom} onCommit={onCommit} onDetails={() => setSheet('details')}
             onListen={onListen} snippet={snippet}
-            onSendTo={id => decide('approved', id)} onMore={() => setSheet('targets')} />
+            onSendTo={id => decide('approved', id)} onMore={() => setSheet('targets')} onKeep={toggleKeep} />
         </>}
       {leaving.map(l => <LeavingCard key={l.id} item={l.item} band={l.band} from={l.from} dir={l.dir} velocity={l.velocity} land={l.land}
         onDone={() => setLeaving(list => list.filter(v => v.id !== l.id))} />)}
@@ -232,7 +245,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       <button type="button" className="tb small" onClick={() => later()} disabled={!current || items.length < 2} aria-label="Move to the end of the deck (↓)"><IconLater size={20} /></button>
     </div>
     <p className="keys" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd> decide</span><span><kbd>↑</kbd> Target</span>
-      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>U</kbd> undo</span></p>
+      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>K</kbd> move/copy</span><span><kbd>U</kbd> undo</span></p>
 
     <Sheet open={sheet === 'targets'} onClose={() => setSheet(null)} label="Pick a Target">
       {close => <TargetList targets={targets} keyed={keyed} hues={hues} fitFor={fitFor} groups={groups}
@@ -299,6 +312,20 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
       onApplied(summary)
     } catch (err) { notify(`Apply failed: ${err.message}`, 'error') } finally { setBusy(false) }
   }
+  // Move or copy, per track, right before writing (D042).
+  const flip = async item => {
+    const keep = item.sources.some(s => s.editable && s.moves)
+    const apply = list => list.map(s => ({ ...s, keep_in_source: keep, moves: s.editable && !keep }))
+    const update = fn => setPreview(p => ({ ...p, groups: p.groups.map(g => {
+      const items = g.items.map(i => i.proposal_id === item.proposal_id ? fn(i) : i)
+      return { ...g, items, removals: items.filter(i => i.sources.some(s => s.moves)).length }
+    }) }))
+    update(i => ({ ...i, sources: apply(i.sources) }))
+    try { await api(`/api/proposals/${item.proposal_id}`, { method: 'PATCH', body: { keep_in_source: keep } }) } catch (err) {
+      update(() => item)
+      notify(err.message, 'error')
+    }
+  }
   if (result) {
     return <div className="sheet-body">
       <h2>Done</h2>
@@ -322,7 +349,15 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
             style={{ '--hue': (hues[g.target_id] || NO_HUE).bg, '--hue-ink': (hues[g.target_id] || NO_HUE).ink }}>
             <span className="claim-name">{g.target}</span>
             <span className="claim-n num">+{g.tracks}</span>
-            {g.removals ? <span className="claim-sub num">−{g.removals} from source</span> : null}
+            {g.removals ? <span className="claim-sub num">{g.removals === g.tracks ? 'All leave their Inbox' : `${g.removals} leave their Inbox, ${g.tracks - g.removals} stay`}</span>
+              : <span className="claim-sub">All stay in their Inbox too</span>}
+            <details className="claim-items">
+              <summary>{g.tracks === 1 ? '1 track' : `${g.tracks} tracks`}<IconChevron size={14} /></summary>
+              <ul>{g.items.map(i => <li key={i.proposal_id}>
+                <span className="ci-text"><b>{i.title}</b><span>{i.artists}</span></span>
+                <FromInbox sources={i.sources} onToggle={() => flip(i)} />
+              </li>)}</ul>
+            </details>
           </li>)}
         </ul>}
     <button type="button" className="cta" onClick={run} disabled={busy || !preview?.total}>

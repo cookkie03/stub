@@ -15,6 +15,7 @@ import json
 import sqlite3
 from collections import defaultdict
 
+from . import prefs
 from .db import Database, now
 from .spotify_client import SpotifyClient, SpotifyError
 
@@ -97,6 +98,7 @@ def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> d
                         summary["skipped"] += 1
         expected_snapshot = target["snapshot_id"]
         current: set[str] | None = None
+        added: set[str] = set()
         for start in range(0, len(pending), BATCH):
             batch = pending[start:start + BATCH]
             remote_snapshot = client.get(f"/playlists/{target['spotify_id']}").get("snapshot_id")
@@ -108,27 +110,43 @@ def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> d
                     summary["conflicts"] += 1
                 current = set(remote_track_ids(client, target))
             to_add: list[sqlite3.Row] = []
+            twins: list[sqlite3.Row] = []  # the same track from another Inbox (D042): one add, every source moves
+            already: list[sqlite3.Row] = []
             with database.session() as db:
                 for row in batch:
-                    if row["track_id"] in current or row["track_id"] in {r["track_id"] for r in to_add}:
+                    if row["track_id"] in added or row["track_id"] in {r["track_id"] for r in to_add}:
+                        twins.append(row)
+                    elif row["track_id"] in current:
                         _skip(db, user_id, row, "ALREADY_IN_TARGET", target_id, target=target["name"])
                         summary["skipped"] += 1
+                        already.append(row)
                     else:
                         to_add.append(row)
+            # Already in the Target is still a move: the Inbox lets go of it.
+            summary["removed_from_source"] += _remove_from_sources(database, client, user_id, playlists, already)
             if not to_add:
                 expected_snapshot = remote_snapshot
+                _mark_applied(database, twins)
+                summary["removed_from_source"] += _remove_from_sources(database, client, user_id, playlists, twins)
                 continue
             result = client.request("POST", f"/playlists/{target['spotify_id']}/items",
                                     {"uris": [f"spotify:track:{r['track_id']}" for r in to_add]})
             expected_snapshot = result.get("snapshot_id") or remote_snapshot
             current |= {r["track_id"] for r in to_add}
-            with database.session() as db:
-                stamp = now()
-                db.executemany("UPDATE proposals SET status='applied', applied_at=?, updated_at=?, apply_note=NULL WHERE id=?",
-                               [(stamp, stamp, r["id"]) for r in to_add])
+            added |= {r["track_id"] for r in to_add}
+            _mark_applied(database, to_add + twins)
             summary["applied"] += len(to_add)
-            summary["removed_from_source"] += _remove_from_sources(database, client, user_id, playlists, to_add)
+            summary["removed_from_source"] += _remove_from_sources(database, client, user_id, playlists, to_add + twins)
     return summary
+
+
+def _mark_applied(database: Database, rows: list[sqlite3.Row]) -> None:
+    if not rows:
+        return
+    with database.session() as db:
+        stamp = now()
+        db.executemany("UPDATE proposals SET status='applied', applied_at=?, updated_at=?, apply_note=NULL WHERE id=?",
+                       [(stamp, stamp, r["id"]) for r in rows])
 
 
 def _remove_from_sources(database: Database, client: SpotifyClient, user_id: str, playlists: dict,
@@ -136,11 +154,11 @@ def _remove_from_sources(database: Database, client: SpotifyClient, user_id: str
     removed = 0
     by_source: dict[int, list[sqlite3.Row]] = defaultdict(list)
     for row in applied:
-        by_source[row["source_playlist_id"]].append(row)
+        source = playlists[row["source_playlist_id"]]
+        if prefs.moves(row["keep_in_source"], source) or (row["keep_in_source"] == 0 and not prefs.editable_source(source)):
+            by_source[row["source_playlist_id"]].append(row)
     for source_id, group in by_source.items():
         source = playlists[source_id]
-        if not source["remove_after_move"]:
-            continue
         uris = [f"spotify:track:{r['track_id']}" for r in group]
         try:
             if source["kind"] == "liked":

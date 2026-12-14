@@ -235,3 +235,53 @@ def test_regenerate_ranks_without_holding_the_write_lock_and_decisions_win(logge
     with database.session() as db:
         assert db.execute("SELECT status FROM proposals WHERE id=?", (first["id"],)).fetchone()[0] == "rejected"
         assert db.execute("SELECT MIN(confidence) FROM proposals WHERE status='pending'").fetchone()[0] > 0
+
+
+def _two_inboxes(logged_in, fake):
+    """'dup' sits in two owned Inboxes; both propose the same Target."""
+    shared = make_track("dup", artists=["T"])
+    fake.add_playlist("tgt", "big target", [make_track(f"t{i}", artists=["T"]) for i in range(35)])
+    fake.add_playlist("inbox", "Inbox", [shared, make_track("solo", artists=["T"])])
+    fake.add_playlist("inbox2", "Second inbox", [shared])
+    logged_in.post("/api/sync")
+    make_intake(logged_in, "Inbox")
+    make_intake(logged_in, "Second inbox")
+
+
+def test_one_card_per_track_and_one_decision_moves_it_out_of_every_inbox(logged_in, fake):
+    """D042: a track in two Inboxes shows once, the decision covers both, the apply adds once and empties both."""
+    _two_inboxes(logged_in, fake)
+    cards = logged_in.get("/api/proposals").json()["proposals"]
+    dup = [c for c in cards if c["track_id"] == "dup"]
+    assert len(dup) == 1 and {s["name"] for s in dup[0]["sources"]} == {"Inbox", "Second inbox"}
+    assert all(s["editable"] and s["moves"] for s in dup[0]["sources"])
+    assert logged_in.patch(f"/api/proposals/{dup[0]['id']}", json={"status": "approved"}).status_code == 200
+    assert {s for _, (s, _n) in [(k, v) for k, v in statuses(logged_in).items() if k == "dup"]} == {"approved"}
+    preview = logged_in.get("/api/proposals/apply/preview").json()
+    assert preview["total"] == 1 and preview["groups"][0]["removals"] == 1
+    result = logged_in.post("/api/proposals/apply").json()
+    assert result["applied"] == 1 and result["skipped"] == 0 and result["removed_from_source"] == 2
+    assert fake.playlist_track_ids("tgt").count("dup") == 1
+    assert "dup" not in fake.playlist_track_ids("inbox") and fake.playlist_track_ids("inbox2") == []
+
+
+def test_per_track_copy_keeps_it_in_the_inbox(logged_in, fake):
+    _two_inboxes(logged_in, fake)
+    solo = next(c for c in logged_in.get("/api/proposals").json()["proposals"] if c["track_id"] == "solo")
+    logged_in.patch(f"/api/proposals/{solo['id']}", json={"keep_in_source": True, "status": "approved"})
+    item = logged_in.get("/api/proposals/apply/preview").json()["groups"][0]["items"][0]
+    assert item["sources"][0]["moves"] is False and item["sources"][0]["keep_in_source"] is True
+    logged_in.post("/api/proposals/apply")
+    assert "solo" in fake.playlist_track_ids("tgt") and "solo" in fake.playlist_track_ids("inbox")
+
+
+def test_global_default_copy(logged_in, fake):
+    _two_inboxes(logged_in, fake)
+    assert logged_in.get("/api/preferences").json() == {"move_by_default": True}
+    assert logged_in.put("/api/preferences/apply", json={"move": False}).json()["playlists"] >= 2
+    cards = logged_in.get("/api/proposals").json()["proposals"]
+    assert not any(s["moves"] for c in cards for s in c["sources"])
+    solo = next(c for c in cards if c["track_id"] == "solo")
+    logged_in.patch(f"/api/proposals/{solo['id']}", json={"keep_in_source": False, "status": "approved"})  # this one moves
+    logged_in.post("/api/proposals/apply")
+    assert "solo" not in fake.playlist_track_ids("inbox")

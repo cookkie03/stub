@@ -1,7 +1,7 @@
 import { animate, motion, useDragControls, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { fmt } from '../api.js'
-import { IconCheck, IconMore, IconSound, IconMuted, IconUp } from '../icons.jsx'
+import { IconCheck, IconCopy, IconLeave, IconMore, IconSound, IconMuted, IconUp } from '../icons.jsx'
 
 // Thresholds: a decision lands on distance OR velocity, so a short flick counts as much as a long drag.
 const COMMIT_X = 0.36      // share of card width
@@ -24,6 +24,21 @@ function Artwork({ src }) {
   return <img src={src} alt="" draggable="false" onError={() => setFailed(true)} />
 }
 
+const names = list => list.length > 1 ? `${list[0].name} +${list.length - 1}` : list[0]?.name || ''
+
+/* Where the track waits, and whether the apply takes it out of there (D041, D042). Tap flips move/copy for this track. */
+export function FromInbox({ sources = [], onToggle, interactive = true }) {
+  if (!sources.length) return null
+  const editable = sources.filter(s => s.editable)
+  if (!editable.length) return <span className="from" title="Not your playlist: Spotify only lets Stub copy from it">From {names(sources)}</span>
+  const moves = editable.some(s => s.moves)
+  const label = `${moves ? 'Leaves' : 'Stays in'} ${names(editable)}`
+  if (!interactive) return <span className="from">{label}</span>
+  return <button type="button" data-nodrag className={`from toggle-from ${moves ? 'moves' : 'copies'}`} onClick={onToggle} aria-pressed={!moves}
+    aria-label={moves ? `${label} on apply. Tap to keep a copy there` : `${label} on apply. Tap to move it out`}>
+    {moves ? <IconLeave size={15} /> : <IconCopy size={15} />}<span>{label}</span></button>
+}
+
 const soundLabel = snippet => {
   if (!snippet?.auto) return 'Sound off. Turn it on for every card'
   if (snippet.status === 'paused') return 'Play the snippet'
@@ -31,7 +46,7 @@ const soundLabel = snippet => {
 }
 
 export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacity, downOpacity,
-  onListen, onSendTo, onMore, snippet, interactive = true }) {
+  onListen, onSendTo, onMore, onKeep, snippet, interactive = true }) {
   const live = snippet?.auto && snippet.status !== 'unavailable' && snippet.status !== 'off'
   const on = !!snippet?.auto
   return <>
@@ -58,6 +73,7 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
         <span>{item.bpm ? Math.round(item.bpm) : '—'}<small>bpm</small></span>
         <span>{item.camelot_key || '—'}</span>
         <span>{fmt.duration(item.duration_ms)}</span>
+        <FromInbox sources={item.sources} onToggle={onKeep} interactive={interactive} />
       </p>
     </div>
 
@@ -71,7 +87,7 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
   </>
 }
 
-export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails, onListen, onSendTo, onMore, snippet, enterFrom }) {
+export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails, onListen, onSendTo, onMore, onKeep, snippet, enterFrom }) {
   const ref = useRef(null)
   const controls = useDragControls()
   const reduce = useReducedMotion()
@@ -121,7 +137,7 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
     aria-roledescription="track card"
     aria-label={`${item.title}, ${item.artists}. Proposed: ${band.name || 'none'}`}>
     <CardFace item={item} band={band} alternatives={alternatives} clip={clip} voidOpacity={voidOpacity}
-      upOpacity={upOpacity} downOpacity={downOpacity} onListen={onListen} onSendTo={onSendTo} onMore={onMore} snippet={snippet} />
+      upOpacity={upOpacity} downOpacity={downOpacity} onListen={onListen} onSendTo={onSendTo} onMore={onMore} onKeep={onKeep} snippet={snippet} />
   </motion.article>
 }
 

@@ -204,3 +204,15 @@ Liked Songs un-likes the track. Playlists you don't own can only be copied from:
 conflict log says so. On the deck the headphones become a sound switch: muted by default, persisted in the browser
 (`deck.sound`) across cards, reloads and logins; while muted nothing streams. The Spotify-embed fallback for tracks
 without a snippet is gone (changes D038).
+
+## D042 — One card per track; move or copy at three levels
+
+**Context**: a track waiting in two Inboxes showed up twice on the deck, and the user wants to choose move or copy
+both as a setting and for a single track.
+**Decision**: the deck lists one card per track; the card names its Inboxes and a decision applies to every open
+proposal of that track. The apply adds it to the Target once and takes it out of every Inbox it moves from. Move or copy
+is decided at three levels, the narrowest winning: a track's override (`proposals.keep_in_source`, set on the card's
+"Leaves / Stays in" switch, with K, or in the Apply sheet's per-Target track list), the Inbox's switch in Settings
+("Move out on apply"), and the global default in Settings ("On apply, a track: Moves / Is copied", `app_config`), which
+also resets every editable Inbox and applies to the ones a sync finds later. A track already in its Target still leaves
+its Inbox when it moves. Playlists you don't own are only ever copied from.
