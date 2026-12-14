@@ -29,9 +29,11 @@ Captured from the real app running against a fake Spotify library (`node scripts
   Swipe right to accept, left to skip, up to pick another Target, down to keep
   it for later. With the sound on (speaker button, muted by default) a 30-second snippet
   plays as each card arrives. Keys: ← → ↑ ↓, Enter, X, 1–9, Space for sound, U to undo, A to apply.
-- **Apply**: approved decisions are written to Spotify in one reviewed batch. A track moves: it is added
-  to its Target and removed from its Inbox when the Inbox is yours or Liked Songs (playlists you only follow
-  can't be edited, so those are copied). A conflict log records anything that changed meanwhile.
+- **Apply**: approved decisions are written to Spotify in one reviewed batch. By default a track moves: it is
+  added to its Target and taken out of its Inbox when the Inbox is yours or Liked Songs (playlists you only follow
+  can't be edited, so those are copied). Move or copy can be set globally in Settings, per Inbox, and per track on
+  the card (K) or in the Apply sheet. A track sitting in several Inboxes is one card. A conflict log records anything
+  that changed meanwhile.
 - **Library**: search and filter every track by tempo, Camelot key, tag, role,
   Target or analysis state; the detail sheet shows figures, playlists and
   similar tracks, with the snippet on the artwork.

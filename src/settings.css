@@ -154,3 +154,9 @@
 .app-form .btn { min-height: 48px; }
 .app-details { margin-top: 8px; }
 .app-details > p { margin: 4px 0 12px; }
+
+/* Global move/copy default above the playlist list (D042). */
+.apply-default { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 16px;
+  padding: 14px 16px; border-radius: 16px; background: var(--panel); }
+.apply-default .ad-label { font-weight: 700; font-size: 15px; }
+.apply-default .seg { flex: none; }

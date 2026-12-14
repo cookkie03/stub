@@ -152,6 +152,30 @@ export function Connect({ session, onConnected, notify }) {
   </div>
 }
 
+/* The global move/copy default (D042): sets every editable Inbox now, and the ones a sync finds later.
+   Each playlist's switch below and each track on the deck can still differ. */
+function ApplyDefault({ notify, onSaved }) {
+  const [move, setMove] = useState(null)
+  useEffect(() => { api('/api/preferences').then(d => setMove(d.move_by_default)).catch(() => setMove(true)) }, [])
+  async function pick(value) {
+    if (value === move) return
+    const before = move
+    setMove(value)
+    try {
+      const r = await api('/api/preferences/apply', { method: 'PUT', body: { move: value } })
+      notify(value ? `Tracks now leave ${r.playlists} Inboxes on apply` : `Tracks now stay in ${r.playlists} Inboxes too`)
+      onSaved?.()
+    } catch (err) { setMove(before); notify(err.message, 'error') }
+  }
+  return <div className="apply-default">
+    <span className="ad-label">On apply, a track</span>
+    <div className="seg" role="group" aria-label="On apply, a track">
+      <button type="button" className={move === true ? 'on' : ''} aria-pressed={move === true} onClick={() => pick(true)}>Moves</button>
+      <button type="button" className={move === false ? 'on' : ''} aria-pressed={move === false} onClick={() => pick(false)}>Is copied</button>
+    </div>
+  </div>
+}
+
 function Playlists({ notify, onChange }) {
   const [rows, setRows] = useState(null)
   const list = useListView('settings.playlists', rows, { sorts: PLAYLIST_SORTS, defaultSort: 'role', filters: PLAYLIST_FILTERS,
@@ -171,6 +195,7 @@ function Playlists({ notify, onChange }) {
   const phone = useMedia('(max-width: 759px)')
   if (!rows) return <div className="skeleton" style={{ height: 160 }} />
   return <>
+  <ApplyDefault notify={notify} onSaved={load} />
   <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Search playlists or owners" label="playlist" compact={phone} />
   <ul className="pls" aria-label="Playlists">
     {list.view.length === 0 ? <li className="empty-inline">No playlists match these filters.</li> : null}
@@ -202,11 +227,11 @@ function Playlists({ notify, onChange }) {
           {ROLES.map(([v, l]) => <button type="button" key={v} className={p.role === v ? 'on' : ''} aria-pressed={p.role === v}
             disabled={v === 'target' && p.kind === 'liked'} onClick={() => p.role !== v && patch(p, { role: v })}>{l}</button>)}
         </div>
-        <label className={`toggle ${!editable || p.role !== 'intake' ? 'off' : ''}`} title={editable ? 'Remove each track from this playlist once it lands in a Target' : 'Other people’s playlists are never modified'}>
-          <input type="checkbox" role="switch" checked={Boolean(p.remove_after_move)} disabled={!editable || p.role !== 'intake'}
+        {p.role === 'intake' ? <label className={`toggle ${!editable ? 'off' : ''}`} title={editable ? 'Remove each track from this playlist once it lands in a Target' : 'Other people’s playlists are never modified'}>
+          <input type="checkbox" role="switch" checked={Boolean(p.remove_after_move)} disabled={!editable}
             onChange={e => patch(p, { remove_after_move: e.target.checked })} />
-          <span className="track" aria-hidden="true" />Remove from source
-        </label>
+          <span className="track" aria-hidden="true" />{editable ? 'Move out on apply' : 'Copied: not your playlist'}
+        </label> : null}
       </li>
     })}
   </ul>
@@ -339,7 +364,7 @@ export default function Settings({ notify, session, onChange }) {
   return <div className="settings">
     <section>
       <h2>Playlists and roles</h2>
-      <p className="lede">Inboxes get sorted, Targets receive the tracks. “Remove from source” only applies to your own playlists and to Liked Songs.</p>
+      <p className="lede">Inboxes get sorted, Targets receive the tracks. Spotify lets Stub take tracks out of your own playlists and Liked Songs only; from the rest it copies.</p>
       <Playlists notify={notify} onChange={onChange} />
     </section>
     <section>

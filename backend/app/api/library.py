@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from .. import apply as apply_mod
+from .. import prefs
 from .. import proposals as proposals_mod
 from .. import sync as sync_mod
 from ..db import now
@@ -28,6 +29,11 @@ class PlaylistPatch(BaseModel):
 class ProposalPatch(BaseModel):
     status: Literal["pending", "approved", "rejected"] | None = None
     target_playlist_id: int | None = None
+    keep_in_source: bool | None = None  # explicit null clears the override (D042)
+
+
+class ApplyDefault(BaseModel):
+    move: bool
 
 
 class VocabularyItem(BaseModel):
@@ -120,7 +126,7 @@ def sync(request: Request) -> dict:
 
 PROPOSAL_SELECT = """
 SELECT q.id, q.track_id, q.source_playlist_id, q.target_playlist_id, q.confidence, q.match_reasons, q.alternatives,
-       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note,
+       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note, q.keep_in_source,
        t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
        t.ytdlp_video_id IS NOT NULL AS has_snippet,
        f.bpm, f.camelot_key, f.musical_key, f.scale, f.loudness_lufs, f.danceability, f.instrumentalness,
@@ -166,9 +172,42 @@ def list_proposals(request: Request, status: str = "pending", source: int | None
     clause = " WHERE " + " AND ".join(where)
     sql = PROPOSAL_SELECT + clause + f" ORDER BY {expr} {direction} NULLS LAST, q.id LIMIT ?"
     with db_of(request).session() as db:
-        total = db.execute("SELECT COUNT(*) FROM proposals q JOIN tracks t ON t.id = q.track_id" + clause, params).fetchone()[0]
+        total = db.execute("SELECT COUNT(DISTINCT q.track_id) FROM proposals q JOIN tracks t ON t.id = q.track_id" + clause,
+                           params).fetchone()[0]
         rows = db.execute(sql, (*params, limit)).fetchall()
-    return {"total": total, "proposals": [_track_row(r) for r in rows]}
+        # One card per track (D042): a track waiting in several Inboxes shows once, naming them all.
+        seen: set[str] = set()
+        cards = []
+        for r in rows:
+            if r["track_id"] not in seen:
+                seen.add(r["track_id"])
+                cards.append(_track_row(r))
+        siblings = _sources(db, uid, [c["track_id"] for c in cards], [c["status"] for c in cards])
+    for card in cards:
+        card["sources"] = siblings.get(card["track_id"], [])
+    return {"total": total, "proposals": cards}
+
+
+def _sources(db, uid: str, track_ids: list[str], statuses: list[str]) -> dict[str, list[dict]]:
+    """Every open proposal for these tracks, with whether applying it moves the track out of its Inbox."""
+    out: dict[str, list[dict]] = {}
+    if not track_ids:
+        return out
+    wanted = sorted(set(statuses) - {"applied"}) or ["pending"]
+    for start in range(0, len(track_ids), 500):
+        chunk = track_ids[start:start + 500]
+        rows = db.execute(
+            f"""SELECT q.id, q.track_id, q.keep_in_source, p.id AS playlist_id, p.name, p.kind, p.is_owned, p.remove_after_move
+                FROM proposals q JOIN playlists p ON p.id = q.source_playlist_id
+                WHERE q.spotify_user_id=? AND q.track_id IN ({",".join("?" * len(chunk))})
+                  AND q.status IN ({",".join("?" * len(wanted))}) ORDER BY q.id""", (uid, *chunk, *wanted)).fetchall()
+        for r in rows:
+            out.setdefault(r["track_id"], []).append({
+                "proposal_id": r["id"], "playlist_id": r["playlist_id"],
+                "name": "Liked Songs" if r["kind"] == "liked" else r["name"],
+                "editable": prefs.editable_source(r), "moves": prefs.moves(r["keep_in_source"], r),
+                "keep_in_source": None if r["keep_in_source"] is None else bool(r["keep_in_source"])})
+    return out
 
 
 @router.patch("/proposals/{proposal_id}")
@@ -186,11 +225,20 @@ def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request) -> d
             if not ok:
                 raise HTTPException(422, "The destination must be a Target playlist")
             db.execute("UPDATE proposals SET target_playlist_id=?, updated_at=? WHERE id=?", (target, now(), proposal_id))
+        # The same track in other Inboxes follows the decision (D042): one card, one choice.
+        twins = [r["id"] for r in db.execute(
+            "SELECT id FROM proposals WHERE spotify_user_id=? AND track_id=? AND status != 'applied'", (uid, row["track_id"]))]
+        marks = ",".join("?" * len(twins))
+        if body.target_playlist_id is not None:
+            db.execute(f"UPDATE proposals SET target_playlist_id=?, updated_at=? WHERE id IN ({marks})", (target, now(), *twins))
+        if "keep_in_source" in body.model_fields_set:
+            keep = None if body.keep_in_source is None else int(body.keep_in_source)
+            db.execute(f"UPDATE proposals SET keep_in_source=?, updated_at=? WHERE id IN ({marks})", (keep, now(), *twins))
         if body.status:
             if body.status == "approved" and not target:
                 raise HTTPException(422, "Pick a Target playlist before approving")
-            db.execute("UPDATE proposals SET status=?, decided_at=?, updated_at=? WHERE id=?",
-                       (body.status, now() if body.status != "pending" else None, now(), proposal_id))
+            db.execute(f"UPDATE proposals SET status=?, decided_at=?, updated_at=? WHERE id IN ({marks})",
+                       (body.status, now() if body.status != "pending" else None, now(), *twins))
             if body.status == "pending":
                 db.execute("DELETE FROM decisions WHERE spotify_user_id=? AND track_id=? AND target_playlist_id=?",
                            (uid, row["track_id"], target))
@@ -204,15 +252,48 @@ def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request) -> d
 
 @router.get("/proposals/apply/preview")
 def apply_preview(request: Request) -> dict:
+    """Approved tracks by Target, one entry per track with every Inbox it leaves or stays in."""
     uid = active_user_id(request)
     with db_of(request).session() as db:
         rows = db.execute(
-            """SELECT t.id AS target_id, t.name AS target, COUNT(*) AS tracks,
-                      SUM(CASE WHEN s.remove_after_move=1 THEN 1 ELSE 0 END) AS removals
-               FROM proposals q JOIN playlists t ON t.id=q.target_playlist_id JOIN playlists s ON s.id=q.source_playlist_id
-               WHERE q.spotify_user_id=? AND q.status='approved' GROUP BY t.id ORDER BY t.name""", (uid,)).fetchall()
-    groups = [dict(r) for r in rows]
-    return {"groups": groups, "total": sum(g["tracks"] for g in groups)}
+            """SELECT q.id, q.track_id, q.target_playlist_id AS target_id, t.name AS target, tr.title, tr.artists
+               FROM proposals q JOIN playlists t ON t.id=q.target_playlist_id JOIN tracks tr ON tr.id=q.track_id
+               WHERE q.spotify_user_id=? AND q.status='approved' ORDER BY t.name, q.id""", (uid,)).fetchall()
+        sources = _sources(db, uid, list({r["track_id"] for r in rows}), ["approved"])
+    groups: dict[int, dict] = {}
+    seen: set[tuple] = set()
+    for r in rows:
+        if (r["target_id"], r["track_id"]) in seen:
+            continue
+        seen.add((r["target_id"], r["track_id"]))
+        group = groups.setdefault(r["target_id"], {"target_id": r["target_id"], "target": r["target"], "items": []})
+        group["items"].append({"proposal_id": r["id"], "track_id": r["track_id"], "title": r["title"], "artists": r["artists"],
+                               "sources": sources.get(r["track_id"], [])})
+    out = []
+    for g in groups.values():
+        g["tracks"] = len(g["items"])
+        g["removals"] = sum(1 for i in g["items"] if any(s["moves"] for s in i["sources"]))
+        out.append(g)
+    return {"groups": out, "total": sum(g["tracks"] for g in out)}
+
+
+@router.get("/preferences")
+def preferences(request: Request) -> dict:
+    active_user_id(request)
+    with db_of(request).session() as db:
+        return {"move_by_default": prefs.move_by_default(db)}
+
+
+@router.put("/preferences/apply")
+def set_apply_default(body: ApplyDefault, request: Request) -> dict:
+    """Move or copy for every Inbox Stub can edit, now and for the ones a sync finds later (D042).
+    A playlist's own switch and a track's override still change it afterwards."""
+    uid = active_user_id(request)
+    with db_of(request).session() as db:
+        prefs.put(db, prefs.MOVE_BY_DEFAULT, "1" if body.move else "0")
+        changed = db.execute("""UPDATE playlists SET remove_after_move=?, updated_at=? WHERE spotify_user_id=? AND role='intake'
+                                AND (is_owned=1 OR kind='liked')""", (int(body.move), now(), uid)).rowcount
+    return {"move_by_default": body.move, "playlists": changed}
 
 
 @router.post("/proposals/apply")

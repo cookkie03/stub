@@ -111,6 +111,17 @@
 }
 .card-meta .artist { margin: 4px 0 0; color: var(--muted); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-meta .specs { display: flex; gap: 16px; margin: 8px 0 0; font-size: 16px; }
+.card-meta .specs { align-items: center; min-width: 0; }
+.card-meta .from { margin-left: auto; }
+.from { min-width: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--muted);
+  font-size: 13px; font-weight: 600; font-stretch: 100%; white-space: nowrap; overflow: hidden; }
+.from span { overflow: hidden; text-overflow: ellipsis; }
+.toggle-from { position: relative; min-height: 32px; padding: 0 12px; border: 1.5px solid var(--line-strong); border-radius: 999px;
+  background: var(--panel); color: var(--text); cursor: pointer; max-width: 58%; transition: transform 160ms var(--ease-out, ease-out); }
+.toggle-from::before { content: ''; position: absolute; inset: -6px -2px; } /* 44px hit area */
+.toggle-from svg { flex: none; }
+.toggle-from.copies { border-style: dashed; color: var(--muted); }
+.toggle-from:active { transform: scale(0.96); }
 .card-meta .specs small { margin-left: 3px; font-size: 11px; font-stretch: 100%; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
 
 .alts { flex: none; display: flex; gap: 8px; padding: 10px 16px 16px; min-width: 0; }
@@ -199,6 +210,19 @@ dialog.sheet::backdrop { background: transparent; }
 .claim-name { font-size: 20px; font-weight: 800; font-stretch: 80%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .claim-n { font-size: 26px; }
 .claim-sub { grid-column: 1 / -1; font-size: 12.5px; font-stretch: 100%; opacity: 0.82; }
+.claim-items { grid-column: 1 / -1; margin-top: 6px; }
+.claim-items summary { min-height: 36px; display: flex; align-items: center; font-size: 13px; font-weight: 700; font-stretch: 100%; gap: 4px; cursor: pointer; list-style: none; }
+.claim-items summary::-webkit-details-marker { display: none; }
+.claim-items summary svg { transition: transform 200ms var(--ease-out, ease-out); }
+.claim-items[open] summary svg { transform: rotate(180deg); }
+.claim-items ul { list-style: none; margin: 4px -10px 0 -14px; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: var(--panel); color: var(--text); }
+.claim-items li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 6px; }
+.claim-items li + li { border-top: 1px solid var(--line); }
+.ci-text { flex: 1; min-width: 0; display: grid; font-stretch: 100%; }
+.ci-text b, .ci-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ci-text b { font-size: 14px; }
+.ci-text span { font-size: 12.5px; color: var(--muted); }
+.claim-items .from { flex: none; max-width: 62%; }
 .tally { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
 .tally dt { font-size: 12px; color: var(--muted); font-stretch: 100%; font-weight: 600; }
 .tally dd { margin: 0; font-size: 28px; }
