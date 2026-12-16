@@ -40,6 +40,7 @@ def seeded_fake() -> FakeSpotify:
     for i in range(4):
         n += 1
         shared.append(make_track(f"tr{n:04d}", f"Shared Song {i + 1}", [TARGETS["p-groove"][1][i % 4]]))
+    fake.no_cover.add("p-shared")  # one playlist without a cover: the UI shows a fallback
     fake.people["mati"] = "Mati"
     fake.add_playlist("p-shared", "x Nico", shared, added_by=[fake.user_id, "mati"], days_apart=True)
     for i in range(8):

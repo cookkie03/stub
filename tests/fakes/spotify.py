@@ -88,6 +88,7 @@ class FakeSpotify:
     def __init__(self, user_id: str = "user-1", display_name: str = "Luca"):
         self.user_id = user_id
         self.display_name = display_name
+        self.no_cover: set[str] = set()  # playlist ids Spotify returns without an image
         self.people: dict[str, str] = {}  # other users' public profiles: id -> display name
         self.saved: list[dict] = []  # [{"added_at":..., "track": {...}}]
         self.playlists: dict[str, FakePlaylist] = {}
@@ -225,7 +226,7 @@ class FakeSpotify:
         return {"id": p.id, "name": p.name, "description": p.description, "public": p.public,
                 "collaborative": p.collaborative, "snapshot_id": p.snapshot_id, "uri": f"spotify:playlist:{p.id}",
                 "owner": {"id": p.owner_id, "display_name": p.owner_name},
-                "images": [], "items": {"total": len(p.items), "href": f"https://{API}/v1/playlists/{p.id}/items"}}
+                "images": [] if p.id in self.no_cover else [{"url": f"https://img.example/pl-{p.id}-640.jpg", "width": 640, "height": 640}, {"url": f"https://img.example/pl-{p.id}.jpg", "width": 300, "height": 300}, {"url": f"https://img.example/pl-{p.id}-60.jpg", "width": 60, "height": 60}], "items": {"total": len(p.items), "href": f"https://{API}/v1/playlists/{p.id}/items"}}
 
     def _api(self, request, method, url, body):
         auth = request.get_header("Authorization") or ""

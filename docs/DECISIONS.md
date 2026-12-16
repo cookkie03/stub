@@ -237,3 +237,14 @@ builds for you (Daily Mix, Discover Weekly, Release Radar…, a narrower list th
 `GET /users/{id}` into `spotify_profiles`: at most 10 lookups per sync, stopped by the first rate limit or outage, a
 refused one retried after a week; until then the id is shown. The origin override (mine / Spotify / someone else) is the
 same select, now labelled with the credit it would show.
+
+## D045 — Playlist covers where a name is a choice
+
+**Context**: with 146 playlists, names alone are slow to tell apart (#10).
+**Decision**: Spotify sends the images with `/me/playlists`, so a sync stores the smallest sharp one
+(`playlists.image_url`, migration 009) at no extra request; Liked Songs and image-less playlists have none. One
+`PlaylistCover` component draws it: fixed box (no layout shift), lazy, hidden from assistive tech because the name is the
+label, a quiet icon when the image is missing or fails (a heart for Liked Songs). It sits where a name is something to
+pick or manage: the Settings list (56 px, 48 on phones), the deck's Target sheet (44) and the Library's playlist filters
+(26). It is left out where the Target's colour already is the identity: the card band, the alternatives, the apply
+tickets.

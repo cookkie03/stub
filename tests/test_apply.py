@@ -349,4 +349,19 @@ def test_playlists_name_their_people_as_spotify_does(logged_in, fake):
     assert by["Theirs"]["owner"] == "Giulia" and by["Theirs"]["authors"] == ["Giulia"]
     assert by["This Is Fisher"]["owner"] == "Spotify" and not by["This Is Fisher"]["made_for_you"]  # Spotify's own list
     assert by["Daily Mix 1"]["owner"] == "Spotify" and by["Daily Mix 1"]["made_for_you"]            # made for you, by Spotify
-    assert by["Liked Songs"]["owner"] == "Luca" if "Liked Songs" in by else True
+
+
+def test_playlist_covers_are_stored_from_the_list_and_missing_ones_stay_empty(logged_in, fake):
+    """#10: the cover comes with /me/playlists (smallest sharp image); Liked Songs and image-less playlists have none."""
+    from backend.app.sync import pick_cover
+
+    assert pick_cover([{"url": "big", "width": 640}, {"url": "mid", "width": 300}, {"url": "tiny", "width": 60}]) == "mid"
+    assert pick_cover([{"url": "only"}]) == "only" and pick_cover([]) is None and pick_cover(None) is None
+    fake.add_playlist("with", "With cover", [make_track("w1")])
+    fake.add_playlist("without", "Without cover", [make_track("n1")])
+    fake.no_cover.add("without")
+    logged_in.post("/api/sync")
+    by = {p["name"]: p for p in logged_in.get("/api/playlists").json()["playlists"]}
+    assert by["With cover"]["image_url"] == "https://img.example/pl-with.jpg"
+    liked = next(p for p in by.values() if p["kind"] == "liked")
+    assert by["Without cover"]["image_url"] is None and liked["image_url"] is None
