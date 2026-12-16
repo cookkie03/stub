@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test'
+
+// Desktop layout guard (#5): no page or block may need sideways scrolling, even with very long names.
+// Truncation with an ellipsis is intentional and not flagged; blocks that grow past their column are.
+const CSRF = { 'X-Curator-CSRF': '1' }
+const SIZES = [[1024, 768], [1280, 800], [1920, 1080]]
+const LONG = 'Extraordinarily long name with many words and a-very-long-unbroken-token-' + 'x'.repeat(40)
+const KEYS = new Set(['name', 'title', 'artist', 'artists', 'album', 'tag_name', 'owner_name', 'prompt'])
+const stretch = v => Array.isArray(v) ? v.map(stretch) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' && KEYS.has(k) ? `${x} ${LONG}` : stretch(x)])) : v
+
+const probe = () => {
+  const W = document.documentElement.clientWidth, out = []
+  const desc = e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : '')
+  if (document.documentElement.scrollWidth > W) out.push(`page scrolls sideways: ${document.documentElement.scrollWidth} > ${W}`)
+  for (const e of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(e), r = e.getBoundingClientRect()
+    if (cs.display === 'none' || cs.visibility === 'hidden' || !r.width || !r.height || e.closest('[aria-hidden="true"]')) continue
+    if (cs.position !== 'fixed' && (r.right > W + 1 || r.left < -1)) out.push(`${desc(e)} sticks out [${Math.round(r.left)}..${Math.round(r.right)}] of ${W}`)
+    if (['auto', 'scroll'].includes(cs.overflowX) && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0) out.push(`${desc(e)} scrolls sideways: ${e.scrollWidth} > ${e.clientWidth}`)
+  }
+  return [...new Set(out)].slice(0, 10)
+}
+
+test('desktop: no sideways scrolling or blocks cut off on any page, with very long names', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.route('**/api/**', async route => {
+    const res = await route.fetch()
+    if (!(res.headers()['content-type'] || '').includes('json')) return route.fulfill({ response: res })
+    await route.fulfill({ response: res, body: JSON.stringify(stretch(await res.json())) })
+  })
+  await page.goto('/__e2e/login')
+  expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+  for (const [w, h] of SIZES) {
+    await page.setViewportSize({ width: w, height: h })
+    const views = [
+      ['deck', async () => { await page.goto('/#board'); await page.reload(); await page.locator('.card').first().waitFor() }],
+      ['library', async () => { await page.goto('/#library'); await page.reload(); await page.locator('.trow').first().waitFor() }],
+      ['library detail', async () => { await page.locator('.trow').first().click(); await page.locator('.detail').waitFor() }],
+      ['library filters', async () => { await page.goto('/#library'); await page.reload(); await page.locator('.trow').first().waitFor(); await page.keyboard.press('f'); await page.getByRole('dialog', { name: 'Filters' }).waitFor() }],
+      ...['Playlists', 'Tags', 'Jobs', 'Account'].map(t => [`settings ${t}`, async () => { await page.goto('/#settings'); await page.reload(); await page.getByRole('tab', { name: t }).click() }]),
+    ]
+    for (const [label, open] of views) {
+      await open()
+      await page.waitForTimeout(300)
+      expect(await page.evaluate(probe), `${w}x${h} ${label}`).toEqual([])
+      await page.keyboard.press('Escape')
+    }
+  }
+})

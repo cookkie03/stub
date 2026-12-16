@@ -135,6 +135,7 @@
 .detail-body h3 { margin: 26px 0 10px; font-size: 15px; font-weight: 800; font-stretch: 100%; letter-spacing: -0.01em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips .chip { min-height: 32px; font-size: 14px; }
+.chips .chip, .vocab .chip { max-width: 100%; min-width: 0; height: auto; padding-block: 4px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .chip .role { color: var(--muted); font-weight: 600; font-size: 14px; }
 .chip.band-chip { border: 0; font-weight: 800; padding: 0 12px; }
 .similar { display: grid; }
@@ -149,10 +150,11 @@
 @media (hover: hover) and (pointer: fine) { .similar button:hover .tt b { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* Filters sheet. */
-.filters-body { display: grid; gap: 16px; }
+.filters-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .filters-body h2 { margin-bottom: 0 !important; }
 .filters-body h2:focus { outline: none; }
-.fgroup { display: grid; gap: 8px; }
+.fgroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.filters-body select.field { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .flabel { font-size: 14px; font-weight: 700; }
 .filters-body .field { height: 48px; border-radius: 999px; border: 2px solid var(--text); padding: 0 18px; background: var(--panel); font-weight: 600; }
 .filters-body select.field {
@@ -161,6 +163,7 @@
 }
 .fbands { display: flex; flex-wrap: wrap; gap: 8px; }
 .fband {
+  max-width: 100%; min-width: 0; text-align: left; overflow-wrap: anywhere;
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 10px; border: 2px solid var(--line-strong);
   border-radius: 999px; background: var(--panel); color: var(--text); font-weight: 700; font-size: 14px;
   transition: background 160ms var(--ease-out), color 160ms var(--ease-out), border-color 160ms var(--ease-out);
