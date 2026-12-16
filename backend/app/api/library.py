@@ -5,7 +5,7 @@ import json
 from typing import Literal
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from .. import apply as apply_mod
@@ -83,7 +83,7 @@ def playlists(request: Request) -> dict:
 
 
 @router.patch("/playlists/{playlist_id}")
-def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request) -> dict:
+def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request, background: BackgroundTasks) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
         row = db.execute("SELECT * FROM playlists WHERE id=? AND spotify_user_id=?", (playlist_id, uid)).fetchone()
@@ -106,7 +106,8 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request) -> d
         if body.profile_override is not None:
             db.execute("UPDATE playlists SET profile_override=?, updated_at=? WHERE id=?",
                        (json.dumps(body.profile_override) if body.profile_override else None, now(), playlist_id))
-    proposals_mod.regenerate(db_of(request), uid)
+    # Ranking a real library takes seconds: answer now, rank after the response (and one pass at a time).
+    background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
     return {"ok": True}
 
 
