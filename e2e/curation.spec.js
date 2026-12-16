@@ -370,18 +370,19 @@ test('sorting and filters on library and settings lists, persisted across reload
   await vocab.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'All' }).click()
 
   await page.getByRole('tab', { name: 'Playlists' }).click()
-  // Origin and authors: the Daily Mix copy is Spotify's, the shared playlist has two authors.
+  // Credits read as Spotify words them: the Daily Mix copy is "Made for you · Spotify", the shared playlist names both authors.
   const mixRow = roles.locator('.pl', { hasText: 'Daily Mix 1' })
-  await expect(mixRow.locator('.badge.spotify')).toHaveText('Spotify for you')
+  const credit = row => row.locator('.origin-select option:checked')
+  await expect(credit(mixRow)).toHaveText('Made for Luca · Spotify')
   await expect(mixRow.getByRole('button', { name: 'Inbox', pressed: true })).toBeVisible()
-  await expect(roles.locator('.pl', { hasText: 'x Mati' }).locator('.badge.shared')).toHaveText('2 authors')
+  await expect(credit(roles.locator('.pl', { hasText: 'x Mati' }))).toHaveText('Luca, Mati')
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Several authors' }).click()
   await expect(roles.locator('.pls .pl')).toHaveCount(1)
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Any authors' }).click()
-  await roles.getByLabel('Origin of Daily Mix 1').selectOption('mine')
-  await expect(mixRow.locator('.badge.spotify')).toHaveCount(0)
-  await roles.getByLabel('Origin of Daily Mix 1').selectOption('spotify')
-  await expect(mixRow.locator('.badge.spotify')).toBeVisible()
+  await roles.getByLabel('Credit of Daily Mix 1').selectOption('mine')
+  await expect(credit(mixRow)).toHaveText('Luca')
+  await roles.getByLabel('Credit of Daily Mix 1').selectOption('spotify')
+  await expect(credit(mixRow)).toHaveText('Made for Luca · Spotify')
   await page.screenshot({ path: 'docs/ui/settings-origin-1440.png' })
 })
 

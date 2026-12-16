@@ -40,7 +40,8 @@ def seeded_fake() -> FakeSpotify:
     for i in range(4):
         n += 1
         shared.append(make_track(f"tr{n:04d}", f"Shared Song {i + 1}", [TARGETS["p-groove"][1][i % 4]]))
-    fake.add_playlist("p-shared", "x Mati", shared, added_by=["luca", "mati"], days_apart=True)
+    fake.people["mati"] = "Mati"
+    fake.add_playlist("p-shared", "x Mati", shared, added_by=[fake.user_id, "mati"], days_apart=True)
     for i in range(8):
         n += 1
         fake.add_saved(make_track(f"tr{n:04d}", f"Liked Song {i + 1}", [list(TARGETS.values())[i % 3][1][0]]))

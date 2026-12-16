@@ -330,3 +330,23 @@ def test_shuffle_draws_a_new_order_keeps_decisions_and_defers_recent_tracks(logg
         fresh = [t for t in order if t not in recent]
         assert order[:len(fresh)] == fresh                 # recently shown tracks come after every other candidate
     assert len({tuple(o) for o in orders}) > 1             # it is a draw, not the same order each time
+
+
+def test_playlists_name_their_people_as_spotify_does(logged_in, fake):
+    """Settings shows who is behind a playlist by display name: you, Spotify, 'Made for you', other owners, collaborators."""
+    fake.people["mati"] = "Mati"
+    fake.add_playlist("mine", "Mine", [make_track("m1")])
+    fake.add_playlist("shared", "Shared", [make_track("s1"), make_track("s2")], added_by=[fake.user_id, "mati"], days_apart=True)
+    fake.add_playlist("theirs", "Theirs", [make_track("t1")], owner_id="friend-1", owner_name="Giulia")
+    fake.add_playlist("editorial", "This Is Fisher", [make_track("e1")], owner_id="spotify", owner_name="Spotify")
+    fake.add_playlist("mix", "Daily Mix 1", [make_track("d1")], owner_id="spotify", owner_name="Spotify")
+    logged_in.post("/api/sync")
+    body = logged_in.get("/api/playlists").json()
+    by = {p["name"]: p for p in body["playlists"]}
+    assert body["user_name"] == "Luca"
+    assert by["Mine"]["owner"] == "Luca" and by["Mine"]["authors"] == ["Luca"]
+    assert by["Shared"]["authors"] == ["Luca", "Mati"]        # the logged-in user plus the other author, by name
+    assert by["Theirs"]["owner"] == "Giulia" and by["Theirs"]["authors"] == ["Giulia"]
+    assert by["This Is Fisher"]["owner"] == "Spotify" and not by["This Is Fisher"]["made_for_you"]  # Spotify's own list
+    assert by["Daily Mix 1"]["owner"] == "Spotify" and by["Daily Mix 1"]["made_for_you"]            # made for you, by Spotify
+    assert by["Liked Songs"]["owner"] == "Luca" if "Liked Songs" in by else True
