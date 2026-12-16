@@ -73,7 +73,7 @@ def playlists(request: Request) -> dict:
     with db_of(request).session() as db:
         rows = db.execute(
             """SELECT p.id, p.spotify_id, p.kind, p.name, p.owner_id, p.owner_name, p.is_owned, p.collaborative, p.role, p.role_source,
-                      p.origin, p.origin_source, p.contributors,
+                      p.origin, p.origin_source, p.contributors, p.image_url,
                       p.remove_after_move, p.profile_override, p.item_total, p.removed_remotely_at,
                       (SELECT COUNT(*) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending,
                       (SELECT COUNT(*) FROM proposals q WHERE q.target_playlist_id=p.id AND q.status IN ('pending','approved')) AS incoming
@@ -477,11 +477,12 @@ def targets(request: Request) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
         engine = Engine.load(db, uid)
-        counts = dict(db.execute("SELECT id, item_total FROM playlists WHERE spotify_user_id=?", (uid,)).fetchall())
+        info = {r[0]: (r[1], r[2]) for r in db.execute("SELECT id, item_total, image_url FROM playlists WHERE spotify_user_id=?", (uid,))}
     out = []
     for p in sorted(engine.targets, key=lambda p: p.name.lower()):
         out.append({
-            "id": p.playlist_id, "name": p.name, "tracks": counts.get(p.playlist_id, len(p.members)),
+            "id": p.playlist_id, "name": p.name, "tracks": info.get(p.playlist_id, (len(p.members),))[0],
+            "image_url": info.get(p.playlist_id, (0, None))[1],
             "bpm_band": [round(p.bpm_band[0]), round(p.bpm_band[2])] if p.bpm_band else None,
             "keys": [k for k, _ in p.camelot.most_common(3)],
             "tags": [k for k, _ in sorted(p.tags.items(), key=lambda kv: -kv[1])[:4]],

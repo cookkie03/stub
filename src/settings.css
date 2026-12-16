@@ -53,7 +53,8 @@
   grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "id count" "role role" "toggle toggle";
   background: var(--panel); border-radius: 16px; box-shadow: 0 1px 0 rgba(18, 18, 18, 0.06);
 }
-.pl-id { grid-area: id; min-width: 0; display: grid; gap: 3px; }
+.pl-id { grid-area: id; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.pl-text { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .pl-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .pl-band { flex: none; width: 22px; height: 12px; border-radius: 6px; } /* the wristband swatch, as on the deck */
 .pl-id b { font-size: 15px; font-weight: 800; }
@@ -176,4 +177,4 @@
 .apply-default .seg { flex: none; }
 
 /* A grid without a column track sizes it to the widest unbreakable text (a long error, a name): pin it to the container. */
-.pls, .pl-id, .vocab-wrap, .jobs-wrap, .jobs, .log-main { grid-template-columns: minmax(0, 1fr); }
+.pls, .vocab-wrap, .jobs-wrap, .jobs, .log-main { grid-template-columns: minmax(0, 1fr); }

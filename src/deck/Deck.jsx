@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from '../api.js'
 import { IconCheck, IconChevron, IconLater, IconRewind, IconShuffle, IconUp, IconX } from '../icons.jsx'
 import { hueMap, NO_HUE } from './hues.js'
+import { PlaylistCover } from '../PlaylistCover.jsx'
 import Sheet from './Sheet.jsx'
 import { FromInbox, LeavingCard, NextCard, SwipeCard } from './SwipeCard.jsx'
 import { useSnippet } from './useSnippet.js'
@@ -297,6 +298,7 @@ function TargetList({ targets, keyed, hues, fitFor, groups, onPick }) {
         const fit = fitFor[t.id]
         return <li key={t.id}><button type="button" className="wrist" style={{ '--hue': hues[t.id].bg, '--hue-ink': hues[t.id].ink }}
           onClick={() => onPick(t.id)}>
+          <span className="wrist-cover"><PlaylistCover url={t.image_url} size={44} /></span>
           <span className="wrist-name">{t.name}</span>
           <span className="wrist-meta num">{t.tracks} tracks{t.bpm_band ? ` · ${t.bpm_band[0]}–${t.bpm_band[1]} bpm` : ''}{groups[t.id] ? ` · +${groups[t.id]}` : ''}</span>
           <span className="wrist-fit num">{fit === undefined ? '' : fmt.pct(fit)}</span>

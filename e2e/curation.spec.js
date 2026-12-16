@@ -313,6 +313,38 @@ test('settings subtabs: every category is visible on open, one panel at a time, 
   await expect(tabs.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')
 })
 
+test('playlist covers (#10): beside names in Settings, the Target sheet and the Library filters, with a clean fallback', async ({ page }) => {
+  await page.route('https://img.example/pl-p-mix*', route => route.abort())  // a cover that fails to load
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/__e2e/login')
+  expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+  await page.goto('/#settings')
+  await expect(page.locator('.pls .pl').first()).toBeVisible()
+  const row = name => page.locator('.pls .pl').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) })
+
+  // A playlist with a cover shows it; one Spotify sent without an image, a broken one and Liked Songs show the fallback.
+  await expect(row('groove club').locator('.cover img')).toHaveAttribute('src', /img\.example\/pl-.*\.jpg$/)
+  await expect(row('x Mati').locator('.cover.empty svg')).toBeVisible()
+  await expect(row('Daily Mix 1').locator('.cover.empty svg')).toBeVisible()
+  await expect(row('Liked Songs').locator('.cover.empty svg')).toBeVisible()
+  // The box is the same size with or without an image: no layout shift, and it never squeezes the name.
+  const sizes = await page.locator('.pls .pl .cover').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().width)))
+  expect(new Set(sizes)).toEqual(new Set([48]))
+  await expect(row('groove club').locator('.cover')).toHaveAttribute('aria-hidden', 'true')  // the name is the label
+
+  // The Target sheet on the deck and the Library's playlist filters carry covers too.
+  await page.goto('/#board')
+  await page.locator('.card.top').waitFor()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator('.wrist .cover').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('/#library')
+  await page.locator('.trow').first().waitFor()
+  await page.keyboard.press('f')
+  await expect(page.getByRole('dialog', { name: 'Filters' }).locator('.fband .cover').first()).toBeVisible()
+  errors = errors.filter(e => !/Failed to load resource/.test(e))  // the cover we broke on purpose is the only expected one
+})
+
 test('settings on a phone: a role change keeps the card in place, confirms, persists; each playlist links to Spotify', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/__e2e/login')

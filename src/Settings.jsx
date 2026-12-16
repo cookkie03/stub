@@ -4,6 +4,7 @@ import { hueMap } from './deck/hues.js'
 import { Logo } from './Logo.jsx'
 import { useMedia } from './useMedia.js'
 import { ListTools, useListView } from './ListTools.jsx'
+import { PlaylistCover } from './PlaylistCover.jsx'
 
 const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archive']]
 const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom']
@@ -223,6 +224,8 @@ function Playlists({ notify, onChange }) {
       const hue = p.role === 'target' ? hues[p.id] : null
       return <li className="pl" key={p.id}>
         <div className="pl-id">
+          <PlaylistCover url={p.image_url} liked={p.kind === 'liked'} size={phone ? 48 : 56} />
+          <div className="pl-text">
           <span className="pl-name">{hue ? <span className="pl-band" style={{ background: hue.bg }} aria-hidden="true" /> : null}
             <b className="ellipsis">{plName(p)}</b>
             {spotifyUrl(p) ? <a className="pl-open" href={spotifyUrl(p)} target="_blank" rel="noreferrer"
@@ -240,6 +243,7 @@ function Playlists({ notify, onChange }) {
                 </select>
               : <span className="credit">{credit(p, p.origin, user)}{p.kind === 'liked' ? '' : ' · read-only'}</span>}
             {p.role_source && p.role_source !== 'auto' ? <span>role set by you</span> : null}{p.removed_remotely_at ? <span>removed on Spotify</span> : null}
+          </div>
           </div>
         </div>
         <span className="pl-count"><span className="num">{p.item_total ?? '—'}</span>
