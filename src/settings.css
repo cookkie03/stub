@@ -3,7 +3,18 @@
    name, as on the deck. Jobs and logs are plain ledgers. */
 .settings { overflow: auto; padding: 8px 16px calc(48px + env(safe-area-inset-bottom)); }
 .settings > section { max-width: 760px; margin: 0 auto; padding: 22px 0 8px; }
-.settings > section + section { border-top: 1.5px solid var(--text); margin-top: 18px; }
+/* Subtabs: always on screen, so every category is discoverable without scrolling. */
+.subtabs {
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; max-width: 760px; margin: 0 auto; padding: 10px 0 8px;
+  background: var(--bg); overflow-x: auto; scrollbar-width: none;
+}
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs button {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--text); border-radius: 999px; background: var(--panel); color: var(--text);
+  font-size: 15px; font-weight: 700; transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.subtabs button.on { background: var(--text); color: var(--bg); }
+.subtabs button:focus-visible { outline: 2.5px solid var(--text); outline-offset: 2px; }
 .settings h2 { margin: 0; font-size: 24px; font-weight: 800; font-stretch: 90%; letter-spacing: -0.02em; line-height: 1.05; }
 .settings p.lede { margin: 6px 0 16px; color: var(--muted); max-width: 60ch; }
 .settings h3 { margin: 0 0 10px; font-size: 15px; font-weight: 800; }
