@@ -51,3 +51,26 @@ test('desktop: no sideways scrolling or blocks cut off on any page, with very lo
     }
   }
 })
+
+// The Deck toolbar (source menu, Shuffle, stubs counter) must never overlap, whatever an Inbox is called.
+test('deck toolbar: source menu, Shuffle and counter stay inside the bar and apart', async ({ page }) => {
+  await page.route('**/api/playlists', async route => {
+    const res = await route.fetch()
+    const data = await res.json()
+    data.playlists.forEach(p => { if (p.role === 'intake') p.name = `${p.name} ${LONG}` })
+    await route.fulfill({ response: res, json: data })
+  })
+  await page.goto('/__e2e/login')
+  expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+  for (const [w, h] of [[390, 844], ...SIZES]) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.goto('/#board'); await page.reload(); await page.locator('.deck-bar .shuffle').waitFor()
+    const boxes = await page.evaluate(() => ['.deck-bar', '.source select', '.shuffle', '.stubs'].map(s => {
+      const r = document.querySelector(`.deck-bar ${s}`)?.getBoundingClientRect() ?? document.querySelector(s).getBoundingClientRect()
+      return [s, r.left, r.right]
+    }))
+    const [[, barL, barR], ...kids] = boxes
+    for (const [s, l, r] of kids) expect(l >= barL - 1 && r <= barR + 1, `${w}px: ${s} [${l}..${r}] inside the bar [${barL}..${barR}]`).toBeTruthy()
+    for (let i = 1; i < kids.length; i++) expect(kids[i - 1][2] <= kids[i][1] + 1, `${w}px: ${kids[i - 1][0]} overlaps ${kids[i][0]}`).toBeTruthy()
+  }
+})
