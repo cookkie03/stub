@@ -376,21 +376,24 @@ test('settings: an Inbox switch says in words whether its tracks are moved or co
   const word = row.locator('.tg-text')
   await expect(row).toBeVisible()
   const dflt = page.locator('.apply-default .seg')
-  await dflt.getByRole('button', { name: 'Moves' }).click()
-  await expect(sw).toBeChecked()
-  await expect(word).toContainText('Tracks are moved out on apply')
-  await expect(word).toContainText('Same as the default (moved)')
-  await row.locator('label.toggle').click()                       // turn it off: now copies
-  await expect(sw).not.toBeChecked()
-  await expect(word).toContainText('Tracks are copied: they stay here')
-  await expect(word).toContainText('Not the default (moved)')
-  await dflt.getByRole('button', { name: 'Is copied' }).click()   // the global default follows: all Inboxes copy
-  await expect(sw).not.toBeChecked()
-  await expect(word).toContainText('Same as the default (copied)')
-  await row.locator('label.toggle').click()
-  await expect(word).toContainText('Tracks are moved out on apply')
-  await expect(word).toContainText('Not the default (copied)')
-  await dflt.getByRole('button', { name: 'Moves' }).click()       // leave the shared state as found
+  try {
+    await dflt.getByRole('button', { name: 'Moves' }).click()
+    await expect(sw).toBeChecked()
+    await expect(word).toContainText('Tracks are moved out on apply')
+    await expect(word).toContainText('Same as the default (moved)')
+    await row.locator('label.toggle').click()                       // turn it off: now copies
+    await expect(sw).not.toBeChecked()
+    await expect(word).toContainText('Tracks are copied: they stay here')
+    await expect(word).toContainText('Not the default (moved)')
+    await dflt.getByRole('button', { name: 'Is copied' }).click()   // the global default follows: all Inboxes copy
+    await expect(sw).not.toBeChecked()
+    await expect(word).toContainText('Same as the default (copied)')
+    await row.locator('label.toggle').click()
+    await expect(word).toContainText('Tracks are moved out on apply')
+    await expect(word).toContainText('Not the default (copied)')
+  } finally {  // the default is shared by the specs that follow: put it back whatever happened, and wait until it has landed
+    expect((await page.request.put('/api/preferences/apply', { headers: CSRF, data: { move: true } })).ok()).toBeTruthy()
+  }
 })
 
 test('sorting and filters on library and settings lists, persisted across reloads', async ({ page }) => {
