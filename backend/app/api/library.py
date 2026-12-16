@@ -172,7 +172,7 @@ def list_proposals(request: Request, status: str = "pending", source: int | None
     expr, default = PROPOSAL_SORTS.get(sort, PROPOSAL_SORTS["confidence"])
     direction = "DESC" if (dir or default) == "desc" else "ASC"
     if sort == "shuffle":
-        # Reshuffle (#11): a weighted draw, not a plain shuffle. A strong match still tends to come up early,
+        # Shuffle (#11): a weighted draw, not a plain shuffle. A strong match still tends to come up early,
         # but the order differs every time, so the pool is explored rather than replayed.
         expr, direction = "q.confidence * (0.4 + 0.6 * (abs(random()) / 9223372036854775807.0))", "DESC"
     # Tracks the deck just showed go behind everything else (never dropped: a small pool must still be reachable).

@@ -312,8 +312,8 @@ def test_regenerate_soon_collapses_a_burst_into_at_most_two_passes(database, mon
     assert len(runs) == 2  # the running pass, plus one follow-up that covers every later request
 
 
-def test_reshuffle_draws_a_new_order_keeps_decisions_and_defers_recent_tracks(logged_in, fake):
-    """Reshuffle (#11): weighted draw over what is still pending; shown tracks go last, none is dropped or revived."""
+def test_shuffle_draws_a_new_order_keeps_decisions_and_defers_recent_tracks(logged_in, fake):
+    """Shuffle (#11): weighted draw over what is still pending; shown tracks go last, none is dropped or revived."""
     setup_library(fake, inbox_size=12)
     logged_in.post("/api/sync")
     base = [p["track_id"] for p in logged_in.get("/api/proposals").json()["proposals"]]
