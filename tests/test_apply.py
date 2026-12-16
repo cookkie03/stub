@@ -310,3 +310,23 @@ def test_regenerate_soon_collapses_a_burst_into_at_most_two_passes(database, mon
     gate.set()
     first.join(5)
     assert len(runs) == 2  # the running pass, plus one follow-up that covers every later request
+
+
+def test_reshuffle_draws_a_new_order_keeps_decisions_and_defers_recent_tracks(logged_in, fake):
+    """Reshuffle (#11): weighted draw over what is still pending; shown tracks go last, none is dropped or revived."""
+    setup_library(fake, inbox_size=12)
+    logged_in.post("/api/sync")
+    base = [p["track_id"] for p in logged_in.get("/api/proposals").json()["proposals"]]
+    assert len(base) == 12
+    decided = logged_in.get("/api/proposals").json()["proposals"][0]
+    assert logged_in.patch(f"/api/proposals/{decided['id']}", json={"status": "rejected"}).status_code == 200
+
+    recent = base[:5]
+    orders = [[p["track_id"] for p in logged_in.get(f"/api/proposals?sort=shuffle&recent={','.join(recent)}").json()["proposals"]]
+              for _ in range(6)]
+    for order in orders:
+        assert decided["track_id"] not in order            # a decision is never put back in the queue
+        assert sorted(order) == sorted(set(base) - {decided["track_id"]})  # nothing else is lost
+        fresh = [t for t in order if t not in recent]
+        assert order[:len(fresh)] == fresh                 # recently shown tracks come after every other candidate
+    assert len({tuple(o) for o in orders}) > 1             # it is a draw, not the same order each time

@@ -150,7 +150,8 @@ PROPOSAL_SORTS = {"confidence": ("q.confidence", "desc"), "title": ("t.title COL
 @router.get("/proposals")
 def list_proposals(request: Request, status: str = "pending", source: int | None = None, q: str = "",
                    target: int | None = None, min_confidence: int | None = Query(None, ge=0, le=100),
-                   sort: str = "confidence", dir: str | None = None, limit: int = Query(200, le=1000)) -> dict:
+                   sort: str = "confidence", dir: str | None = None, limit: int = Query(200, le=1000),
+                   recent: str = Query("", max_length=4000)) -> dict:
     uid = active_user_id(request)
     where, params = ["q.spotify_user_id=?"], [uid]
     if status != "all":
@@ -170,12 +171,19 @@ def list_proposals(request: Request, status: str = "pending", source: int | None
         params.append(min_confidence)
     expr, default = PROPOSAL_SORTS.get(sort, PROPOSAL_SORTS["confidence"])
     direction = "DESC" if (dir or default) == "desc" else "ASC"
+    if sort == "shuffle":
+        # Reshuffle (#11): a weighted draw, not a plain shuffle. A strong match still tends to come up early,
+        # but the order differs every time, so the pool is explored rather than replayed.
+        expr, direction = "q.confidence * (0.4 + 0.6 * (abs(random()) / 9223372036854775807.0))", "DESC"
+    # Tracks the deck just showed go behind everything else (never dropped: a small pool must still be reachable).
+    shown = [t for t in recent.split(",") if t][:200]
+    lead = f"CASE WHEN q.track_id IN ({','.join('?' * len(shown))}) THEN 1 ELSE 0 END, " if shown else ""
     clause = " WHERE " + " AND ".join(where)
-    sql = PROPOSAL_SELECT + clause + f" ORDER BY {expr} {direction} NULLS LAST, q.id LIMIT ?"
+    sql = PROPOSAL_SELECT + clause + f" ORDER BY {lead}{expr} {direction} NULLS LAST, q.id LIMIT ?"
     with db_of(request).session() as db:
         total = db.execute("SELECT COUNT(DISTINCT q.track_id) FROM proposals q JOIN tracks t ON t.id = q.track_id" + clause,
                            params).fetchone()[0]
-        rows = db.execute(sql, (*params, limit)).fetchall()
+        rows = db.execute(sql, (*params, *shown, limit)).fetchall()
         # One card per track (D042): a track waiting in several Inboxes shows once, naming them all.
         seen: set[str] = set()
         cards = []
