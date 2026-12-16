@@ -163,10 +163,10 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   const snippet = useSnippet(current, next, { onNext: () => later(), onPrevious: undo })
   const onListen = useCallback(() => { snippet.toggle() }, [snippet])
 
-  // Reshuffle (#11): a fresh draw over what is still pending, weighted by fit. The cards on top right now go behind
+  // Shuffle (#11): a fresh draw over what is still pending, weighted by fit. The cards on top right now go behind
   // every other candidate, so a new pass does not replay them; decisions already made are not pending, so never return.
   const [shuffling, setShuffling] = useState(false)
-  const reshuffle = useCallback(async () => {
+  const shuffle = useCallback(async () => {
     if (shuffling || !items) return
     setShuffling(true)
     try {
@@ -179,7 +179,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       const fresh = data.proposals.filter(c => !recent.includes(c.track_id)).length
       setItems(data.proposals)
       setEnterFrom(null)
-      notify(fresh ? `Reshuffled: ${fresh} other ${fresh === 1 ? 'card comes' : 'cards come'} first` : 'Nothing else to show: same cards, new order')
+      notify(fresh ? `Shuffled: ${fresh} other ${fresh === 1 ? 'card comes' : 'cards come'} first` : 'Nothing else to show: same cards, new order')
     } catch (err) { notify(err.message, 'error') } finally { setShuffling(false) }
   }, [shuffling, items, source, notify])
 
@@ -197,7 +197,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       else if (k === 'ArrowUp') { if (current) hit(() => setSheet('targets')) }
       else if (k === 'ArrowDown') { if (current) hit(() => later()) }
       else if (k === 'u' || k === 'U') hit(undo)
-      else if (k === 'r' || k === 'R') hit(reshuffle)
+      else if (k === 's' || k === 'S') hit(shuffle)
       else if ((k === 'a' || k === 'A') && approved) hit(openCounter)
       else if (k === ' ') { if (current) hit(onListen) }
       else if (k === 'i' || k === 'I') { if (current) hit(() => setSheet('details')) }
@@ -205,7 +205,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheet, keyed, current, decide, later, undo, reshuffle, approved, openCounter, onListen, toggleKeep])
+  }, [sheet, keyed, current, decide, later, undo, shuffle, approved, openCounter, onListen, toggleKeep])
 
   const finishApply = useCallback(summary => {
     setGroups({})
@@ -227,9 +227,9 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
         </select>
         <IconChevron size={18} />
       </label>
-      <button type="button" className={`reshuffle ${shuffling ? 'busy' : ''}`} onClick={reshuffle} disabled={items.length < 2 || shuffling}
-        aria-label="Reshuffle the deck (R)" title="Reshuffle: draw a new set of cards to sort">
-        <IconShuffle size={20} /><span>Reshuffle</span>
+      <button type="button" className={`shuffle ${shuffling ? 'busy' : ''}`} onClick={shuffle} disabled={items.length < 2 || shuffling}
+        aria-label="Shuffle the deck (S)" title="Shuffle: draw a new set of cards to sort">
+        <IconShuffle size={20} /><span>Shuffle</span>
       </button>
       <button type="button" className="stubs" onClick={openCounter} disabled={!approved}
         aria-label={approved ? `${approved} approved tracks: open the summary to apply them on Spotify` : 'No approved tracks'}>
@@ -270,7 +270,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       <button type="button" className="tb small" onClick={() => later()} disabled={!current || items.length < 2} aria-label="Move to the end of the deck (↓)"><IconLater size={20} /></button>
     </div>
     <p className="keys" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd> decide</span><span><kbd>↑</kbd> Target</span>
-      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>K</kbd> move/copy</span><span><kbd>U</kbd> undo</span><span><kbd>R</kbd> reshuffle</span></p>
+      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>K</kbd> move/copy</span><span><kbd>U</kbd> undo</span><span><kbd>S</kbd> shuffle</span></p>
 
     <Sheet open={sheet === 'targets'} onClose={() => setSheet(null)} label="Pick a Target">
       {close => <TargetList targets={targets} keyed={keyed} hues={hues} fitFor={fitFor} groups={groups}
