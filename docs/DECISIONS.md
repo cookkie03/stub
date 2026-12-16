@@ -248,3 +248,11 @@ label, a quiet icon when the image is missing or fails (a heart for Liked Songs)
 pick or manage: the Settings list (56 px, 48 on phones), the deck's Target sheet (44) and the Library's playlist filters
 (26). It is left out where the Target's colour already is the identity: the card band, the alternatives, the apply
 tickets.
+
+## D046 — The Inbox switch says what it does
+
+**Context**: "Move out on apply" did not tell a reader what would happen to their tracks, nor how it related to the global default.
+**Decision**: in Settings an Inbox's switch reads as the outcome, not the setting: "Tracks are moved out on apply" /
+"Tracks are copied: they stay here" ("unliked" for Liked Songs, "not your playlist" when Stub may not edit it). A second
+line compares it with the global default ("Same as the default (moved)" / "Not the default (copied)"), and follows the
+default when that changes, since changing it rewrites every editable Inbox (D042).

@@ -178,3 +178,6 @@
 
 /* A grid without a column track sizes it to the widest unbreakable text (a long error, a name): pin it to the container. */
 .pls, .vocab-wrap, .jobs-wrap, .jobs, .log-main { grid-template-columns: minmax(0, 1fr); }
+
+.toggle .tg-text { display: grid; gap: 1px; min-width: 0; line-height: 1.25; }
+.toggle .tg-text small { font-weight: 500; font-size: 12px; color: var(--faint); }
