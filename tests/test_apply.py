@@ -285,3 +285,28 @@ def test_global_default_copy(logged_in, fake):
     logged_in.patch(f"/api/proposals/{solo['id']}", json={"keep_in_source": False, "status": "approved"})  # this one moves
     logged_in.post("/api/proposals/apply")
     assert "solo" not in fake.playlist_track_ids("inbox")
+
+
+def test_regenerate_soon_collapses_a_burst_into_at_most_two_passes(database, monkeypatch):
+    """Role taps in quick succession used to start one ranking each, all fighting for the write lock (503/locked)."""
+    import threading
+    import time
+
+    from backend.app import proposals
+
+    runs, gate = [], threading.Event()
+
+    def slow(_db, user):
+        runs.append(user)
+        gate.wait(2)
+
+    monkeypatch.setattr(proposals, "regenerate", slow)
+    first = threading.Thread(target=proposals.regenerate_soon, args=(database, "u"))
+    first.start()
+    while not runs:
+        time.sleep(0.01)
+    for _ in range(5):  # while the first pass is still ranking
+        proposals.regenerate_soon(database, "u")
+    gate.set()
+    first.join(5)
+    assert len(runs) == 2  # the running pass, plus one follow-up that covers every later request

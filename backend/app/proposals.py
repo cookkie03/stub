@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 
 from . import matching
 from .db import Database, now
@@ -21,6 +22,37 @@ def intake_candidates(db: sqlite3.Connection, user_id: str) -> list[sqlite3.Row]
                                AND t.role = 'target' AND t.removed_remotely_at IS NULL)""",
         (user_id,),
     ).fetchall()
+
+
+_guard = threading.Lock()
+_user_locks: dict[str, threading.Lock] = {}
+_queued: set[str] = set()
+
+
+def regenerate_soon(database: Database, user_id: str) -> None:
+    """Fire-and-forget regeneration for request handlers: callers never wait for the ranking.
+
+    Requests that arrive while a run is in progress collapse into one follow-up run, so a burst of edits
+    (several role taps) costs at most two passes instead of one pass per tap fighting for the write lock.
+    """
+    with _guard:
+        _queued.add(user_id)
+        lock = _user_locks.setdefault(user_id, threading.Lock())
+    if not lock.acquire(blocking=False):
+        return  # the running pass will see the flag and go again
+    try:
+        while True:
+            with _guard:
+                if user_id not in _queued:
+                    return
+                _queued.discard(user_id)
+            regenerate(database, user_id)
+    finally:
+        lock.release()
+        with _guard:  # a request that queued between the last check and the release must not be lost
+            again = user_id in _queued
+        if again:
+            regenerate_soon(database, user_id)
 
 
 def regenerate(database: Database, user_id: str) -> int:
