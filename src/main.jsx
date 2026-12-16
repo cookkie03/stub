@@ -114,7 +114,7 @@ function App() {
       {session === null && !error ? <div className="empty"><div className="skeleton" style={{ width: 280, height: 18 }} /></div>
         : !connected && session ? <Connect session={session} onConnected={() => window.location.reload()} notify={notify} />
           : route === 'library' ? <Library key={revision} notify={notify} />
-            : route === 'settings' ? <Settings key={revision} notify={notify} session={session} onChange={() => setRevision(r => r + 1)} />
+            : route === 'settings' ? <Settings notify={notify} session={session} onChange={() => setRevision(r => r + 1)} />
               : <Deck key={revision} notify={notify} onApplied={() => setRevision(r => r + 1)} onSync={runSync} syncing={syncing} />}
     </main>
     {toast && <div className={`toast ${toast.tone}`} role="status" key={toast.id}>{toast.message}</div>}

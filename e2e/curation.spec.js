@@ -247,6 +247,28 @@ test('settings: roles, vocabulary and jobs render', async ({ page }) => {
   await page.screenshot({ path: 'docs/ui/settings-jobs-390.png' })
 })
 
+test('settings on a phone: a role change keeps the card in place, confirms, persists; each playlist links to Spotify', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/__e2e/login')
+  expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+  await page.goto('/#settings')
+  const card = () => page.locator('.pls .pl').first()
+  await expect(card()).toBeVisible()
+  const name = await card().locator('.pl-name b').textContent()
+  const mine = () => page.locator('.pls .pl').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) })
+  await expect(mine().locator('.pl-open')).toHaveAttribute('href', /^https:\/\/open\.spotify\.com\/(playlist\/|collection\/tracks)/)
+  const next = mine().locator('.pl-role button:not(.on):not([disabled])').first()
+  await next.scrollIntoViewIfNeeded()
+  const before = (await mine().boundingBox()).y
+  const label = await next.textContent()
+  await next.click()
+  await expect(mine().locator('.pl-role button.on')).toHaveText(label)
+  expect(Math.abs((await mine().boundingBox()).y - before)).toBeLessThan(2)  // it did not jump away
+  await expect(page.getByText(`${name} is now ${label}`)).toBeVisible()
+  await page.reload()
+  await expect(mine().locator('.pl-role button.on')).toHaveText(label)       // persisted
+})
+
 test('sorting and filters on library and settings lists, persisted across reloads', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/__e2e/login')

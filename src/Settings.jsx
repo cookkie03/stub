@@ -8,6 +8,8 @@ import { ListTools, useListView } from './ListTools.jsx'
 const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archive']]
 const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom']
 const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
+// Built from the id Spotify itself returned, never from a name; Liked Songs has a fixed address.
+const spotifyUrl = p => (p.kind === 'liked' ? 'https://open.spotify.com/collection/tracks' : /^[A-Za-z0-9_-]+$/.test(p.spotify_id || '') ? `https://open.spotify.com/playlist/${p.spotify_id}` : null)
 const plName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 const ORIGINS = [['mine', 'Mine'], ['spotify', 'Made by Spotify for you'], ['others', 'Someone else’s']]
 const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
@@ -183,12 +185,23 @@ function Playlists({ notify, onChange }) {
   const load = useCallback(() => api('/api/playlists').then(d => setRows(d.playlists)).catch(err => notify(err.message, 'error')), [notify])
   useEffect(() => { load() }, [load])
 
+  // A role change re-sorts a list ordered by role: the card would jump out of view and look unsaved, so
+  // the order is pinned until the sort, search or filters change.
+  const [pin, setPin] = useState(null)
+  const [saving, setSaving] = useState(null)
+  useEffect(() => { setPin(null) }, [list.sort, list.dir, list.q, list.chosen])
+  const shown = useMemo(() => (pin ? [...list.view].sort((a, b) => (pin[a.id] ?? 1e9) - (pin[b.id] ?? 1e9)) : list.view), [list.view, pin])
+
   async function patch(p, body) {
+    if (saving) return
+    setSaving(p.id)
+    if (body.role) setPin(Object.fromEntries(list.view.map((r, i) => [r.id, i])))
     try {
       await api(`/api/playlists/${p.id}`, { method: 'PATCH', body })
       await load()
       onChange?.()
-    } catch (err) { notify(err.message, 'error') }
+      if (body.role) notify(`${plName(p)} is now ${ROLES.find(([v]) => v === body.role)[1]}`)
+    } catch (err) { notify(err.message, 'error') } finally { setSaving(null) }
   }
 
   const hues = useMemo(() => hueMap((rows || []).filter(p => p.role === 'target')), [rows])
@@ -198,14 +211,18 @@ function Playlists({ notify, onChange }) {
   <ApplyDefault notify={notify} onSaved={load} />
   <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Search playlists or owners" label="playlist" compact={phone} />
   <ul className="pls" aria-label="Playlists">
-    {list.view.length === 0 ? <li className="empty-inline">No playlists match these filters.</li> : null}
-    {list.view.map(p => {
+    {shown.length === 0 ? <li className="empty-inline">No playlists match these filters.</li> : null}
+    {shown.map(p => {
       const editable = p.is_owned || p.kind === 'liked'
       const hue = p.role === 'target' ? hues[p.id] : null
       return <li className="pl" key={p.id}>
         <div className="pl-id">
           <span className="pl-name">{hue ? <span className="pl-band" style={{ background: hue.bg }} aria-hidden="true" /> : null}
-            <b className="ellipsis">{plName(p)}</b></span>
+            <b className="ellipsis">{plName(p)}</b>
+            {spotifyUrl(p) ? <a className="pl-open" href={spotifyUrl(p)} target="_blank" rel="noreferrer"
+              aria-label={`Open ${plName(p)} on Spotify`} title="Open on Spotify">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3.5A1.5 1.5 0 0 0 2 4.5v8A1.5 1.5 0 0 0 3.5 14h8a1.5 1.5 0 0 0 1.5-1.5V10M9 2h5v5M14 2 7 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </a> : null}</span>
           <div className="pl-meta">
             {p.is_owned && p.kind !== 'liked'
               ? <select className="origin-select" value={p.origin} aria-label={`Origin of ${p.name}`}
@@ -223,9 +240,9 @@ function Playlists({ notify, onChange }) {
         </div>
         <span className="pl-count"><span className="num">{p.item_total ?? '—'}</span>
           {p.pending ? <span className="pending"><span className="num">{p.pending}</span> to sort</span> : <span className="faint">tracks</span>}</span>
-        <div className="seg pl-role" role="group" aria-label={`Role of ${p.name}`}>
+        <div className={`seg pl-role ${saving === p.id ? 'saving' : ''}`} role="group" aria-label={`Role of ${p.name}`} aria-busy={saving === p.id}>
           {ROLES.map(([v, l]) => <button type="button" key={v} className={p.role === v ? 'on' : ''} aria-pressed={p.role === v}
-            disabled={v === 'target' && p.kind === 'liked'} onClick={() => p.role !== v && patch(p, { role: v })}>{l}</button>)}
+            disabled={(v === 'target' && p.kind === 'liked') || saving === p.id} onClick={() => p.role !== v && patch(p, { role: v })}>{l}</button>)}
         </div>
         {p.role === 'intake' ? <label className={`toggle ${!editable ? 'off' : ''}`} title={editable ? 'Remove each track from this playlist once it lands in a Target' : 'Other people’s playlists are never modified'}>
           <input type="checkbox" role="switch" checked={Boolean(p.remove_after_move)} disabled={!editable}
