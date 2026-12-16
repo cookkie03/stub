@@ -162,9 +162,7 @@ export function Connect({ session, onConnected, notify }) {
 
 /* The global move/copy default (D042): sets every editable Inbox now, and the ones a sync finds later.
    Each playlist's switch below and each track on the deck can still differ. */
-function ApplyDefault({ notify, onSaved }) {
-  const [move, setMove] = useState(null)
-  useEffect(() => { api('/api/preferences').then(d => setMove(d.move_by_default)).catch(() => setMove(true)) }, [])
+function ApplyDefault({ notify, onSaved, move, setMove }) {
   async function pick(value) {
     if (value === move) return
     const before = move
@@ -189,6 +187,8 @@ function Playlists({ notify, onChange }) {
   const list = useListView('settings.playlists', rows, { sorts: PLAYLIST_SORTS, defaultSort: 'role', filters: PLAYLIST_FILTERS,
     text: p => `${plName(p)} ${people(p)}` })
   const [user, setUser] = useState('')
+  const [move, setMove] = useState(null)  // the global default, which each Inbox's switch is compared with
+  useEffect(() => { api('/api/preferences').then(d => setMove(d.move_by_default)).catch(() => setMove(true)) }, [])
   const load = useCallback(() => api('/api/playlists').then(d => { setUser(d.user_name); setRows(d.playlists) }).catch(err => notify(err.message, 'error')), [notify])
   useEffect(() => { load() }, [load])
 
@@ -215,7 +215,7 @@ function Playlists({ notify, onChange }) {
   const phone = useMedia('(max-width: 759px)')
   if (!rows) return <div className="skeleton" style={{ height: 160 }} />
   return <>
-  <ApplyDefault notify={notify} onSaved={load} />
+  <ApplyDefault notify={notify} onSaved={load} move={move} setMove={setMove} />
   <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Search playlists or owners" label="playlist" compact={phone} />
   <ul className="pls" aria-label="Playlists">
     {shown.length === 0 ? <li className="empty-inline">No playlists match these filters.</li> : null}
@@ -252,10 +252,14 @@ function Playlists({ notify, onChange }) {
           {ROLES.map(([v, l]) => <button type="button" key={v} className={p.role === v ? 'on' : ''} aria-pressed={p.role === v}
             disabled={(v === 'target' && p.kind === 'liked') || saving === p.id} onClick={() => p.role !== v && patch(p, { role: v })}>{l}</button>)}
         </div>
-        {p.role === 'intake' ? <label className={`toggle ${!editable ? 'off' : ''}`} title={editable ? 'Remove each track from this playlist once it lands in a Target' : 'Other people’s playlists are never modified'}>
-          <input type="checkbox" role="switch" checked={Boolean(p.remove_after_move)} disabled={!editable}
+        {p.role === 'intake' ? <label className={`toggle ${!editable ? 'off' : ''}`} title={editable ? 'Whether each track is removed from this playlist once it lands in a Target' : 'Other people’s playlists are never modified'}>
+          <input type="checkbox" role="switch" checked={Boolean(p.remove_after_move)} disabled={!editable} aria-label={`Move tracks out of ${p.name} on apply`}
             onChange={e => patch(p, { remove_after_move: e.target.checked })} />
-          <span className="track" aria-hidden="true" />{editable ? 'Move out on apply' : 'Copied: not your playlist'}
+          <span className="track" aria-hidden="true" />
+          <span className="tg-text">{editable
+            ? <><b>{p.remove_after_move ? (p.kind === 'liked' ? 'Tracks are moved: unliked on apply' : 'Tracks are moved out on apply') : 'Tracks are copied: they stay here'}</b>
+              {move === null ? null : <small>{Boolean(p.remove_after_move) === move ? `Same as the default (${move ? 'moved' : 'copied'})` : `Not the default (${move ? 'moved' : 'copied'})`}</small>}</>
+            : <b>Tracks are copied: not your playlist</b>}</span>
         </label> : null}
       </li>
     })}

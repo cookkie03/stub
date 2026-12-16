@@ -367,6 +367,32 @@ test('settings on a phone: a role change keeps the card in place, confirms, pers
   await expect(mine().locator('.pl-role button.on')).toHaveText(label)       // persisted
 })
 
+test('settings: an Inbox switch says in words whether its tracks are moved or copied, and how that compares with the default', async ({ page }) => {
+  await page.goto('/__e2e/login')
+  expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+  await page.goto('/#settings')
+  const row = page.locator('.pls .pl').filter({ has: page.locator('b', { hasText: /^Inbox$/ }) })
+  const sw = row.getByRole('switch')
+  const word = row.locator('.tg-text')
+  await expect(row).toBeVisible()
+  const dflt = page.locator('.apply-default .seg')
+  await dflt.getByRole('button', { name: 'Moves' }).click()
+  await expect(sw).toBeChecked()
+  await expect(word).toContainText('Tracks are moved out on apply')
+  await expect(word).toContainText('Same as the default (moved)')
+  await row.locator('label.toggle').click()                       // turn it off: now copies
+  await expect(sw).not.toBeChecked()
+  await expect(word).toContainText('Tracks are copied: they stay here')
+  await expect(word).toContainText('Not the default (moved)')
+  await dflt.getByRole('button', { name: 'Is copied' }).click()   // the global default follows: all Inboxes copy
+  await expect(sw).not.toBeChecked()
+  await expect(word).toContainText('Same as the default (copied)')
+  await row.locator('label.toggle').click()
+  await expect(word).toContainText('Tracks are moved out on apply')
+  await expect(word).toContainText('Not the default (copied)')
+  await dflt.getByRole('button', { name: 'Moves' }).click()       // leave the shared state as found
+})
+
 test('sorting and filters on library and settings lists, persisted across reloads', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/__e2e/login')
