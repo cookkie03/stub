@@ -52,6 +52,10 @@
 .pl-count .pending { color: var(--text); font-weight: 700; }
 .pl-count .pending .num { font-size: 15px; }
 .pl-role { grid-area: role; }
+.pl-role.saving { opacity: 0.6; }
+.pl-open { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted); border-radius: 6px; }
+.pl-open::before { content: ''; position: absolute; inset: -10px; } /* 44px hit area */
+.pl-open:hover, .pl-open:focus-visible { color: var(--text); }
 .seg button:disabled { opacity: 0.35; cursor: default; }
 .origin-select {
   appearance: none; -webkit-appearance: none; width: auto; height: auto; padding: 0 14px 0 0; border: 0; border-bottom: 1.5px dashed var(--line-strong);
