@@ -253,3 +253,5 @@ dialog.sheet::backdrop { background: transparent; }
 @media (max-width: 360px) { .alt { gap: 6px; padding-left: 7px; } .alt i { width: 8px; height: 22px; } .alt-fit { display: none; } .alt-name { font-size: 13px; } .alt { padding-right: 9px; } }
 .up-hint { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; }
 @media (max-height: 640px) { .up-hint { display: none; } }
+
+.alt-text, .target-list, .claim-list, .claim-items ul, .ci-text { grid-template-columns: minmax(0, 1fr); }

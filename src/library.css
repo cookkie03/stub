@@ -185,3 +185,5 @@
   margin: 4px -18px -22px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
 }
 .filters-foot .cta { margin-top: 0; }
+
+.tt, .similar { grid-template-columns: minmax(0, 1fr); }
