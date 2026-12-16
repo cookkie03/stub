@@ -141,6 +141,44 @@ test('deck: keys and gestures decide, postpone, pick a Target and undo', async (
   await expect(page.locator('.stubs-n')).toHaveText('3')
 })
 
+test('deck: reshuffle draws a new queue, keeps decisions and undo, works on a phone too (#11)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/__e2e/login')
+  await expect(page.locator('.card.top')).toBeVisible()
+  const total = await remaining(page)
+  const reshuffle = page.getByRole('button', { name: /Reshuffle/ })
+
+  // A decision made before the reshuffle stays made: the card is not pending, so it never comes back.
+  const decided = await title(page).textContent()
+  await page.keyboard.press('x')
+  await expect(title(page)).not.toHaveText(decided)
+  expect(await remaining(page)).toBe(total - 1)
+  await reshuffle.click()
+  await expect(page.locator('.toast')).toHaveText(/Reshuffled|Nothing else to show/)
+  await expect(reshuffle).toBeEnabled()
+  expect(await remaining(page)).toBe(total - 1)
+  await expect(title(page)).not.toHaveText(decided)
+  await page.keyboard.press('r')  // the keyboard shortcut does the same
+  await expect(page.locator('.toast')).toBeVisible()
+  await expect(reshuffle).toBeEnabled()
+  await expect(title(page)).not.toHaveText(decided)
+
+  // Undo still reaches back past the reshuffle.
+  await page.keyboard.press('u')
+  await expect(title(page)).toHaveText(decided)
+  expect(await remaining(page)).toBe(total)
+
+  // On a phone the button is an icon: named, and big enough to tap.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const box = await reshuffle.boundingBox()
+  expect(box.width).toBeGreaterThanOrEqual(44)
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  await expect(reshuffle.locator('span')).toBeHidden()
+  await reshuffle.click()
+  await expect(page.locator('.toast')).toBeVisible()
+  expect(await remaining(page)).toBe(total)
+})
+
 test('deck: a track without a snippet keeps the sound switch and stays quiet', async ({ page }) => {
   await page.route('**/api/proposals?*', async route => {
     const response = await route.fetch()

@@ -216,3 +216,13 @@ is decided at three levels, the narrowest winning: a track's override (`proposal
 ("Move out on apply"), and the global default in Settings ("On apply, a track: Moves / Is copied", `app_config`), which
 also resets every editable Inbox and applies to the ones a sync finds later. A track already in its Target still leaves
 its Inbox when it moves. Playlists you don't own are only ever copied from.
+
+## D043 — Reshuffle: a weighted redraw, not a plain shuffle
+
+**Context**: the deck is ordered by fit, so a sequence that does not convince is replayed in the same order every time.
+**Decision**: the Reshuffle button (or `R`) asks `GET /api/proposals` for `sort=shuffle`: only pending proposals, ordered
+by `confidence × (0.4 + 0.6 × random)`, so strong matches still tend to come early but the order differs each pass.
+`recent` carries the first 15 tracks on the deck; they go behind every other candidate and are never dropped, so a small
+pool stays reachable. Decided tracks are not pending and never return, writes in flight are awaited first, and the undo
+history is kept. If fewer than two cards are pending nothing changes; if every candidate was just shown the toast says it
+was only a new order. Nothing is written: no playlist, role or proposal changes.
