@@ -72,14 +72,33 @@ def playlists(request: Request) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
         rows = db.execute(
-            """SELECT p.id, p.spotify_id, p.kind, p.name, p.owner_name, p.is_owned, p.collaborative, p.role, p.role_source,
+            """SELECT p.id, p.spotify_id, p.kind, p.name, p.owner_id, p.owner_name, p.is_owned, p.collaborative, p.role, p.role_source,
                       p.origin, p.origin_source, p.contributors,
                       p.remove_after_move, p.profile_override, p.item_total, p.removed_remotely_at,
                       (SELECT COUNT(*) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending,
                       (SELECT COUNT(*) FROM proposals q WHERE q.target_playlist_id=p.id AND q.status IN ('pending','approved')) AS incoming
                FROM playlists p WHERE p.spotify_user_id=? ORDER BY p.role, p.kind DESC, p.name COLLATE NOCASE""",
             (uid,)).fetchall()
-    return {"playlists": [{**dict(r), "profile_override": json.loads(r["profile_override"] or "null")} for r in rows]}
+        user = db.execute("SELECT display_name FROM spotify_users WHERE spotify_id=?", (uid,)).fetchone()
+        user_name = (user["display_name"] if user else None) or uid
+        names = {r[0]: r[1] for r in db.execute("SELECT spotify_id, display_name FROM spotify_profiles WHERE display_name IS NOT NULL")}
+        names.update({uid: user_name, "spotify": "Spotify"})
+        adders: dict[int, list[str]] = {}  # people who added tracks, most active first
+        for r in db.execute(
+                """SELECT i.playlist_id, i.added_by FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
+                   WHERE p.spotify_user_id=? AND i.added_by != '' GROUP BY i.playlist_id, i.added_by
+                   ORDER BY i.playlist_id, COUNT(*) DESC""", (uid,)):
+            adders.setdefault(r[0], []).append(r[1])
+    out = []
+    for r in rows:
+        owner = user_name if r["is_owned"] or r["kind"] == "liked" else (names.get(r["owner_id"]) or r["owner_name"] or r["owner_id"])
+        # The people behind it, named as Spotify names them: the owner first, then everyone else who added tracks.
+        people = [owner] + [names.get(i) or i for i in adders.get(r["id"], []) if i != r["owner_id"] and not (r["is_owned"] and i == uid)]
+        out.append({**{k: v for k, v in dict(r).items() if k != "owner_id"},
+                    "profile_override": json.loads(r["profile_override"] or "null"),
+                    "owner": owner, "authors": list(dict.fromkeys(people)),
+                    "made_for_you": bool(sync_mod.MADE_FOR_YOU_ONLY.match((r["name"] or "").strip()))})
+    return {"user_name": user_name, "playlists": out}
 
 
 @router.patch("/playlists/{playlist_id}")

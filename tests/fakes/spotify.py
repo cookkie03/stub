@@ -88,6 +88,7 @@ class FakeSpotify:
     def __init__(self, user_id: str = "user-1", display_name: str = "Luca"):
         self.user_id = user_id
         self.display_name = display_name
+        self.people: dict[str, str] = {}  # other users' public profiles: id -> display name
         self.saved: list[dict] = []  # [{"added_at":..., "track": {...}}]
         self.playlists: dict[str, FakePlaylist] = {}
         self.codes: dict[str, dict] = {}
@@ -236,6 +237,11 @@ class FakeSpotify:
         if path == "/me" and method == "GET":
             return _Response(200, {"id": self.user_id, "display_name": self.display_name, "country": "IT",
                                    "product": "premium", "images": [{"url": "https://img.example/me.jpg"}]})
+        if path.startswith("/users/") and method == "GET":
+            person = path.removeprefix("/users/")
+            if person not in self.people:
+                self._raise(request, 404, {"error": {"status": 404, "message": "Not found"}})
+            return _Response(200, {"id": person, "display_name": self.people[person]})
         if path == "/me/tracks" and method == "GET":
             return _Response(200, self._page(self.saved, query, "/v1/me/tracks"))
         if path == "/me/library/contains" and method == "GET":

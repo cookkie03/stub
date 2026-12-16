@@ -74,10 +74,9 @@
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 5px center, right 1px center; background-size: 4px 4px; background-repeat: no-repeat;
 }
+.credit { min-width: 0; overflow-wrap: anywhere; }
+.origin-select { max-width: 100%; }
 .origin-select:hover, .origin-select:focus-visible { color: var(--text); border-bottom-color: var(--text); outline: none; }
-.badge { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
-.badge.spotify { background: var(--raise); color: var(--text); }
-.badge.shared { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 
 /* The ink switch. */
 .toggle { grid-area: toggle; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; justify-self: start; }
