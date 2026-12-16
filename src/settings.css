@@ -175,3 +175,6 @@
   padding: 14px 16px; border-radius: 16px; background: var(--panel); }
 .apply-default .ad-label { font-weight: 700; font-size: 15px; }
 .apply-default .seg { flex: none; }
+
+/* A grid without a column track sizes it to the widest unbreakable text (a long error, a name): pin it to the container. */
+.pls, .pl-id, .vocab-wrap, .jobs-wrap, .jobs, .log-main { grid-template-columns: minmax(0, 1fr); }
