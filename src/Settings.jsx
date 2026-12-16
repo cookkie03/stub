@@ -10,6 +10,7 @@ const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom
 const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
 // Built from the id Spotify itself returned, never from a name; Liked Songs has a fixed address.
 const spotifyUrl = p => (p.kind === 'liked' ? 'https://open.spotify.com/collection/tracks' : /^[A-Za-z0-9_-]+$/.test(p.spotify_id || '') ? `https://open.spotify.com/playlist/${p.spotify_id}` : null)
+const SETTINGS_TABS = [['playlists', 'Playlists'], ['tags', 'Tags'], ['jobs', 'Jobs'], ['account', 'Account']]
 const plName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 const ORIGINS = [['mine', 'Mine'], ['spotify', 'Made by Spotify for you'], ['others', 'Someone else’s']]
 const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
@@ -378,23 +379,40 @@ export default function Settings({ notify, session, onChange }) {
     await api('/auth/logout', { method: 'POST' }).catch(() => null)
     window.location.reload()
   }
+  const [tab, setTab] = useState(() => {
+    try { const t = localStorage.getItem('curator.settings.tab'); return SETTINGS_TABS.some(([id]) => id === t) ? t : 'playlists' } catch { return 'playlists' }
+  })
+  const choose = id => { setTab(id); try { localStorage.setItem('curator.settings.tab', id) } catch { /* private mode */ } }
+  function onKeys(e) {  // arrow keys, Home and End move between tabs, as on any tablist
+    const i = SETTINGS_TABS.findIndex(([id]) => id === tab)
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: SETTINGS_TABS.length - 1 }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    const id = SETTINGS_TABS[(next + SETTINGS_TABS.length) % SETTINGS_TABS.length][0]
+    choose(id)
+    document.getElementById(`stab-${id}`)?.focus()
+  }
   return <div className="settings">
-    <section>
+    <div className="subtabs" role="tablist" aria-label="Settings sections" onKeyDown={onKeys}>
+      {SETTINGS_TABS.map(([id, label]) => <button type="button" key={id} id={`stab-${id}`} role="tab" aria-selected={tab === id}
+        aria-controls={`spanel-${id}`} tabIndex={tab === id ? 0 : -1} className={tab === id ? 'on' : ''} onClick={() => choose(id)}>{label}</button>)}
+    </div>
+    {tab === 'playlists' ? <section id="spanel-playlists" role="tabpanel" aria-labelledby="stab-playlists">
       <h2>Playlists and roles</h2>
       <p className="lede">Inboxes get sorted, Targets receive the tracks. Spotify lets Stub take tracks out of your own playlists and Liked Songs only; from the rest it copies.</p>
       <Playlists notify={notify} onChange={onChange} />
-    </section>
-    <section>
+    </section> : null}
+    {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
       <h2>Tag vocabulary</h2>
       <p className="lede">Labels CLAP assigns zero-shot. Tap one to turn it on or off; the prompt describes the sound.</p>
       <Vocabulary notify={notify} />
-    </section>
-    <section>
+    </section> : null}
+    {tab === 'jobs' ? <section id="spanel-jobs" role="tabpanel" aria-labelledby="stab-jobs">
       <h2>Background jobs</h2>
       <p className="lede">Sync every 30 minutes, audio analysis one track at a time, daily backup at 04:00.</p>
       <Jobs notify={notify} />
-    </section>
-    <section>
+    </section> : null}
+    {tab === 'account' ? <section id="spanel-account" role="tabpanel" aria-labelledby="stab-account">
       <h2>Account</h2>
       <div className="account">
         <p>{session?.user ? <>Connected as <b>{session.user.display_name || session.user.spotify_id}</b></> : 'No account connected.'}</p>
@@ -407,6 +425,6 @@ export default function Settings({ notify, session, onChange }) {
           <SpotifyAppForm app={session.spotify_app} onSaved={() => { notify('Client ID saved'); onChange?.() }} notify={notify} />
         </>}
       </details> : null}
-    </section>
+    </section> : null}
   </div>
 }

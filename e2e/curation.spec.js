@@ -235,16 +235,44 @@ test('settings: roles, vocabulary and jobs render', async ({ page }) => {
   await page.goto('/__e2e/login')
   await page.goto('/#settings')
   await expect(page.getByRole('heading', { name: 'Playlists and roles' })).toBeVisible()
+  await page.screenshot({ path: 'docs/ui/settings-1440.png', fullPage: true })
+  await page.getByRole('tab', { name: 'Tags' }).click()
   await expect(page.locator('.vocab .chip').first()).toBeVisible()
   await page.getByLabel('Tag name').fill('Liquid DnB')
   await page.getByRole('button', { name: 'Add' }).click()
   await expect(page.locator('.vocab .chip', { hasText: 'liquid-dnb' })).toBeVisible()
-  await page.screenshot({ path: 'docs/ui/settings-1440.png', fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('tab', { name: 'Playlists' }).click()
   await expect(page.locator('.pls .pl').first()).toBeVisible()
   await page.screenshot({ path: 'docs/ui/settings-390.png' })
-  await page.locator('.settings').evaluate(el => { el.scrollTop = el.scrollHeight })
+  await page.getByRole('tab', { name: 'Jobs' }).click()
+  await expect(page.getByRole('heading', { name: 'Background jobs' })).toBeVisible()
   await page.screenshot({ path: 'docs/ui/settings-jobs-390.png' })
+})
+
+test('settings subtabs: every category is visible on open, one panel at a time, remembered, keyboard-navigable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/__e2e/login')
+  await page.goto('/#settings')
+  const tabs = page.getByRole('tablist', { name: 'Settings sections' })
+  for (const name of ['Playlists', 'Tags', 'Jobs', 'Account']) {
+    const t = tabs.getByRole('tab', { name })
+    await expect(t).toBeVisible()
+    await expect(t).toBeInViewport({ ratio: 1 })  // no scrolling needed to discover it
+  }
+  await expect(tabs.getByRole('tab', { name: 'Playlists' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel')).toHaveCount(1)
+  await tabs.getByRole('tab', { name: 'Account' }).click()
+  await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Playlists and roles' })).toHaveCount(0)
+  await page.reload()
+  await expect(tabs.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')  // remembered
+  await tabs.getByRole('tab', { name: 'Account' }).focus()
+  await page.keyboard.press('ArrowRight')  // wraps to the first tab
+  await expect(tabs.getByRole('tab', { name: 'Playlists' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Playlists and roles' })).toBeVisible()
+  await page.keyboard.press('End')
+  await expect(tabs.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('settings on a phone: a role change keeps the card in place, confirms, persists; each playlist links to Spotify', async ({ page }) => {
@@ -297,11 +325,13 @@ test('sorting and filters on library and settings lists, persisted across reload
     await expect(row.getByRole('button', { name: 'Target', pressed: true })).toBeVisible()
   }
   await roles.getByRole('group', { name: 'Filter by role' }).getByRole('button', { name: 'All' }).click()
+  await page.getByRole('tab', { name: 'Tags' }).click()
   const vocab = page.locator('section', { has: page.getByRole('heading', { name: 'Tag vocabulary' }) })
   await vocab.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Off' }).click()
   for (const chip of await vocab.locator('.vocab .chip').all()) await expect(chip).toHaveAttribute('aria-pressed', 'false')
   await vocab.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'All' }).click()
 
+  await page.getByRole('tab', { name: 'Playlists' }).click()
   // Origin and authors: the Daily Mix copy is Spotify's, the shared playlist has two authors.
   const mixRow = roles.locator('.pl', { hasText: 'Daily Mix 1' })
   await expect(mixRow.locator('.badge.spotify')).toHaveText('Spotify for you')
