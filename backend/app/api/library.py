@@ -5,7 +5,7 @@ import json
 from typing import Literal
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from .. import apply as apply_mod
@@ -72,18 +72,37 @@ def playlists(request: Request) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
         rows = db.execute(
-            """SELECT p.id, p.spotify_id, p.kind, p.name, p.owner_name, p.is_owned, p.collaborative, p.role, p.role_source,
-                      p.origin, p.origin_source, p.contributors,
+            """SELECT p.id, p.spotify_id, p.kind, p.name, p.owner_id, p.owner_name, p.is_owned, p.collaborative, p.role, p.role_source,
+                      p.origin, p.origin_source, p.contributors, p.image_url,
                       p.remove_after_move, p.profile_override, p.item_total, p.removed_remotely_at,
                       (SELECT COUNT(*) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending,
                       (SELECT COUNT(*) FROM proposals q WHERE q.target_playlist_id=p.id AND q.status IN ('pending','approved')) AS incoming
                FROM playlists p WHERE p.spotify_user_id=? ORDER BY p.role, p.kind DESC, p.name COLLATE NOCASE""",
             (uid,)).fetchall()
-    return {"playlists": [{**dict(r), "profile_override": json.loads(r["profile_override"] or "null")} for r in rows]}
+        user = db.execute("SELECT display_name FROM spotify_users WHERE spotify_id=?", (uid,)).fetchone()
+        user_name = (user["display_name"] if user else None) or uid
+        names = {r[0]: r[1] for r in db.execute("SELECT spotify_id, display_name FROM spotify_profiles WHERE display_name IS NOT NULL")}
+        names.update({uid: user_name, "spotify": "Spotify"})
+        adders: dict[int, list[str]] = {}  # people who added tracks, most active first
+        for r in db.execute(
+                """SELECT i.playlist_id, i.added_by FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
+                   WHERE p.spotify_user_id=? AND i.added_by != '' GROUP BY i.playlist_id, i.added_by
+                   ORDER BY i.playlist_id, COUNT(*) DESC""", (uid,)):
+            adders.setdefault(r[0], []).append(r[1])
+    out = []
+    for r in rows:
+        owner = user_name if r["is_owned"] or r["kind"] == "liked" else (names.get(r["owner_id"]) or r["owner_name"] or r["owner_id"])
+        # The people behind it, named as Spotify names them: the owner first, then everyone else who added tracks.
+        people = [owner] + [names.get(i) or i for i in adders.get(r["id"], []) if i != r["owner_id"] and not (r["is_owned"] and i == uid)]
+        out.append({**{k: v for k, v in dict(r).items() if k != "owner_id"},
+                    "profile_override": json.loads(r["profile_override"] or "null"),
+                    "owner": owner, "authors": list(dict.fromkeys(people)),
+                    "made_for_you": bool(sync_mod.MADE_FOR_YOU_ONLY.match((r["name"] or "").strip()))})
+    return {"user_name": user_name, "playlists": out}
 
 
 @router.patch("/playlists/{playlist_id}")
-def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request) -> dict:
+def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request, background: BackgroundTasks) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
         row = db.execute("SELECT * FROM playlists WHERE id=? AND spotify_user_id=?", (playlist_id, uid)).fetchone()
@@ -106,7 +125,8 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request) -> d
         if body.profile_override is not None:
             db.execute("UPDATE playlists SET profile_override=?, updated_at=? WHERE id=?",
                        (json.dumps(body.profile_override) if body.profile_override else None, now(), playlist_id))
-    proposals_mod.regenerate(db_of(request), uid)
+    # Ranking a real library takes seconds: answer now, rank after the response (and one pass at a time).
+    background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
     return {"ok": True}
 
 
@@ -149,7 +169,8 @@ PROPOSAL_SORTS = {"confidence": ("q.confidence", "desc"), "title": ("t.title COL
 @router.get("/proposals")
 def list_proposals(request: Request, status: str = "pending", source: int | None = None, q: str = "",
                    target: int | None = None, min_confidence: int | None = Query(None, ge=0, le=100),
-                   sort: str = "confidence", dir: str | None = None, limit: int = Query(200, le=1000)) -> dict:
+                   sort: str = "confidence", dir: str | None = None, limit: int = Query(200, le=1000),
+                   recent: str = Query("", max_length=4000)) -> dict:
     uid = active_user_id(request)
     where, params = ["q.spotify_user_id=?"], [uid]
     if status != "all":
@@ -169,12 +190,19 @@ def list_proposals(request: Request, status: str = "pending", source: int | None
         params.append(min_confidence)
     expr, default = PROPOSAL_SORTS.get(sort, PROPOSAL_SORTS["confidence"])
     direction = "DESC" if (dir or default) == "desc" else "ASC"
+    if sort == "shuffle":
+        # Shuffle (#11): a weighted draw, not a plain shuffle. A strong match still tends to come up early,
+        # but the order differs every time, so the pool is explored rather than replayed.
+        expr, direction = "q.confidence * (0.4 + 0.6 * (abs(random()) / 9223372036854775807.0))", "DESC"
+    # Tracks the deck just showed go behind everything else (never dropped: a small pool must still be reachable).
+    shown = [t for t in recent.split(",") if t][:200]
+    lead = f"CASE WHEN q.track_id IN ({','.join('?' * len(shown))}) THEN 1 ELSE 0 END, " if shown else ""
     clause = " WHERE " + " AND ".join(where)
-    sql = PROPOSAL_SELECT + clause + f" ORDER BY {expr} {direction} NULLS LAST, q.id LIMIT ?"
+    sql = PROPOSAL_SELECT + clause + f" ORDER BY {lead}{expr} {direction} NULLS LAST, q.id LIMIT ?"
     with db_of(request).session() as db:
         total = db.execute("SELECT COUNT(DISTINCT q.track_id) FROM proposals q JOIN tracks t ON t.id = q.track_id" + clause,
                            params).fetchone()[0]
-        rows = db.execute(sql, (*params, limit)).fetchall()
+        rows = db.execute(sql, (*params, *shown, limit)).fetchall()
         # One card per track (D042): a track waiting in several Inboxes shows once, naming them all.
         seen: set[str] = set()
         cards = []
@@ -449,11 +477,12 @@ def targets(request: Request) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
         engine = Engine.load(db, uid)
-        counts = dict(db.execute("SELECT id, item_total FROM playlists WHERE spotify_user_id=?", (uid,)).fetchall())
+        info = {r[0]: (r[1], r[2]) for r in db.execute("SELECT id, item_total, image_url FROM playlists WHERE spotify_user_id=?", (uid,))}
     out = []
     for p in sorted(engine.targets, key=lambda p: p.name.lower()):
         out.append({
-            "id": p.playlist_id, "name": p.name, "tracks": counts.get(p.playlist_id, len(p.members)),
+            "id": p.playlist_id, "name": p.name, "tracks": info.get(p.playlist_id, (len(p.members),))[0],
+            "image_url": info.get(p.playlist_id, (0, None))[1],
             "bpm_band": [round(p.bpm_band[0]), round(p.bpm_band[2])] if p.bpm_band else None,
             "keys": [k for k, _ in p.camelot.most_common(3)],
             "tags": [k for k, _ in sorted(p.tags.items(), key=lambda kv: -kv[1])[:4]],

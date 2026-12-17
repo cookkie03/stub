@@ -1,8 +1,9 @@
 import { useMotionValue } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from '../api.js'
-import { IconCheck, IconChevron, IconLater, IconRewind, IconUp, IconX } from '../icons.jsx'
+import { IconCheck, IconChevron, IconLater, IconRewind, IconShuffle, IconUp, IconX } from '../icons.jsx'
 import { hueMap, NO_HUE } from './hues.js'
+import { PlaylistCover } from '../PlaylistCover.jsx'
 import Sheet from './Sheet.jsx'
 import { FromInbox, LeavingCard, NextCard, SwipeCard } from './SwipeCard.jsx'
 import { useSnippet } from './useSnippet.js'
@@ -163,6 +164,26 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   const snippet = useSnippet(current, next, { onNext: () => later(), onPrevious: undo })
   const onListen = useCallback(() => { snippet.toggle() }, [snippet])
 
+  // Shuffle (#11): a fresh draw over what is still pending, weighted by fit. The cards on top right now go behind
+  // every other candidate, so a new pass does not replay them; decisions already made are not pending, so never return.
+  const [shuffling, setShuffling] = useState(false)
+  const shuffle = useCallback(async () => {
+    if (shuffling || !items) return
+    setShuffling(true)
+    try {
+      await writes.current  // decisions still on their way to the server would otherwise come back as pending
+      const recent = items.slice(0, 15).map(i => i.track_id)
+      const p = new URLSearchParams({ status: 'pending', sort: 'shuffle', recent: recent.join(',') })
+      if (source) p.set('source', source)
+      const data = await api(`/api/proposals?${p}`)
+      if (data.proposals.length < 2) { notify(data.proposals.length ? 'Only one card is left to sort' : 'Nothing left to sort'); return }
+      const fresh = data.proposals.filter(c => !recent.includes(c.track_id)).length
+      setItems(data.proposals)
+      setEnterFrom(null)
+      notify(fresh ? `Shuffled: ${fresh} other ${fresh === 1 ? 'card comes' : 'cards come'} first` : 'Nothing else to show: same cards, new order')
+    } catch (err) { notify(err.message, 'error') } finally { setShuffling(false) }
+  }, [shuffling, items, source, notify])
+
   const openCounter = useCallback(() => { writes.current.then(() => setSheet('counter')) }, [])
 
   useEffect(() => {
@@ -177,6 +198,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       else if (k === 'ArrowUp') { if (current) hit(() => setSheet('targets')) }
       else if (k === 'ArrowDown') { if (current) hit(() => later()) }
       else if (k === 'u' || k === 'U') hit(undo)
+      else if (k === 's' || k === 'S') hit(shuffle)
       else if ((k === 'a' || k === 'A') && approved) hit(openCounter)
       else if (k === ' ') { if (current) hit(onListen) }
       else if (k === 'i' || k === 'I') { if (current) hit(() => setSheet('details')) }
@@ -184,7 +206,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheet, keyed, current, decide, later, undo, approved, openCounter, onListen, toggleKeep])
+  }, [sheet, keyed, current, decide, later, undo, shuffle, approved, openCounter, onListen, toggleKeep])
 
   const finishApply = useCallback(summary => {
     setGroups({})
@@ -206,6 +228,10 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
         </select>
         <IconChevron size={18} />
       </label>
+      <button type="button" className={`shuffle ${shuffling ? 'busy' : ''}`} onClick={shuffle} disabled={items.length < 2 || shuffling}
+        aria-label="Shuffle the deck (S)" title="Shuffle: draw a new set of cards to sort">
+        <IconShuffle size={20} /><span>Shuffle</span>
+      </button>
       <button type="button" className="stubs" onClick={openCounter} disabled={!approved}
         aria-label={approved ? `${approved} approved tracks: open the summary to apply them on Spotify` : 'No approved tracks'}>
         <span className="stubs-n num">{approved}</span>
@@ -245,7 +271,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       <button type="button" className="tb small" onClick={() => later()} disabled={!current || items.length < 2} aria-label="Move to the end of the deck (↓)"><IconLater size={20} /></button>
     </div>
     <p className="keys" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd> decide</span><span><kbd>↑</kbd> Target</span>
-      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>K</kbd> move/copy</span><span><kbd>U</kbd> undo</span></p>
+      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>K</kbd> move/copy</span><span><kbd>U</kbd> undo</span><span><kbd>S</kbd> shuffle</span></p>
 
     <Sheet open={sheet === 'targets'} onClose={() => setSheet(null)} label="Pick a Target">
       {close => <TargetList targets={targets} keyed={keyed} hues={hues} fitFor={fitFor} groups={groups}
@@ -272,6 +298,7 @@ function TargetList({ targets, keyed, hues, fitFor, groups, onPick }) {
         const fit = fitFor[t.id]
         return <li key={t.id}><button type="button" className="wrist" style={{ '--hue': hues[t.id].bg, '--hue-ink': hues[t.id].ink }}
           onClick={() => onPick(t.id)}>
+          <span className="wrist-cover"><PlaylistCover url={t.image_url} size={44} /></span>
           <span className="wrist-name">{t.name}</span>
           <span className="wrist-meta num">{t.tracks} tracks{t.bpm_band ? ` · ${t.bpm_band[0]}–${t.bpm_band[1]} bpm` : ''}{groups[t.id] ? ` · +${groups[t.id]}` : ''}</span>
           <span className="wrist-fit num">{fit === undefined ? '' : fmt.pct(fit)}</span>

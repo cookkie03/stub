@@ -141,6 +141,44 @@ test('deck: keys and gestures decide, postpone, pick a Target and undo', async (
   await expect(page.locator('.stubs-n')).toHaveText('3')
 })
 
+test('deck: shuffle draws a new queue, keeps decisions and undo, works on a phone too (#11)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/__e2e/login')
+  await expect(page.locator('.card.top')).toBeVisible()
+  const total = await remaining(page)
+  const shuffle = page.getByRole('button', { name: /Shuffle/ })
+
+  // A decision made before the shuffle stays made: the card is not pending, so it never comes back.
+  const decided = await title(page).textContent()
+  await page.keyboard.press('x')
+  await expect(title(page)).not.toHaveText(decided)
+  expect(await remaining(page)).toBe(total - 1)
+  await shuffle.click()
+  await expect(page.locator('.toast')).toHaveText(/Shuffled|Nothing else to show/)
+  await expect(shuffle).toBeEnabled()
+  expect(await remaining(page)).toBe(total - 1)
+  await expect(title(page)).not.toHaveText(decided)
+  await page.keyboard.press('s')  // the keyboard shortcut does the same
+  await expect(page.locator('.toast')).toBeVisible()
+  await expect(shuffle).toBeEnabled()
+  await expect(title(page)).not.toHaveText(decided)
+
+  // Undo still reaches back past the shuffle.
+  await page.keyboard.press('u')
+  await expect(title(page)).toHaveText(decided)
+  expect(await remaining(page)).toBe(total)
+
+  // On a phone the button is an icon: named, and big enough to tap.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const box = await shuffle.boundingBox()
+  expect(box.width).toBeGreaterThanOrEqual(44)
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  await expect(shuffle.locator('span')).toBeHidden()
+  await shuffle.click()
+  await expect(page.locator('.toast')).toBeVisible()
+  expect(await remaining(page)).toBe(total)
+})
+
 test('deck: a track without a snippet keeps the sound switch and stays quiet', async ({ page }) => {
   await page.route('**/api/proposals?*', async route => {
     const response = await route.fetch()
@@ -235,16 +273,127 @@ test('settings: roles, vocabulary and jobs render', async ({ page }) => {
   await page.goto('/__e2e/login')
   await page.goto('/#settings')
   await expect(page.getByRole('heading', { name: 'Playlists and roles' })).toBeVisible()
+  await page.screenshot({ path: 'docs/ui/settings-1440.png', fullPage: true })
+  await page.getByRole('tab', { name: 'Tags' }).click()
   await expect(page.locator('.vocab .chip').first()).toBeVisible()
   await page.getByLabel('Tag name').fill('Liquid DnB')
   await page.getByRole('button', { name: 'Add' }).click()
   await expect(page.locator('.vocab .chip', { hasText: 'liquid-dnb' })).toBeVisible()
-  await page.screenshot({ path: 'docs/ui/settings-1440.png', fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('tab', { name: 'Playlists' }).click()
   await expect(page.locator('.pls .pl').first()).toBeVisible()
   await page.screenshot({ path: 'docs/ui/settings-390.png' })
-  await page.locator('.settings').evaluate(el => { el.scrollTop = el.scrollHeight })
+  await page.getByRole('tab', { name: 'Jobs' }).click()
+  await expect(page.getByRole('heading', { name: 'Background jobs' })).toBeVisible()
   await page.screenshot({ path: 'docs/ui/settings-jobs-390.png' })
+})
+
+test('settings subtabs: every category is visible on open, one panel at a time, remembered, keyboard-navigable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/__e2e/login')
+  await page.goto('/#settings')
+  const tabs = page.getByRole('tablist', { name: 'Settings sections' })
+  for (const name of ['Playlists', 'Tags', 'Jobs', 'Account']) {
+    const t = tabs.getByRole('tab', { name })
+    await expect(t).toBeVisible()
+    await expect(t).toBeInViewport({ ratio: 1 })  // no scrolling needed to discover it
+  }
+  await expect(tabs.getByRole('tab', { name: 'Playlists' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel')).toHaveCount(1)
+  await tabs.getByRole('tab', { name: 'Account' }).click()
+  await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Playlists and roles' })).toHaveCount(0)
+  await page.reload()
+  await expect(tabs.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')  // remembered
+  await tabs.getByRole('tab', { name: 'Account' }).focus()
+  await page.keyboard.press('ArrowRight')  // wraps to the first tab
+  await expect(tabs.getByRole('tab', { name: 'Playlists' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Playlists and roles' })).toBeVisible()
+  await page.keyboard.press('End')
+  await expect(tabs.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('playlist covers (#10): beside names in Settings, the Target sheet and the Library filters, with a clean fallback', async ({ page }) => {
+  await page.route('https://img.example/pl-p-mix*', route => route.abort())  // a cover that fails to load
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/__e2e/login')
+  expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+  await page.goto('/#settings')
+  await expect(page.locator('.pls .pl').first()).toBeVisible()
+  const row = name => page.locator('.pls .pl').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) })
+
+  // A playlist with a cover shows it; one Spotify sent without an image, a broken one and Liked Songs show the fallback.
+  await expect(row('garage club').locator('.cover img')).toHaveAttribute('src', /img\.example\/pl-.*\.jpg$/)
+  await expect(row('x Nico').locator('.cover.empty svg')).toBeVisible()
+  await expect(row('Daily Mix 1').locator('.cover.empty svg')).toBeVisible()
+  await expect(row('Liked Songs').locator('.cover.empty svg')).toBeVisible()
+  // The box is the same size with or without an image: no layout shift, and it never squeezes the name.
+  const sizes = await page.locator('.pls .pl .cover').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().width)))
+  expect(new Set(sizes)).toEqual(new Set([48]))
+  await expect(row('garage club').locator('.cover')).toHaveAttribute('aria-hidden', 'true')  // the name is the label
+
+  // The Target sheet on the deck and the Library's playlist filters carry covers too.
+  await page.goto('/#board')
+  await page.locator('.card.top').waitFor()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator('.wrist .cover').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('/#library')
+  await page.locator('.trow').first().waitFor()
+  await page.keyboard.press('f')
+  await expect(page.getByRole('dialog', { name: 'Filters' }).locator('.fband .cover').first()).toBeVisible()
+  errors = errors.filter(e => !/Failed to load resource/.test(e))  // the cover we broke on purpose is the only expected one
+})
+
+test('settings on a phone: a role change keeps the card in place, confirms, persists; each playlist links to Spotify', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/__e2e/login')
+  expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+  await page.goto('/#settings')
+  const card = () => page.locator('.pls .pl').first()
+  await expect(card()).toBeVisible()
+  const name = await card().locator('.pl-name b').textContent()
+  const mine = () => page.locator('.pls .pl').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) })
+  await expect(mine().locator('.pl-open')).toHaveAttribute('href', /^https:\/\/open\.spotify\.com\/(playlist\/|collection\/tracks)/)
+  const next = mine().locator('.pl-role button:not(.on):not([disabled])').first()
+  await next.scrollIntoViewIfNeeded()
+  const before = (await mine().boundingBox()).y
+  const label = await next.textContent()
+  await next.click()
+  await expect(mine().locator('.pl-role button.on')).toHaveText(label)
+  expect(Math.abs((await mine().boundingBox()).y - before)).toBeLessThan(2)  // it did not jump away
+  await expect(page.getByText(`${name} is now ${label}`)).toBeVisible()
+  await page.reload()
+  await expect(mine().locator('.pl-role button.on')).toHaveText(label)       // persisted
+})
+
+test('settings: an Inbox switch says in words whether its tracks are moved or copied, and how that compares with the default', async ({ page }) => {
+  await page.goto('/__e2e/login')
+  expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+  await page.goto('/#settings')
+  const row = page.locator('.pls .pl').filter({ has: page.locator('b', { hasText: /^Inbox$/ }) })
+  const sw = row.getByRole('switch')
+  const word = row.locator('.tg-text')
+  await expect(row).toBeVisible()
+  const dflt = page.locator('.apply-default .seg')
+  try {
+    await dflt.getByRole('button', { name: 'Moves' }).click()
+    await expect(sw).toBeChecked()
+    await expect(word).toContainText('Tracks are moved out on apply')
+    await expect(word).toContainText('Same as the default (moved)')
+    await row.locator('label.toggle').click()                       // turn it off: now copies
+    await expect(sw).not.toBeChecked()
+    await expect(word).toContainText('Tracks are copied: they stay here')
+    await expect(word).toContainText('Not the default (moved)')
+    await dflt.getByRole('button', { name: 'Is copied' }).click()   // the global default follows: all Inboxes copy
+    await expect(sw).not.toBeChecked()
+    await expect(word).toContainText('Same as the default (copied)')
+    await row.locator('label.toggle').click()
+    await expect(word).toContainText('Tracks are moved out on apply')
+    await expect(word).toContainText('Not the default (copied)')
+  } finally {  // the default is shared by the specs that follow: put it back whatever happened, and wait until it has landed
+    expect((await page.request.put('/api/preferences/apply', { headers: CSRF, data: { move: true } })).ok()).toBeTruthy()
+  }
 })
 
 test('sorting and filters on library and settings lists, persisted across reloads', async ({ page }) => {
@@ -275,23 +424,26 @@ test('sorting and filters on library and settings lists, persisted across reload
     await expect(row.getByRole('button', { name: 'Target', pressed: true })).toBeVisible()
   }
   await roles.getByRole('group', { name: 'Filter by role' }).getByRole('button', { name: 'All' }).click()
+  await page.getByRole('tab', { name: 'Tags' }).click()
   const vocab = page.locator('section', { has: page.getByRole('heading', { name: 'Tag vocabulary' }) })
   await vocab.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Off' }).click()
   for (const chip of await vocab.locator('.vocab .chip').all()) await expect(chip).toHaveAttribute('aria-pressed', 'false')
   await vocab.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'All' }).click()
 
-  // Origin and authors: the Daily Mix copy is Spotify's, the shared playlist has two authors.
+  await page.getByRole('tab', { name: 'Playlists' }).click()
+  // Credits read as Spotify words them: the Daily Mix copy is "Made for you · Spotify", the shared playlist names both authors.
   const mixRow = roles.locator('.pl', { hasText: 'Daily Mix 1' })
-  await expect(mixRow.locator('.badge.spotify')).toHaveText('Spotify for you')
+  const credit = row => row.locator('.origin-select option:checked')
+  await expect(credit(mixRow)).toHaveText('Made for Luca · Spotify')
   await expect(mixRow.getByRole('button', { name: 'Inbox', pressed: true })).toBeVisible()
-  await expect(roles.locator('.pl', { hasText: 'x Nico' }).locator('.badge.shared')).toHaveText('2 authors')
+  await expect(credit(roles.locator('.pl', { hasText: 'x Nico' }))).toHaveText('Luca, Mati')
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Several authors' }).click()
   await expect(roles.locator('.pls .pl')).toHaveCount(1)
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Any authors' }).click()
-  await roles.getByLabel('Origin of Daily Mix 1').selectOption('mine')
-  await expect(mixRow.locator('.badge.spotify')).toHaveCount(0)
-  await roles.getByLabel('Origin of Daily Mix 1').selectOption('spotify')
-  await expect(mixRow.locator('.badge.spotify')).toBeVisible()
+  await roles.getByLabel('Credit of Daily Mix 1').selectOption('mine')
+  await expect(credit(mixRow)).toHaveText('Luca')
+  await roles.getByLabel('Credit of Daily Mix 1').selectOption('spotify')
+  await expect(credit(mixRow)).toHaveText('Made for Luca · Spotify')
   await page.screenshot({ path: 'docs/ui/settings-origin-1440.png' })
 })
 

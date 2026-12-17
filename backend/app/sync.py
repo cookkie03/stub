@@ -19,6 +19,7 @@ import sqlite3
 import time
 import uuid
 from collections.abc import Callable
+from urllib.parse import quote
 
 from . import prefs
 from .db import Database, now
@@ -75,6 +76,16 @@ def auto_role(kind: str, is_owned: bool, item_total: int, origin: str = "mine") 
     return "target" if item_total > TARGET_MIN_ITEMS else "intake"
 
 
+# Spotify's own "Made for <you>" playlists. Narrower than MADE_FOR_YOU on purpose: that one also catches editorial
+# lists ("This Is …", "… Radio"), which Spotify credits to itself rather than to you.
+MADE_FOR_YOU_ONLY = re.compile(
+    r"^(daily mix \d+|discover weekly|scopri ogni settimana|release radar|radar delle novit[aà]|on repeat|in repeat|"
+    r"repeat rewind|time capsule|capsula del tempo|daylist|your top songs \d{4}|i tuoi brani preferiti( del)? \d{4}|"
+    r"my playlist in a bottle( \d{4})?|la mia playlist futuristica( \d{4})?|brani piaciuti mix)$", re.IGNORECASE)
+PROFILE_LOOKUPS = 10      # people resolved per sync: a few calls, never a burst that earns a 429
+PROFILE_RETRY_DAYS = 7
+
+
 def detect_origin(kind: str, owner_id: str | None, is_owned: bool, name: str, added_days: int) -> str:
     if kind == "liked":
         return "mine"
@@ -102,16 +113,16 @@ def _ensure_playlist(db: sqlite3.Connection, user_id: str, spotify_id: str, kind
     role = auto_role(kind, bool(meta["is_owned"]), meta["item_total"])
     db.execute(
         """INSERT INTO playlists(spotify_user_id, spotify_id, kind, name, description, owner_id, owner_name, is_owned,
-             collaborative, role, item_total, last_seen_sync, created_at, updated_at, remove_after_move)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             collaborative, role, item_total, last_seen_sync, created_at, updated_at, remove_after_move, image_url)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(spotify_user_id, spotify_id) DO UPDATE SET name=excluded.name, description=excluded.description,
              owner_id=excluded.owner_id, owner_name=excluded.owner_name, is_owned=excluded.is_owned,
-             collaborative=excluded.collaborative, item_total=excluded.item_total, last_seen_sync=excluded.last_seen_sync,
+             collaborative=excluded.collaborative, item_total=excluded.item_total, image_url=excluded.image_url, last_seen_sync=excluded.last_seen_sync,
              removed_remotely_at=NULL, updated_at=excluded.updated_at,
              role=CASE WHEN playlists.role_source='auto' THEN excluded.role ELSE playlists.role END""",
         (user_id, spotify_id, kind, meta["name"], meta.get("description"), meta.get("owner_id"), meta.get("owner_name"),
          int(bool(meta["is_owned"])), int(bool(meta.get("collaborative"))), role, meta["item_total"], sync_id, stamp, stamp,
-         int((kind == "liked" or bool(meta["is_owned"])) and prefs.move_by_default(db))),  # D041/D042: move where allowed
+         int((kind == "liked" or bool(meta["is_owned"])) and prefs.move_by_default(db)), meta.get("image_url")),  # D041/D042: move where allowed
     )
     return db.execute("SELECT * FROM playlists WHERE spotify_user_id=? AND spotify_id=?", (user_id, spotify_id)).fetchone()
 
@@ -194,10 +205,15 @@ def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync
         meta = {"name": remote.get("name") or "Senza nome", "description": remote.get("description"),
                 "owner_id": owner.get("id"), "owner_name": owner.get("display_name"),
                 "is_owned": owner.get("id") == user_id, "collaborative": remote.get("collaborative"),
+                "image_url": pick_cover(remote.get("images")),
                 "item_total": int(((remote.get("items") or remote.get("tracks") or {}).get("total")) or 0)}
         snapshot = remote.get("snapshot_id")
         stats["playlists"] += 1
         with database.session() as db:
+            if owner.get("id") and owner.get("display_name"):  # the owner's name comes with the playlist: no lookup needed
+                db.execute("INSERT INTO spotify_profiles(spotify_id, display_name, fetched_at) VALUES (?, ?, ?) "
+                           "ON CONFLICT(spotify_id) DO UPDATE SET display_name=excluded.display_name, fetched_at=excluded.fetched_at",
+                           (owner["id"], owner["display_name"], now()))
             local = _ensure_playlist(db, user_id, playlist_id, "playlist", meta, sync_id)
             classify(db, local["id"])
             unchanged = local["snapshot_id"] and local["snapshot_id"] == snapshot
@@ -220,6 +236,41 @@ def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync
         for row in rows:
             if row["spotify_id"] not in seen:
                 db.execute("UPDATE playlists SET removed_remotely_at=?, snapshot_id=NULL WHERE id=?", (now(), row["id"]))
+    resolve_profiles(database, client, user_id)
+
+
+def pick_cover(images: list[dict] | None) -> str | None:
+    """The smallest image still sharp at 48-64 px on a dense screen (>= 160 wide); else whatever Spotify lists first."""
+    usable = [i for i in images or [] if i.get("url")]
+    sized = sorted((i for i in usable if (i.get("width") or 0) >= 160), key=lambda i: i["width"])
+    return (sized or usable or [{}])[0].get("url")
+
+
+def resolve_profiles(database: Database, client: SpotifyClient, user_id: str) -> int:
+    """Learn the display name of collaborators (``added_by`` is only an id). Best effort, a few lookups per sync:
+    the first rate limit or outage ends the pass, and a name Spotify won't give is not asked again for a week."""
+    cutoff = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - PROFILE_RETRY_DAYS * 86400))
+    with database.session() as db:
+        ids = [r[0] for r in db.execute(
+            """SELECT DISTINCT i.added_by FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
+               WHERE p.spotify_user_id=? AND i.added_by != '' AND i.added_by NOT IN (?, 'spotify')
+                 AND NOT EXISTS (SELECT 1 FROM spotify_profiles s WHERE s.spotify_id = i.added_by
+                                 AND (s.display_name IS NOT NULL OR s.fetched_at > ?)) LIMIT ?""",
+            (user_id, user_id, cutoff, PROFILE_LOOKUPS))]
+    learned = 0
+    for person in ids:
+        try:
+            name = client.get(f"/users/{quote(person, safe='')}").get("display_name")
+        except SpotifyError as error:
+            if error.status not in (403, 404):
+                break
+            name = None
+        with database.session() as db:
+            db.execute("INSERT INTO spotify_profiles(spotify_id, display_name, fetched_at) VALUES (?, ?, ?) "
+                       "ON CONFLICT(spotify_id) DO UPDATE SET display_name=excluded.display_name, fetched_at=excluded.fetched_at",
+                       (person, name, now()))
+        learned += bool(name)
+    return learned
 
 
 def enqueue_audio(db: sqlite3.Connection) -> int:
