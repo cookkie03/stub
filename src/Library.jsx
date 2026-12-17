@@ -4,6 +4,7 @@ import { hueMap } from './deck/hues.js'
 import Sheet from './deck/Sheet.jsx'
 import { useTrackSnippet } from './deck/useSnippet.js'
 import { IconHeadphones, IconSearch, IconSliders, IconX } from './icons.jsx'
+import { PlaylistCover } from './PlaylistCover.jsx'
 import { useMedia } from './useMedia.js'
 import { SortArrow, SortControl, useSortState } from './ListTools.jsx'
 
@@ -171,7 +172,7 @@ function Filters({ f, set, playlists, targets, hues, total, onClear, onDone, sor
         {targets.map(t => { const on = String(f.playlist) === String(t.id)
           return <button type="button" key={t.id} className={`fband ${on ? 'on' : ''}`} aria-pressed={on}
             style={{ '--hue': hues[t.id]?.bg, '--hue-ink': hues[t.id]?.ink }} onClick={() => set('playlist', on ? '' : String(t.id))}>
-            <i aria-hidden="true" />{t.name}</button> })}
+            <i aria-hidden="true" /><PlaylistCover url={t.image_url} size={26} />{t.name}</button> })}
       </div> : null}
       <select className="field" value={targetIds.has(String(f.playlist)) ? '' : f.playlist} onChange={e => set('playlist', e.target.value)} aria-label="Playlist">
         <option value="">{targets.length ? 'Any other playlist' : 'Any playlist'}</option>

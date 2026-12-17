@@ -216,3 +216,43 @@ is decided at three levels, the narrowest winning: a track's override (`proposal
 ("Move out on apply"), and the global default in Settings ("On apply, a track: Moves / Is copied", `app_config`), which
 also resets every editable Inbox and applies to the ones a sync finds later. A track already in its Target still leaves
 its Inbox when it moves. Playlists you don't own are only ever copied from.
+
+## D043 — Shuffle: a weighted redraw, not a plain shuffle
+
+**Context**: the deck is ordered by fit, so a sequence that does not convince is replayed in the same order every time.
+**Decision**: the Shuffle button (or `S`) asks `GET /api/proposals` for `sort=shuffle`: only pending proposals, ordered
+by `confidence × (0.4 + 0.6 × random)`, so strong matches still tend to come early but the order differs each pass.
+`recent` carries the first 15 tracks on the deck; they go behind every other candidate and are never dropped, so a small
+pool stays reachable. Decided tracks are not pending and never return, writes in flight are awaited first, and the undo
+history is kept. If fewer than two cards are pending nothing changes; if every candidate was just shown the toast says it
+was only a new order. Nothing is written: no playlist, role or proposal changes.
+
+## D044 — People are named as Spotify names them
+
+**Context**: Settings said "yours", "made by Spotify" and "2 authors": categories of ours, not what Spotify shows.
+**Decision**: a playlist's credit is its people's display names. Yours: your name; collaborative: the owner first, then
+everyone who added tracks ("Luca, Mati"); someone else's: the owner's name; Spotify's own lists: "Spotify"; the ones it
+builds for you (Daily Mix, Discover Weekly, Release Radar…, a narrower list than the origin heuristic, so editorial
+"This Is …" lists stay plain "Spotify"): "Made for <you> · Spotify". `added_by` is only an id, so names are resolved with
+`GET /users/{id}` into `spotify_profiles`: at most 10 lookups per sync, stopped by the first rate limit or outage, a
+refused one retried after a week; until then the id is shown. The origin override (mine / Spotify / someone else) is the
+same select, now labelled with the credit it would show.
+
+## D045 — Playlist covers where a name is a choice
+
+**Context**: with 146 playlists, names alone are slow to tell apart (#10).
+**Decision**: Spotify sends the images with `/me/playlists`, so a sync stores the smallest sharp one
+(`playlists.image_url`, migration 009) at no extra request; Liked Songs and image-less playlists have none. One
+`PlaylistCover` component draws it: fixed box (no layout shift), lazy, hidden from assistive tech because the name is the
+label, a quiet icon when the image is missing or fails (a heart for Liked Songs). It sits where a name is something to
+pick or manage: the Settings list (56 px, 48 on phones), the deck's Target sheet (44) and the Library's playlist filters
+(26). It is left out where the Target's colour already is the identity: the card band, the alternatives, the apply
+tickets.
+
+## D046 — The Inbox switch says what it does
+
+**Context**: "Move out on apply" did not tell a reader what would happen to their tracks, nor how it related to the global default.
+**Decision**: in Settings an Inbox's switch reads as the outcome, not the setting: "Tracks are moved out on apply" /
+"Tracks are copied: they stay here" ("unliked" for Liked Songs, "not your playlist" when Stub may not edit it). A second
+line compares it with the global default ("Same as the default (moved)" / "Not the default (copied)"), and follows the
+default when that changes, since changing it rewrites every editable Inbox (D042).

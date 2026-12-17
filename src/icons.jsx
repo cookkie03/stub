@@ -8,6 +8,9 @@ export const IconCheck = p => <Svg {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></S
 export const IconX = p => <Svg {...p}><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></Svg>
 export const IconRewind = p => <Svg {...p}><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4.5v4.2h4.2" /></Svg>
 export const IconLater = p => <Svg {...p}><path d="M12 5v12" /><path d="M6.5 11.5L12 17l5.5-5.5" /><path d="M6 20h12" /></Svg>
+export const IconShuffle = p => <Svg {...p}><path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.45-8.6a4 4 0 0 1 3.3-1.7H22" /><path d="M2 6h1.97a4 4 0 0 1 3.6 2.2" /><path d="M22 18h-6.04a4 4 0 0 1-3.3-1.8l-.36-.45" /><path d="m18 2 4 4-4 4" /><path d="m18 14 4 4-4 4" /></Svg>
+export const IconPlaylist = p => <Svg {...p}><path d="M4 7h11M4 12h11M4 17h6" /><path d="M19 15.5V7l-3 1" /><circle cx="17" cy="16.5" r="2.2" /></Svg>
+export const IconHeart = p => <Svg {...p}><path d="M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z" /></Svg>
 export const IconUp = p => <Svg {...p}><path d="M12 19V6" /><path d="M6.5 11.5L12 6l5.5 5.5" /></Svg>
 export const IconChevron = p => <Svg {...p}><path d="M7 10l5 5 5-5" /></Svg>
 export const IconLeave = p => <Svg {...p}><path d="M9 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3" /><path d="M14 8l4 4-4 4M18 12H9" /></Svg>

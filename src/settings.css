@@ -3,7 +3,18 @@
    name, as on the deck. Jobs and logs are plain ledgers. */
 .settings { overflow: auto; padding: 8px 16px calc(48px + env(safe-area-inset-bottom)); }
 .settings > section { max-width: 760px; margin: 0 auto; padding: 22px 0 8px; }
-.settings > section + section { border-top: 1.5px solid var(--text); margin-top: 18px; }
+/* Subtabs: always on screen, so every category is discoverable without scrolling. */
+.subtabs {
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; max-width: 760px; margin: 0 auto; padding: 10px 0 8px;
+  background: var(--bg); overflow-x: auto; scrollbar-width: none;
+}
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs button {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--text); border-radius: 999px; background: var(--panel); color: var(--text);
+  font-size: 15px; font-weight: 700; transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.subtabs button.on { background: var(--text); color: var(--bg); }
+.subtabs button:focus-visible { outline: 2.5px solid var(--text); outline-offset: 2px; }
 .settings h2 { margin: 0; font-size: 24px; font-weight: 800; font-stretch: 90%; letter-spacing: -0.02em; line-height: 1.05; }
 .settings p.lede { margin: 6px 0 16px; color: var(--muted); max-width: 60ch; }
 .settings h3 { margin: 0 0 10px; font-size: 15px; font-weight: 800; }
@@ -42,7 +53,8 @@
   grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "id count" "role role" "toggle toggle";
   background: var(--panel); border-radius: 16px; box-shadow: 0 1px 0 rgba(18, 18, 18, 0.06);
 }
-.pl-id { grid-area: id; min-width: 0; display: grid; gap: 3px; }
+.pl-id { grid-area: id; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.pl-text { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .pl-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .pl-band { flex: none; width: 22px; height: 12px; border-radius: 6px; } /* the wristband swatch, as on the deck */
 .pl-id b { font-size: 15px; font-weight: 800; }
@@ -52,6 +64,10 @@
 .pl-count .pending { color: var(--text); font-weight: 700; }
 .pl-count .pending .num { font-size: 15px; }
 .pl-role { grid-area: role; }
+.pl-role.saving { opacity: 0.6; }
+.pl-open { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted); border-radius: 6px; }
+.pl-open::before { content: ''; position: absolute; inset: -10px; } /* 44px hit area */
+.pl-open:hover, .pl-open:focus-visible { color: var(--text); }
 .seg button:disabled { opacity: 0.35; cursor: default; }
 .origin-select {
   appearance: none; -webkit-appearance: none; width: auto; height: auto; padding: 0 14px 0 0; border: 0; border-bottom: 1.5px dashed var(--line-strong);
@@ -59,10 +75,9 @@
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 5px center, right 1px center; background-size: 4px 4px; background-repeat: no-repeat;
 }
+.credit { min-width: 0; overflow-wrap: anywhere; }
+.origin-select { max-width: 100%; }
 .origin-select:hover, .origin-select:focus-visible { color: var(--text); border-bottom-color: var(--text); outline: none; }
-.badge { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
-.badge.spotify { background: var(--raise); color: var(--text); }
-.badge.shared { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 
 /* The ink switch. */
 .toggle { grid-area: toggle; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; justify-self: start; }
@@ -160,3 +175,9 @@
   padding: 14px 16px; border-radius: 16px; background: var(--panel); }
 .apply-default .ad-label { font-weight: 700; font-size: 15px; }
 .apply-default .seg { flex: none; }
+
+/* A grid without a column track sizes it to the widest unbreakable text (a long error, a name): pin it to the container. */
+.pls, .vocab-wrap, .jobs-wrap, .jobs, .log-main { grid-template-columns: minmax(0, 1fr); }
+
+.toggle .tg-text { display: grid; gap: 1px; min-width: 0; line-height: 1.25; }
+.toggle .tg-text small { font-weight: 500; font-size: 12px; color: var(--faint); }

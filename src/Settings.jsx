@@ -4,14 +4,22 @@ import { hueMap } from './deck/hues.js'
 import { Logo } from './Logo.jsx'
 import { useMedia } from './useMedia.js'
 import { ListTools, useListView } from './ListTools.jsx'
+import { PlaylistCover } from './PlaylistCover.jsx'
 
 const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archive']]
 const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom']
 const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
+// Built from the id Spotify itself returned, never from a name; Liked Songs has a fixed address.
+const spotifyUrl = p => (p.kind === 'liked' ? 'https://open.spotify.com/collection/tracks' : /^[A-Za-z0-9_-]+$/.test(p.spotify_id || '') ? `https://open.spotify.com/playlist/${p.spotify_id}` : null)
+const SETTINGS_TABS = [['playlists', 'Playlists'], ['tags', 'Tags'], ['jobs', 'Jobs'], ['account', 'Account']]
 const plName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
-const ORIGINS = [['mine', 'Mine'], ['spotify', 'Made by Spotify for you'], ['others', 'Someone else’s']]
+const ORIGINS = ['mine', 'spotify', 'others']
 const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
-const ORIGIN_LABEL = { mine: 'yours', spotify: 'made by Spotify', others: 'someone else’s' }
+// Who is behind a playlist, worded as Spotify words it: names, never our own categories. Yours (and collaborators)
+// show their display names, Spotify's own lists say "Spotify", the ones it builds for you "Made for <you> · Spotify".
+const people = p => (p.authors?.length ? p.authors : [p.owner]).filter(Boolean).join(', ')
+const credit = (p, origin, user) => origin === 'spotify' ? (p.made_for_you ? `Made for ${user} · Spotify` : 'Spotify')
+  : origin === 'others' && p.is_owned ? 'Someone else' : people(p)
 const sharedBy = p => (p.contributors > 1 ? p.contributors : p.collaborative ? 2 : 0)
 
 const PLAYLIST_SORTS = {
@@ -154,9 +162,7 @@ export function Connect({ session, onConnected, notify }) {
 
 /* The global move/copy default (D042): sets every editable Inbox now, and the ones a sync finds later.
    Each playlist's switch below and each track on the deck can still differ. */
-function ApplyDefault({ notify, onSaved }) {
-  const [move, setMove] = useState(null)
-  useEffect(() => { api('/api/preferences').then(d => setMove(d.move_by_default)).catch(() => setMove(true)) }, [])
+function ApplyDefault({ notify, onSaved, move, setMove }) {
   async function pick(value) {
     if (value === move) return
     const before = move
@@ -179,58 +185,81 @@ function ApplyDefault({ notify, onSaved }) {
 function Playlists({ notify, onChange }) {
   const [rows, setRows] = useState(null)
   const list = useListView('settings.playlists', rows, { sorts: PLAYLIST_SORTS, defaultSort: 'role', filters: PLAYLIST_FILTERS,
-    text: p => `${plName(p)} ${p.owner_name || ''}` })
-  const load = useCallback(() => api('/api/playlists').then(d => setRows(d.playlists)).catch(err => notify(err.message, 'error')), [notify])
+    text: p => `${plName(p)} ${people(p)}` })
+  const [user, setUser] = useState('')
+  const [move, setMove] = useState(null)  // the global default, which each Inbox's switch is compared with
+  useEffect(() => { api('/api/preferences').then(d => setMove(d.move_by_default)).catch(() => setMove(true)) }, [])
+  const load = useCallback(() => api('/api/playlists').then(d => { setUser(d.user_name); setRows(d.playlists) }).catch(err => notify(err.message, 'error')), [notify])
   useEffect(() => { load() }, [load])
 
+  // A role change re-sorts a list ordered by role: the card would jump out of view and look unsaved, so
+  // the order is pinned until the sort, search or filters change.
+  const [pin, setPin] = useState(null)
+  const [saving, setSaving] = useState(null)
+  useEffect(() => { setPin(null) }, [list.sort, list.dir, list.q, list.chosen])
+  const shown = useMemo(() => (pin ? [...list.view].sort((a, b) => (pin[a.id] ?? 1e9) - (pin[b.id] ?? 1e9)) : list.view), [list.view, pin])
+
   async function patch(p, body) {
+    if (saving) return
+    setSaving(p.id)
+    if (body.role) setPin(Object.fromEntries(list.view.map((r, i) => [r.id, i])))
     try {
       await api(`/api/playlists/${p.id}`, { method: 'PATCH', body })
       await load()
       onChange?.()
-    } catch (err) { notify(err.message, 'error') }
+      if (body.role) notify(`${plName(p)} is now ${ROLES.find(([v]) => v === body.role)[1]}`)
+    } catch (err) { notify(err.message, 'error') } finally { setSaving(null) }
   }
 
   const hues = useMemo(() => hueMap((rows || []).filter(p => p.role === 'target')), [rows])
   const phone = useMedia('(max-width: 759px)')
   if (!rows) return <div className="skeleton" style={{ height: 160 }} />
   return <>
-  <ApplyDefault notify={notify} onSaved={load} />
+  <ApplyDefault notify={notify} onSaved={load} move={move} setMove={setMove} />
   <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Search playlists or owners" label="playlist" compact={phone} />
   <ul className="pls" aria-label="Playlists">
-    {list.view.length === 0 ? <li className="empty-inline">No playlists match these filters.</li> : null}
-    {list.view.map(p => {
+    {shown.length === 0 ? <li className="empty-inline">No playlists match these filters.</li> : null}
+    {shown.map(p => {
       const editable = p.is_owned || p.kind === 'liked'
       const hue = p.role === 'target' ? hues[p.id] : null
       return <li className="pl" key={p.id}>
         <div className="pl-id">
+          <PlaylistCover url={p.image_url} liked={p.kind === 'liked'} size={phone ? 48 : 56} />
+          <div className="pl-text">
           <span className="pl-name">{hue ? <span className="pl-band" style={{ background: hue.bg }} aria-hidden="true" /> : null}
-            <b className="ellipsis">{plName(p)}</b></span>
+            <b className="ellipsis">{plName(p)}</b>
+            {spotifyUrl(p) ? <a className="pl-open" href={spotifyUrl(p)} target="_blank" rel="noreferrer"
+              aria-label={`Open ${plName(p)} on Spotify`} title="Open on Spotify">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3.5A1.5 1.5 0 0 0 2 4.5v8A1.5 1.5 0 0 0 3.5 14h8a1.5 1.5 0 0 0 1.5-1.5V10M9 2h5v5M14 2 7 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </a> : null}</span>
           <div className="pl-meta">
             {p.is_owned && p.kind !== 'liked'
-              ? <select className="origin-select" value={p.origin} aria-label={`Origin of ${p.name}`}
-                  style={{ width: `calc(${ORIGIN_LABEL[p.origin].length}ch + 16px)` }}
-                  title={p.origin_source === 'auto' ? 'Detected automatically: change it if it’s wrong' : 'Set by you'}
+              ? <select className="origin-select" value={p.origin} aria-label={`Credit of ${p.name}`}
+                  style={{ width: `calc(${credit(p, p.origin, user).length}ch + 16px)` }}
+                  title={p.origin === 'spotify' ? 'Generated by Spotify: never becomes a Target on its own. Change it if it’s wrong'
+                    : p.origin_source === 'auto' ? 'Detected automatically: change it if it’s wrong' : 'Set by you'}
                   onChange={e => patch(p, { origin: e.target.value })}>
-                  {ORIGINS.map(([v]) => <option key={v} value={v}>{ORIGIN_LABEL[v]}</option>)}
+                  {ORIGINS.map(v => <option key={v} value={v}>{credit(p, v, user)}</option>)}
                 </select>
-              : <span>{p.kind === 'liked' ? 'yours' : p.origin === 'spotify' ? 'made by Spotify · read-only' : `by ${p.owner_name || 'someone else'} · read-only`}</span>}
-            {p.origin === 'spotify' ? <span className="badge spotify" title="Generated by Spotify: never becomes a Target on its own">Spotify for you</span> : null}
-            {sharedBy(p) ? <span className="badge shared" title={p.contributors > 1 ? `Tracks added by ${p.contributors} people` : 'Collaborative playlist'}>
-              {p.contributors > 1 ? `${p.contributors} authors` : 'collaborative'}</span> : null}
+              : <span className="credit">{credit(p, p.origin, user)}{p.kind === 'liked' ? '' : ' · read-only'}</span>}
             {p.role_source && p.role_source !== 'auto' ? <span>role set by you</span> : null}{p.removed_remotely_at ? <span>removed on Spotify</span> : null}
+          </div>
           </div>
         </div>
         <span className="pl-count"><span className="num">{p.item_total ?? '—'}</span>
           {p.pending ? <span className="pending"><span className="num">{p.pending}</span> to sort</span> : <span className="faint">tracks</span>}</span>
-        <div className="seg pl-role" role="group" aria-label={`Role of ${p.name}`}>
+        <div className={`seg pl-role ${saving === p.id ? 'saving' : ''}`} role="group" aria-label={`Role of ${p.name}`} aria-busy={saving === p.id}>
           {ROLES.map(([v, l]) => <button type="button" key={v} className={p.role === v ? 'on' : ''} aria-pressed={p.role === v}
-            disabled={v === 'target' && p.kind === 'liked'} onClick={() => p.role !== v && patch(p, { role: v })}>{l}</button>)}
+            disabled={(v === 'target' && p.kind === 'liked') || saving === p.id} onClick={() => p.role !== v && patch(p, { role: v })}>{l}</button>)}
         </div>
-        {p.role === 'intake' ? <label className={`toggle ${!editable ? 'off' : ''}`} title={editable ? 'Remove each track from this playlist once it lands in a Target' : 'Other people’s playlists are never modified'}>
-          <input type="checkbox" role="switch" checked={Boolean(p.remove_after_move)} disabled={!editable}
+        {p.role === 'intake' ? <label className={`toggle ${!editable ? 'off' : ''}`} title={editable ? 'Whether each track is removed from this playlist once it lands in a Target' : 'Other people’s playlists are never modified'}>
+          <input type="checkbox" role="switch" checked={Boolean(p.remove_after_move)} disabled={!editable} aria-label={`Move tracks out of ${p.name} on apply`}
             onChange={e => patch(p, { remove_after_move: e.target.checked })} />
-          <span className="track" aria-hidden="true" />{editable ? 'Move out on apply' : 'Copied: not your playlist'}
+          <span className="track" aria-hidden="true" />
+          <span className="tg-text">{editable
+            ? <><b>{p.remove_after_move ? (p.kind === 'liked' ? 'Tracks are moved: unliked on apply' : 'Tracks are moved out on apply') : 'Tracks are copied: they stay here'}</b>
+              {move === null ? null : <small>{Boolean(p.remove_after_move) === move ? `Same as the default (${move ? 'moved' : 'copied'})` : `Not the default (${move ? 'moved' : 'copied'})`}</small>}</>
+            : <b>Tracks are copied: not your playlist</b>}</span>
         </label> : null}
       </li>
     })}
@@ -361,23 +390,40 @@ export default function Settings({ notify, session, onChange }) {
     await api('/auth/logout', { method: 'POST' }).catch(() => null)
     window.location.reload()
   }
+  const [tab, setTab] = useState(() => {
+    try { const t = localStorage.getItem('curator.settings.tab'); return SETTINGS_TABS.some(([id]) => id === t) ? t : 'playlists' } catch { return 'playlists' }
+  })
+  const choose = id => { setTab(id); try { localStorage.setItem('curator.settings.tab', id) } catch { /* private mode */ } }
+  function onKeys(e) {  // arrow keys, Home and End move between tabs, as on any tablist
+    const i = SETTINGS_TABS.findIndex(([id]) => id === tab)
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: SETTINGS_TABS.length - 1 }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    const id = SETTINGS_TABS[(next + SETTINGS_TABS.length) % SETTINGS_TABS.length][0]
+    choose(id)
+    document.getElementById(`stab-${id}`)?.focus()
+  }
   return <div className="settings">
-    <section>
+    <div className="subtabs" role="tablist" aria-label="Settings sections" onKeyDown={onKeys}>
+      {SETTINGS_TABS.map(([id, label]) => <button type="button" key={id} id={`stab-${id}`} role="tab" aria-selected={tab === id}
+        aria-controls={`spanel-${id}`} tabIndex={tab === id ? 0 : -1} className={tab === id ? 'on' : ''} onClick={() => choose(id)}>{label}</button>)}
+    </div>
+    {tab === 'playlists' ? <section id="spanel-playlists" role="tabpanel" aria-labelledby="stab-playlists">
       <h2>Playlists and roles</h2>
       <p className="lede">Inboxes get sorted, Targets receive the tracks. Spotify lets Stub take tracks out of your own playlists and Liked Songs only; from the rest it copies.</p>
       <Playlists notify={notify} onChange={onChange} />
-    </section>
-    <section>
+    </section> : null}
+    {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
       <h2>Tag vocabulary</h2>
       <p className="lede">Labels CLAP assigns zero-shot. Tap one to turn it on or off; the prompt describes the sound.</p>
       <Vocabulary notify={notify} />
-    </section>
-    <section>
+    </section> : null}
+    {tab === 'jobs' ? <section id="spanel-jobs" role="tabpanel" aria-labelledby="stab-jobs">
       <h2>Background jobs</h2>
       <p className="lede">Sync every 30 minutes, audio analysis one track at a time, daily backup at 04:00.</p>
       <Jobs notify={notify} />
-    </section>
-    <section>
+    </section> : null}
+    {tab === 'account' ? <section id="spanel-account" role="tabpanel" aria-labelledby="stab-account">
       <h2>Account</h2>
       <div className="account">
         <p>{session?.user ? <>Connected as <b>{session.user.display_name || session.user.spotify_id}</b></> : 'No account connected.'}</p>
@@ -390,6 +436,6 @@ export default function Settings({ notify, session, onChange }) {
           <SpotifyAppForm app={session.spotify_app} onSaved={() => { notify('Client ID saved'); onChange?.() }} notify={notify} />
         </>}
       </details> : null}
-    </section>
+    </section> : null}
   </div>
 }

@@ -285,3 +285,83 @@ def test_global_default_copy(logged_in, fake):
     logged_in.patch(f"/api/proposals/{solo['id']}", json={"keep_in_source": False, "status": "approved"})  # this one moves
     logged_in.post("/api/proposals/apply")
     assert "solo" not in fake.playlist_track_ids("inbox")
+
+
+def test_regenerate_soon_collapses_a_burst_into_at_most_two_passes(database, monkeypatch):
+    """Role taps in quick succession used to start one ranking each, all fighting for the write lock (503/locked)."""
+    import threading
+    import time
+
+    from backend.app import proposals
+
+    runs, gate = [], threading.Event()
+
+    def slow(_db, user):
+        runs.append(user)
+        gate.wait(2)
+
+    monkeypatch.setattr(proposals, "regenerate", slow)
+    first = threading.Thread(target=proposals.regenerate_soon, args=(database, "u"))
+    first.start()
+    while not runs:
+        time.sleep(0.01)
+    for _ in range(5):  # while the first pass is still ranking
+        proposals.regenerate_soon(database, "u")
+    gate.set()
+    first.join(5)
+    assert len(runs) == 2  # the running pass, plus one follow-up that covers every later request
+
+
+def test_shuffle_draws_a_new_order_keeps_decisions_and_defers_recent_tracks(logged_in, fake):
+    """Shuffle (#11): weighted draw over what is still pending; shown tracks go last, none is dropped or revived."""
+    setup_library(fake, inbox_size=12)
+    logged_in.post("/api/sync")
+    base = [p["track_id"] for p in logged_in.get("/api/proposals").json()["proposals"]]
+    assert len(base) == 12
+    decided = logged_in.get("/api/proposals").json()["proposals"][0]
+    assert logged_in.patch(f"/api/proposals/{decided['id']}", json={"status": "rejected"}).status_code == 200
+
+    recent = base[:5]
+    orders = [[p["track_id"] for p in logged_in.get(f"/api/proposals?sort=shuffle&recent={','.join(recent)}").json()["proposals"]]
+              for _ in range(6)]
+    for order in orders:
+        assert decided["track_id"] not in order            # a decision is never put back in the queue
+        assert sorted(order) == sorted(set(base) - {decided["track_id"]})  # nothing else is lost
+        fresh = [t for t in order if t not in recent]
+        assert order[:len(fresh)] == fresh                 # recently shown tracks come after every other candidate
+    assert len({tuple(o) for o in orders}) > 1             # it is a draw, not the same order each time
+
+
+def test_playlists_name_their_people_as_spotify_does(logged_in, fake):
+    """Settings shows who is behind a playlist by display name: you, Spotify, 'Made for you', other owners, collaborators."""
+    fake.people["mati"] = "Mati"
+    fake.add_playlist("mine", "Mine", [make_track("m1")])
+    fake.add_playlist("shared", "Shared", [make_track("s1"), make_track("s2")], added_by=[fake.user_id, "mati"], days_apart=True)
+    fake.add_playlist("theirs", "Theirs", [make_track("t1")], owner_id="friend-1", owner_name="Giulia")
+    fake.add_playlist("editorial", "This Is Fisher", [make_track("e1")], owner_id="spotify", owner_name="Spotify")
+    fake.add_playlist("mix", "Daily Mix 1", [make_track("d1")], owner_id="spotify", owner_name="Spotify")
+    logged_in.post("/api/sync")
+    body = logged_in.get("/api/playlists").json()
+    by = {p["name"]: p for p in body["playlists"]}
+    assert body["user_name"] == "Luca"
+    assert by["Mine"]["owner"] == "Luca" and by["Mine"]["authors"] == ["Luca"]
+    assert by["Shared"]["authors"] == ["Luca", "Mati"]        # the logged-in user plus the other author, by name
+    assert by["Theirs"]["owner"] == "Giulia" and by["Theirs"]["authors"] == ["Giulia"]
+    assert by["This Is Fisher"]["owner"] == "Spotify" and not by["This Is Fisher"]["made_for_you"]  # Spotify's own list
+    assert by["Daily Mix 1"]["owner"] == "Spotify" and by["Daily Mix 1"]["made_for_you"]            # made for you, by Spotify
+
+
+def test_playlist_covers_are_stored_from_the_list_and_missing_ones_stay_empty(logged_in, fake):
+    """#10: the cover comes with /me/playlists (smallest sharp image); Liked Songs and image-less playlists have none."""
+    from backend.app.sync import pick_cover
+
+    assert pick_cover([{"url": "big", "width": 640}, {"url": "mid", "width": 300}, {"url": "tiny", "width": 60}]) == "mid"
+    assert pick_cover([{"url": "only"}]) == "only" and pick_cover([]) is None and pick_cover(None) is None
+    fake.add_playlist("with", "With cover", [make_track("w1")])
+    fake.add_playlist("without", "Without cover", [make_track("n1")])
+    fake.no_cover.add("without")
+    logged_in.post("/api/sync")
+    by = {p["name"]: p for p in logged_in.get("/api/playlists").json()["playlists"]}
+    assert by["With cover"]["image_url"] == "https://img.example/pl-with.jpg"
+    liked = next(p for p in by.values() if p["kind"] == "liked")
+    assert by["Without cover"]["image_url"] is None and liked["image_url"] is None
