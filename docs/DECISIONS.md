@@ -256,3 +256,22 @@ tickets.
 "Tracks are copied: they stay here" ("unliked" for Liked Songs, "not your playlist" when Stub may not edit it). A second
 line compares it with the global default ("Same as the default (moved)" / "Not the default (copied)"), and follows the
 default when that changes, since changing it rewrites every editable Inbox (D042).
+
+## D047 — Review suggested playlist roles and keep the Library in place
+
+Settings owns playlist roles. The sync assigns an Inbox or Target role to owned playlists based on size. It
+assigns an Inbox role to Liked Songs, Spotify mixes and third-party playlists by policy. The role provenance
+is `auto` or `manual`. There is no confidence score.
+
+The default Settings sort, **Needs role review**, starts with active, owned playlists of origin `mine` whose
+role is still automatic. Each group is sorted by name and then playlist ID. The count covers the current library.
+Confirming the suggested role saves it as manual through the same endpoint as choosing a different role.
+The card stays in place after an edit. Changing the list controls, completing a later sync or reopening Settings
+reapplies the order. The Name and Role options and any saved sort preference are still available.
+
+In the Library at 1024 px and 390 px, typing into the Tag filter could lose characters because rendering
+refocused the sheet heading. Opening the detail near the desktop breakpoint also squeezed fixed-width columns,
+and a sync remounted the Library. The regression specs scroll into the catalog, open and close a track, type into
+the filter and sync from the scrolled list. Changing search, filters or ordering scrolls to the top once per query.
+Pagination and sync keep the list visible, and requests from previous queries are cancelled. Desktop detail and
+mobile sheets scroll independently of the track list. The filter heading takes focus once when the sheet opens.

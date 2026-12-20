@@ -55,6 +55,18 @@ def test_manual_role_survives_sync(logged_in, fake, database):
     assert row["role"] == "target" and row["role_source"] == "manual"
 
 
+def test_confirming_suggested_role_prevents_later_reclassification(logged_in, fake, database):
+    fake.add_playlist("mine", "My playlist", tracks("a", 30))
+    logged_in.post("/api/sync")
+    before = playlist(database, "My playlist")
+    assert (before["role"], before["role_source"]) == ("intake", "auto")
+    assert logged_in.patch(f"/api/playlists/{before['id']}", json={"role": "intake"}).status_code == 200
+    fake.remote_add("mine", make_track("more"))
+    logged_in.post("/api/sync")
+    after = playlist(database, "My playlist")
+    assert (after["item_total"], after["role"], after["role_source"]) == (31, "intake", "manual")
+
+
 def test_unchanged_snapshot_skips_item_reads(logged_in, fake):
     fake.add_playlist("p1", "p1", tracks("a", 5))
     logged_in.post("/api/sync")

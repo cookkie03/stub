@@ -352,6 +352,7 @@ test('settings on a phone: a role change keeps the card in place, confirms, pers
   await page.goto('/#settings')
   const card = () => page.locator('.pls .pl').first()
   await expect(card()).toBeVisible()
+  await page.getByRole('combobox', { name: 'Sort by' }).selectOption('role')
   const name = await card().locator('.pl-name b').textContent()
   const mine = () => page.locator('.pls .pl').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) })
   await expect(mine().locator('.pl-open')).toHaveAttribute('href', /^https:\/\/open\.spotify\.com\/(playlist\/|collection\/tracks)/)
