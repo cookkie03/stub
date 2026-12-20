@@ -111,7 +111,6 @@ function App() {
           <IconSync size={20} /><i className="sync-dot" aria-hidden="true" /></button>
       </div>}
     </header>
-    {connected && <ReleaseBanner />}
     <main className={`main ${route === 'library' && connected ? 'library-route' : route !== 'library' && route !== 'settings' ? 'deck-route' : ''}`}>
       {!online && <div className="banner info" role="status"><span>You’re offline. Decisions and syncs wait for the connection.</span></div>}
       {error && online && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Close</button></div>}
@@ -121,6 +120,7 @@ function App() {
             : route === 'settings' ? <Settings notify={notify} session={session} syncVersion={syncVersion} onChange={() => setRevision(r => r + 1)} />
               : <Deck key={revision} notify={notify} onApplied={() => setRevision(r => r + 1)} onSync={runSync} syncing={syncing} />}
     </main>
+    <ReleaseBanner />
     {toast && <div className={`toast ${toast.tone}`} role="status" key={toast.id}>{toast.message}</div>}
   </div>
 }

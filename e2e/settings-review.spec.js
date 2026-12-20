@@ -43,18 +43,36 @@ test('Settings prioritizes suggested roles and keeps the card in place when conf
 
 test('release notes can be opened and dismissed for the current release', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/__e2e/login')
-  await page.goto('/#settings')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Connect Spotify' })).toBeVisible()
   const banner = page.getByRole('complementary', { name: 'Stub changelog' })
-  await expect(banner).toBeVisible()
+  await expect(banner).toBeInViewport()
   await expect(banner.getByRole('list')).toBeHidden()
   await banner.locator('summary').click()
   await expect(banner.getByRole('listitem').first()).toBeVisible()
   await banner.getByRole('button', { name: 'Dismiss this release' }).click()
-  await page.reload()
+  await page.goto('/__e2e/login')
+  await page.goto('/#settings')
   await expect(page.getByRole('tab', { name: 'Playlists' })).toBeVisible()
   await expect(banner).toHaveCount(0)
   await page.evaluate(() => localStorage.setItem('stub.release.dismissed', 'previous-release'))
   await page.reload()
   await expect(banner).toBeVisible()
 })
+
+for (const width of [390, 1440]) {
+  test(`Settings tabs sit directly under the main navigation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/__e2e/login')
+    await page.getByRole('link', { name: 'Settings' }).click()
+    const header = page.getByRole('banner')
+    const section = page.getByRole('tab', { name: 'Playlists' })
+    const changelog = page.getByRole('complementary', { name: 'Stub changelog' })
+    await expect(section).toBeInViewport()
+    await expect(changelog).toBeInViewport()
+    await expect.poll(async () => {
+      const { y, height } = await header.boundingBox()
+      return (await section.boundingBox()).y - (y + height)
+    }).toBeLessThanOrEqual(10)
+  })
+}
