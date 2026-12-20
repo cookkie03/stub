@@ -5,6 +5,7 @@ import { api, fmt } from './api.js'
 import Deck from './deck/Deck.jsx'
 import { IconSync } from './icons.jsx'
 import Library from './Library.jsx'
+import ReleaseBanner from './ReleaseBanner.jsx'
 import Settings, { Connect } from './Settings.jsx'
 import './styles.css'
 
@@ -90,6 +91,7 @@ function App() {
 
   const connected = Boolean(overview) || Boolean(session?.user)
   const last = overview?.last_sync
+  const syncVersion = last?.completed_at
   const queue = overview?.audio_queue || {}
   const queued = (queue.queued || 0) + (queue.streaming || 0)
 
@@ -108,13 +110,14 @@ function App() {
           <IconSync size={20} /><i className="sync-dot" aria-hidden="true" /></button>
       </div>}
     </header>
-    <main className={route === 'library' || route === 'settings' ? 'main' : 'main deck-route'}>
+    {connected && <ReleaseBanner />}
+    <main className={`main ${route === 'library' && connected ? 'library-route' : route !== 'library' && route !== 'settings' ? 'deck-route' : ''}`}>
       {!online && <div className="banner info" role="status"><span>You’re offline. Decisions and syncs wait for the connection.</span></div>}
       {error && online && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Close</button></div>}
       {session === null && !error ? <div className="empty"><div className="skeleton" style={{ width: 280, height: 18 }} /></div>
         : !connected && session ? <Connect session={session} onConnected={() => window.location.reload()} notify={notify} />
-          : route === 'library' ? <Library key={revision} notify={notify} />
-            : route === 'settings' ? <Settings notify={notify} session={session} onChange={() => setRevision(r => r + 1)} />
+          : route === 'library' ? <Library notify={notify} syncVersion={syncVersion} />
+            : route === 'settings' ? <Settings notify={notify} session={session} syncVersion={syncVersion} onChange={() => setRevision(r => r + 1)} />
               : <Deck key={revision} notify={notify} onApplied={() => setRevision(r => r + 1)} onSync={runSync} syncing={syncing} />}
     </main>
     {toast && <div className={`toast ${toast.tone}`} role="status" key={toast.id}>{toast.message}</div>}

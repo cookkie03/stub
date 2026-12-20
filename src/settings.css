@@ -59,6 +59,8 @@
 .pl-band { flex: none; width: 22px; height: 12px; border-radius: 6px; } /* the wristband swatch, as on the deck */
 .pl-id b { font-size: 15px; font-weight: 800; }
 .pl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--muted); font-size: 14px; }
+.pl-confirm { padding: 0 10px; min-height: 44px; font-size: 14px; }
+.pl-confirmed { display: inline-flex; align-items: center; min-height: 44px; }
 .pl-count { grid-area: count; display: grid; justify-items: end; gap: 1px; color: var(--muted); font-size: 14px; }
 .pl-count > .num { color: var(--text); font-size: 26px; line-height: 1; }
 .pl-count .pending { color: var(--text); font-weight: 700; }

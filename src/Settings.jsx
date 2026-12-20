@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from './api.js'
 import { hueMap } from './deck/hues.js'
 import { Logo } from './Logo.jsx'
@@ -21,8 +21,13 @@ const people = p => (p.authors?.length ? p.authors : [p.owner]).filter(Boolean).
 const credit = (p, origin, user) => origin === 'spotify' ? (p.made_for_you ? `Made for ${user} · Spotify` : 'Spotify')
   : origin === 'others' && p.is_owned ? 'Someone else' : people(p)
 const sharedBy = p => (p.contributors > 1 ? p.contributors : p.collaborative ? 2 : 0)
+// For owned playlists classified by track count, only the listener knows what the playlist is for.
+const needsRoleReview = p => p.role_source === 'auto' && p.kind === 'playlist' && p.is_owned && p.origin === 'mine' && !p.removed_remotely_at
+const byPlaylistName = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 
 const PLAYLIST_SORTS = {
+  review: { label: 'Needs role review', get: p => needsRoleReview(p) ? 0 : 1,
+    tieBreak: (a, b) => byPlaylistName.compare(plName(a), plName(b)) || a.id - b.id },
   name: { label: 'Name', get: plName },
   tracks: { label: 'Tracks', get: p => p.item_total ?? null, dir: 'desc' },
   pending: { label: 'To sort', get: p => p.pending || 0, dir: 'desc' },
@@ -182,27 +187,42 @@ function ApplyDefault({ notify, onSaved, move, setMove }) {
   </div>
 }
 
-function Playlists({ notify, onChange }) {
+function Playlists({ notify, onChange, syncVersion }) {
   const [rows, setRows] = useState(null)
-  const list = useListView('settings.playlists', rows, { sorts: PLAYLIST_SORTS, defaultSort: 'role', filters: PLAYLIST_FILTERS,
+  const list = useListView('settings.playlists', rows, { sorts: PLAYLIST_SORTS, defaultSort: 'review', filters: PLAYLIST_FILTERS,
     text: p => `${plName(p)} ${people(p)}` })
   const [user, setUser] = useState('')
   const [move, setMove] = useState(null)  // the global default, which each Inbox's switch is compared with
+  const loadVersion = useRef(0)
   useEffect(() => { api('/api/preferences').then(d => setMove(d.move_by_default)).catch(() => setMove(true)) }, [])
-  const load = useCallback(() => api('/api/playlists').then(d => { setUser(d.user_name); setRows(d.playlists) }).catch(err => notify(err.message, 'error')), [notify])
-  useEffect(() => { load() }, [load])
+  const load = useCallback(async signal => {
+    const version = ++loadVersion.current
+    try {
+      const data = await api('/api/playlists', { signal })
+      if (version === loadVersion.current) { setUser(data.user_name); setRows(data.playlists) }
+    } catch (err) { if (!signal?.aborted && version === loadVersion.current) notify(err.message, 'error') }
+  }, [notify])
+  useEffect(() => {
+    const request = new AbortController()
+    load(request.signal)
+    return () => request.abort()
+  }, [load, syncVersion])
 
-  // A role change re-sorts a list ordered by role: the card would jump out of view and look unsaved, so
-  // the order is pinned until the sort, search or filters change.
+  // Keep the card under the user's finger after a change. A new sync or list control reapplies the sort.
   const [pin, setPin] = useState(null)
   const [saving, setSaving] = useState(null)
+  const previousSync = useRef(syncVersion)
   useEffect(() => { setPin(null) }, [list.sort, list.dir, list.q, list.chosen])
+  useEffect(() => {
+    if (previousSync.current && syncVersion && previousSync.current !== syncVersion) setPin(null)
+    if (syncVersion) previousSync.current = syncVersion
+  }, [syncVersion])
   const shown = useMemo(() => (pin ? [...list.view].sort((a, b) => (pin[a.id] ?? 1e9) - (pin[b.id] ?? 1e9)) : list.view), [list.view, pin])
 
   async function patch(p, body) {
     if (saving) return
     setSaving(p.id)
-    if (body.role) setPin(Object.fromEntries(list.view.map((r, i) => [r.id, i])))
+    if (body.role || body.origin) setPin(Object.fromEntries(shown.map((r, i) => [r.id, i])))
     try {
       await api(`/api/playlists/${p.id}`, { method: 'PATCH', body })
       await load()
@@ -214,9 +234,11 @@ function Playlists({ notify, onChange }) {
   const hues = useMemo(() => hueMap((rows || []).filter(p => p.role === 'target')), [rows])
   const phone = useMedia('(max-width: 759px)')
   if (!rows) return <div className="skeleton" style={{ height: 160 }} />
+  const reviewCount = rows.filter(needsRoleReview).length
   return <>
   <ApplyDefault notify={notify} onSaved={load} move={move} setMove={setMove} />
   <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Search playlists or owners" label="playlist" compact={phone} />
+  <p className="lede">{reviewCount} {reviewCount === 1 ? 'playlist has' : 'playlists have'} a suggested role to review.</p>
   <ul className="pls" aria-label="Playlists">
     {shown.length === 0 ? <li className="empty-inline">No playlists match these filters.</li> : null}
     {shown.map(p => {
@@ -242,7 +264,9 @@ function Playlists({ notify, onChange }) {
                   {ORIGINS.map(v => <option key={v} value={v}>{credit(p, v, user)}</option>)}
                 </select>
               : <span className="credit">{credit(p, p.origin, user)}{p.kind === 'liked' ? '' : ' · read-only'}</span>}
-            {p.role_source && p.role_source !== 'auto' ? <span>role set by you</span> : null}{p.removed_remotely_at ? <span>removed on Spotify</span> : null}
+            {needsRoleReview(p) ? <button type="button" className="btn ghost pl-confirm" disabled={saving === p.id}
+              onClick={() => patch(p, { role: p.role })} aria-label={`Confirm the suggested role for ${plName(p)}`}>Confirm role</button>
+              : p.role_source === 'manual' ? <span className="pl-confirmed">role set by you</span> : null}{p.removed_remotely_at ? <span>removed on Spotify</span> : null}
           </div>
           </div>
         </div>
@@ -385,7 +409,7 @@ function Jobs({ notify }) {
   </div>
 }
 
-export default function Settings({ notify, session, onChange }) {
+export default function Settings({ notify, session, onChange, syncVersion }) {
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => null)
     window.location.reload()
@@ -411,7 +435,7 @@ export default function Settings({ notify, session, onChange }) {
     {tab === 'playlists' ? <section id="spanel-playlists" role="tabpanel" aria-labelledby="stab-playlists">
       <h2>Playlists and roles</h2>
       <p className="lede">Inboxes get sorted, Targets receive the tracks. Spotify lets Stub take tracks out of your own playlists and Liked Songs only; from the rest it copies.</p>
-      <Playlists notify={notify} onChange={onChange} />
+      <Playlists notify={notify} onChange={onChange} syncVersion={syncVersion} />
     </section> : null}
     {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
       <h2>Tag vocabulary</h2>

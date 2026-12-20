@@ -395,7 +395,7 @@ def tracks(request: Request, q: str = "", bpm_min: float | None = None, bpm_max:
                         WHERE i.track_id=t.id AND p.spotify_user_id=? AND p.role='target') AS target_ids_json,
                       (SELECT json_group_array(tag_name) FROM (SELECT tag_name FROM track_tags g WHERE g.track_id=t.id
                         GROUP BY tag_name ORDER BY MAX(confidence) DESC LIMIT 5)) AS tags_json """
-            + base + f" ORDER BY {order} NULLS LAST LIMIT ? OFFSET ?", (uid, uid, *params, limit, offset)).fetchall()
+            + base + f" ORDER BY {order} NULLS LAST, t.id LIMIT ? OFFSET ?", (uid, uid, *params, limit, offset)).fetchall()
     return {"total": total, "tracks": [_track_row(r) for r in rows]}
 
 

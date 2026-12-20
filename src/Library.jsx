@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from './api.js'
 import { hueMap } from './deck/hues.js'
 import Sheet from './deck/Sheet.jsx'
@@ -26,6 +26,15 @@ const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' 
 // Essentia's beat confidence runs 0–5; say what it means instead of printing it.
 const beatWord = c => (c >= 3 ? 'steady beat' : c >= 1.5 ? 'fairly steady' : 'loose beat')
 const playlistName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
+const EMPTY_ROWS = []
+
+function focusFilterHeading(el) {
+  if (el) requestAnimationFrame(() => { if (el.isConnected) el.focus({ preventScroll: true }) })
+}
+
+function trackPage(query, offset, signal) {
+  return api(`/api/tracks?${query}&offset=${offset}`, { signal })
+}
 
 function useDebounced(value, ms = 250) {
   const [v, setV] = useState(value)
@@ -147,7 +156,7 @@ function Filters({ f, set, playlists, targets, hues, total, onClear, onDone, sor
   const field = (key, props) => <input className="field" value={f[key]} onChange={e => set(key, e.target.value)} {...props} />
   return <div className="sheet-body filters-body">
     {/* Focus the title, not the first field: on a phone a focused field opens the keyboard over the sheet. */}
-    <h2 tabIndex={-1} ref={el => { if (el) requestAnimationFrame(() => el.focus({ preventScroll: true })) }}>Filters</h2>
+    <h2 tabIndex={-1} ref={focusFilterHeading}>Filters</h2>
     {sortState ? <div className="fgroup"><span className="flabel">Sort by</span><span className="lib-sort"><SortControl list={sortState} sorts={SORTS} /></span></div> : null}
     <div className="fgroup">
       <span className="flabel" id="f-bpm">Tempo</span>
@@ -192,7 +201,7 @@ function Filters({ f, set, playlists, targets, hues, total, onClear, onDone, sor
   </div>
 }
 
-export default function Library({ notify }) {
+export default function Library({ notify, syncVersion }) {
   const wide = useMedia(WIDE)
   const row = wide ? 56 : 68
   const [q, setQ] = useState('')
@@ -202,8 +211,7 @@ export default function Library({ notify }) {
   const { sort, dir, setSort } = sortState
   const [playlists, setPlaylists] = useState([])
   const [targets, setTargets] = useState([])
-  const [rows, setRows] = useState([])
-  const [total, setTotal] = useState(null)
+  const [result, setResult] = useState(null)
   const [selected, setSelected] = useState(0)
   const [openId, setOpenId] = useState(null)
   const [embedOpen, setEmbedOpen] = useState(false)
@@ -212,18 +220,21 @@ export default function Library({ notify }) {
   const [height, setHeight] = useState(600)
   const viewport = useRef(null)
   const searchRef = useRef(null)
-  const loading = useRef(false)
+  const prevRow = useRef(row)
   const snippetRef = useRef(null)
 
   useEffect(() => {
-    api('/api/playlists').then(d => setPlaylists(d.playlists)).catch(() => {})
-    api('/api/targets').then(d => setTargets(d.targets)).catch(() => {})
-  }, [])
+    const request = new AbortController()
+    api('/api/playlists', { signal: request.signal }).then(d => setPlaylists(d.playlists)).catch(() => {})
+    api('/api/targets', { signal: request.signal }).then(d => setTargets(d.targets)).catch(() => {})
+    return () => request.abort()
+  }, [syncVersion])
   const hues = useMemo(() => hueMap(targets), [targets])
   const byId = useMemo(() => Object.fromEntries(targets.map(t => [t.id, t])), [targets])
   const byPlaylist = useMemo(() => Object.fromEntries(playlists.map(p => [String(p.id), p])), [playlists])
 
-  const filters = useDebounced({ q, ...f, sort, dir })
+  const criteria = useMemo(() => ({ q, ...f, sort, dir }), [q, f, sort, dir])
+  const filters = useDebounced(criteria)
   const query = useMemo(() => {
     const p = new URLSearchParams({ sort: filters.sort, dir: filters.dir, limit: String(PAGE) })
     if (filters.playlist) p.set('playlist', filters.playlist)
@@ -237,23 +248,34 @@ export default function Library({ notify }) {
     return p.toString()
   }, [filters])
 
-  useEffect(() => {
-    let live = true
-    loading.current = true
-    api(`/api/tracks?${query}&offset=0`).then(data => {
-      if (!live) return
-      setRows(data.tracks); setTotal(data.total); setSelected(0)
-      if (viewport.current) viewport.current.scrollTop = 0
-    }).catch(err => notify(err.message, 'error')).finally(() => { loading.current = false })
-    return () => { live = false }
-  }, [query, notify])
+  const current = result?.query === query ? result : null
+  const rows = current?.tracks ?? EMPTY_ROWS
+  const total = current?.total ?? null
 
-  const loadMore = useCallback(() => {
-    if (loading.current || total === null || rows.length >= total) return
-    loading.current = true
-    api(`/api/tracks?${query}&offset=${rows.length}`).then(data => setRows(r => [...r, ...data.tracks]))
-      .catch(err => notify(err.message, 'error')).finally(() => { loading.current = false })
-  }, [query, rows.length, total, notify])
+  // Keep the loaded range visible during a refresh. New criteria start with one page.
+  const loadedPages = useEffectEvent(() => Math.max(1, Math.ceil(rows.length / PAGE)))
+  useEffect(() => {
+    const request = new AbortController()
+    const pages = Array.from({ length: loadedPages() }, (_, i) => trackPage(query, i * PAGE, request.signal))
+    Promise.all(pages).then(([first, ...rest]) => {
+      if (request.signal.aborted) return
+      setResult({ query, syncVersion, total: first.total, tracks: [first, ...rest].flatMap(page => page.tracks) })
+    }).catch(err => { if (!request.signal.aborted) notify(err.message, 'error') })
+    return () => request.abort()
+  }, [query, syncVersion, notify])
+
+  useLayoutEffect(() => {
+    viewport.current.scrollTop = 0
+    setScrollTop(0)
+    setSelected(0)
+  }, [query])
+
+  useLayoutEffect(() => {
+    const el = viewport.current
+    el.scrollTop = el.scrollTop * row / prevRow.current
+    prevRow.current = row
+    setScrollTop(el.scrollTop)
+  }, [row])
 
   useEffect(() => {
     const el = viewport.current
@@ -265,7 +287,16 @@ export default function Library({ notify }) {
 
   const first = Math.max(0, Math.floor(scrollTop / row) - 8)
   const last = Math.min(rows.length, Math.ceil((scrollTop + height) / row) + 8)
-  useEffect(() => { if (last >= rows.length - 20) loadMore() }, [last, rows.length, loadMore])
+  const nearEnd = last >= rows.length - 20
+  useEffect(() => {
+    if (!nearEnd || !current || current.syncVersion !== syncVersion || current.tracks.length >= current.total) return undefined
+    const request = new AbortController()
+    trackPage(query, current.tracks.length, request.signal).then(data => {
+      if (request.signal.aborted || !data.tracks.length) return
+      setResult({ ...current, total: data.total, tracks: [...current.tracks, ...data.tracks] })
+    }).catch(err => { if (!request.signal.aborted) notify(err.message, 'error') })
+    return () => request.abort()
+  }, [current, nearEnd, notify, query, syncVersion])
 
   const reveal = useCallback(i => {
     const el = viewport.current
