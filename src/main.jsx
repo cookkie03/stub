@@ -17,6 +17,7 @@ function useHashRoute() {
   useEffect(() => {
     const onHash = () => setRoute(read())
     window.addEventListener('hashchange', onHash)
+    onHash()
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
   return route

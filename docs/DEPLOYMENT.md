@@ -57,6 +57,9 @@ Optional overrides, all in an optional `.env` (see `.env.example`): `SPOTIFY_CLI
 
 Automatic backup every day at 04:00 into `data/backups/`, keeping 7.
 
+For each release, update the release ID, date and user-facing notes in `src/ReleaseBanner.jsx`. Stub displays
+the new changelog in the app until the user dismisses that release in their browser.
+
 ## Security
 
 - CSRF: requests that change data need the `X-Curator-CSRF: 1` header (the UI always sends it).
