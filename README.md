@@ -102,3 +102,17 @@ and `scripts/verify-golive.sh` on the server. To refresh the README screenshots:
 - [Spotify Web API](https://developer.spotify.com/documentation/web-api)
 - [Spotify: playlists](https://developer.spotify.com/documentation/web-api/concepts/playlists)
 - [February 2026 Development Mode migration](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
+
+### Choose a YouTube recording for audio analysis
+
+In Library, open a track with no successful analysis and choose **Add YouTube
+link** or **Retry with YouTube link**. Paste a YouTube watch link, youtu.be
+link, or 11-character video ID. Check the preview against the Spotify track.
+Title, artist and duration warnings help identify a different recording.
+**Use this video** queues analysis of the selected recording.
+
+The detail shows when the track is queued, analyzing, analyzed, or failed.
+After a failure, retry the same video or replace it. **Remove manual link**
+returns the track to automatic matching. Sync and automatic retries keep the
+saved selection. The detail labels the source of the last successful analysis
+while a replacement runs. Video previews and analysis do not save audio files.

@@ -5,6 +5,7 @@ app starts. ``GET /__e2e/login`` logs the browser in through the real PKCE callb
 """
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -31,11 +32,20 @@ def build(port: int):
     fake = seeded_fake()
     spotify_client.urlopen = fake.urlopen
     data_dir = Path(tempfile.mkdtemp(prefix="curator-e2e-"))
-    settings = Settings(data_dir=data_dir, static_dir=ROOT / "dist", spotify_client_id="e2e-client",
+    settings = Settings(data_dir=data_dir, static_dir=Path(os.environ.get("CURATOR_STATIC_DIR", ROOT / "dist")), spotify_client_id="e2e-client",
                         spotify_redirect_uri=f"http://127.0.0.1:{port}/auth/callback", session_secret="e2e")  # noqa: S106
     app = create_app(settings)
     snippet.cache = snippet.UrlCache(_offline)  # never reach YouTube from the e2e; the browser stubs snippets
     e2e = APIRouter()
+    claimed = {}
+
+    def video_info(video_id):
+        if video_id == "unavailable":
+            raise streamer.StreamError("video removed")
+        return {"id": video_id, "title": f"Fixture recording {video_id}", "channel": "Fixture channel",
+                "duration": 300, "url": "https://media.example/audio", "acodec": "opus"}
+
+    streamer._youtube_info = video_info
 
     @e2e.get("/__e2e/login", include_in_schema=False)
     def e2e_login(request: Request):
@@ -61,6 +71,30 @@ def build(port: int):
         from tests.fakes.scenario import synthetic_result
 
         return synthetic_result(job["track"])
+
+    @e2e.post("/__e2e/audio-source/{track_id}/{action}", include_in_schema=False)
+    def e2e_audio_source(track_id: str, action: str):
+        from backend.app.audio import worker
+
+        database = app.state.db
+        if action in {"unmatched", "failed"}:
+            with database.session() as db:
+                db.execute("UPDATE audio_analysis_runs SET status=? WHERE track_id=?", (action, track_id))
+        elif action == "claim":
+            job = worker.next_job(database)
+            assert job["track"]["id"] == track_id
+            claimed[track_id] = job
+        else:
+            job = claimed.pop(track_id)
+            if action == "finish":
+                result = synthetic_result_for_job(job)
+                if job["track"]["manual_video_id"]:
+                    result.update(video_id=job["track"]["manual_video_id"], video_title=job["track"]["manual_video_title"])
+            else:
+                assert action == "unavailable"
+                result = {"status": "failed", "error": "YouTube could not open this video."}
+            worker.store(database, job, result)
+        return {"ok": True}
 
     @e2e.post("/__e2e/remote-add", include_in_schema=False)
     async def e2e_remote_add(request: Request):
