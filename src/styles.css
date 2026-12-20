@@ -55,7 +55,7 @@ a { color: inherit; text-underline-offset: 3px; }
 
 /* ---------- shell ---------- */
 .shell {
-  display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: 100dvh;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 .topbar { display: flex; align-items: center; gap: 22px; padding: 10px 18px; position: relative; z-index: 5; }
@@ -80,11 +80,11 @@ a { color: inherit; text-underline-offset: 3px; }
 .sync.err .sync-dot { background: var(--red); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (hover: hover) and (pointer: fine) { .sync:hover:not(:disabled) { background: var(--raise); } }
-.main { grid-row: 3; min-height: 0; display: grid; overflow: auto; }
+.main { grid-row: 2; min-height: 0; display: grid; overflow: auto; }
 .main.deck-route { overflow: hidden; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .main.library-route { overflow: hidden; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 .release-banner {
-  grid-row: 2; display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 4px; padding: 0 4px 0 12px;
+  grid-row: 3; display: flex; align-items: flex-start; gap: 8px; margin: 4px 16px calc(4px + env(safe-area-inset-bottom)); padding: 0 4px 0 12px;
   background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px;
 }
 .release-banner details { flex: 1; min-width: 0; }

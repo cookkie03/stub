@@ -1,11 +1,11 @@
 /* ---------- settings: the cloakroom's back office ----------
    One readable column. Playlists are paper stubs; a Target wears its wristband swatch before the
    name, as on the deck. Jobs and logs are plain ledgers. */
-.settings { overflow: auto; padding: 8px 16px calc(48px + env(safe-area-inset-bottom)); }
+.settings { overflow: auto; padding: 0 16px calc(48px + env(safe-area-inset-bottom)); }
 .settings > section { max-width: 760px; margin: 0 auto; padding: 22px 0 8px; }
 /* Subtabs: always on screen, so every category is discoverable without scrolling. */
 .subtabs {
-  position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; max-width: 760px; margin: 0 auto; padding: 10px 0 8px;
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; max-width: 760px; margin: 0 auto; padding: 6px 0 8px;
   background: var(--bg); overflow-x: auto; scrollbar-width: none;
 }
 .subtabs::-webkit-scrollbar { display: none; }
