@@ -54,16 +54,28 @@ def analyze_pcm(windows48: list[np.ndarray], vocabulary: list[dict]) -> dict:
 
 def analyze(track: dict, vocabulary: list[dict]) -> dict:
     started = time.monotonic()
-    match = streamer.find_match(track["title"], track["artists"], track.get("duration_ms"), track.get("isrc"))
-    if not match:
-        return {"status": "unmatched", "error": "nessun video affidabile (durata/titolo/versione)"}
-    url, headers, duration = streamer.resolve(match.video_id)
-    windows48 = streamer.windows(url, headers, duration or match.duration)
+    if video_id := track.get("manual_video_id"):
+        info = streamer.manual_video_info(video_id)
+        video_title = info.get("title") or track["manual_video_title"]
+        match_score = None
+        try:
+            windows48 = streamer.windows(info["url"], info.get("http_headers") or {}, float(info["duration"]))
+        except streamer.StreamTimeout:
+            raise streamer.ManualVideoError("YouTube audio took too long to stream. Try again.") from None
+        except (streamer.StreamError, OSError):
+            raise streamer.ManualVideoError("Could not stream this video's audio. Try again or choose another video.") from None
+    else:
+        match = streamer.find_match(track["title"], track["artists"], track.get("duration_ms"), track.get("isrc"))
+        if not match:
+            return {"status": "unmatched", "error": "nessun video affidabile (durata/titolo/versione)"}
+        video_id, video_title, match_score = match.video_id, match.title, match.score
+        url, headers, duration = streamer.resolve(video_id)
+        windows48 = streamer.windows(url, headers, duration or match.duration)
     stream_seconds = time.monotonic() - started
     try:
         result = analyze_pcm(windows48, vocabulary)
     finally:
         del windows48
         models._trim()  # hand fragmented heap pages back between tracks (RSS budget, D029)
-    return {"status": "analyzed", "video_id": match.video_id, "video_title": match.title, "match_score": match.score,
+    return {"status": "analyzed", "video_id": video_id, "video_title": video_title, "match_score": match_score,
             "stream_duration_sec": round(stream_seconds, 2), "analyzer_version": ANALYZER_VERSION, **result}

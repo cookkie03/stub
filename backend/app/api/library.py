@@ -406,8 +406,11 @@ def track_detail(track_id: str, request: Request) -> dict:
         track = db.execute(
             """SELECT t.*, f.bpm, f.bpm_confidence, f.camelot_key, f.musical_key, f.scale, f.key_strength, f.loudness_lufs,
                       f.loudness_range_lra, f.danceability, f.instrumentalness, f.genres_json, f.moods_json, f.source_video_id,
-                      f.source_title, f.analyzed_at, r.status AS analysis_status, r.error_message AS analysis_error
+                      f.source_title, f.analyzed_at, f.source_mode,
+                      r.id AS analysis_run_id, r.status AS analysis_status, r.error_message AS analysis_error, r.next_attempt_at,
+                      m.video_id AS manual_video_id, m.title AS manual_video_title, m.selected_at AS manual_selected_at
                FROM tracks t LEFT JOIN track_audio_features f ON f.track_id=t.id LEFT JOIN audio_analysis_runs r ON r.track_id=t.id
+               LEFT JOIN track_manual_audio_sources m ON m.track_id=t.id
                WHERE t.id=?""", (track_id,)).fetchone()
         if not track:
             raise HTTPException(404, "Track not found")

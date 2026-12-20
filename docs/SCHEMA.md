@@ -50,3 +50,16 @@ oauth_pending (PKCE in progress)   tag_vocabulary (CLAP prompts)   job_locks
 - **yt-dlp** (`docs/samples/ytdlp/`, 20 tracks, metadata only): 20/20 matched; no track with chapters; subtitles on 7/20 (mostly official videos); structured music metadata (`artist`/`track`/`album`) on only 2/20. Lyrics and chapters therefore do **not** enter the v1 schema: they aren't a reliable source. Of the video only `ytdlp_video_id`, `source_title` and `match_score` are kept. Signed URLs and headers are never saved: they contain the host's IP.
 - **Models** (`docs/samples/models/`, `docs/eval/audio-benchmark.md`): the real output matches the columns of `track_audio_features`. EffNet top 5 genres and moods as JSON, CLAP tags in `track_tags`, 512-dimension embeddings.
 - **Spotify**: the shapes of the 2026 API (`/playlists/{id}/items` with an `item` field, `/me/library`) are covered by the fake and the tests. Sampling real payloads (`backend/scripts/sample_payloads.py` → `docs/samples/spotify/`) runs after the OAuth consent (H2). If needed fields turn up, they're added with migration `003`.
+
+## Manual YouTube sources (v10)
+
+`track_manual_audio_sources` holds the active per-track YouTube override (video ID,
+previewed title and UTC selection time). Sync leaves it in place. The worker snapshots
+the selection when it claims a run and uses it on automatic backoff retries. Selecting,
+replacing, retrying or removing a source queues a new run ID so a superseded worker
+cannot write results. Removing the override queues the usual automatic search.
+
+`track_audio_features.source_mode` records which selection method produced the
+stored features. Existing features default to `automatic`. The ID, title and
+`analyzed_at` on those features describe the last successful analysis, which
+remains available while a new attempt is queued or if it fails.
