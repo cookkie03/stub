@@ -188,3 +188,15 @@
 .filters-foot .cta { margin-top: 0; }
 
 .tt, .similar { grid-template-columns: minmax(0, 1fr); }
+
+.audio-source { margin-top: 16px; }
+.audio-source p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.audio-source p strong { display: block; }
+.source-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.audio-source form .fgroup { margin: 0 0 10px; }
+.audio-source .state { margin: 8px 0 0; }
+.source-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.source-comparison > div { display: grid; align-content: start; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.source-comparison img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; }
+.source-comparison span:last-child { color: var(--muted); font-size: 13px; }
+.source-warnings { padding-inline-start: 20px; margin: 0 0 10px; }

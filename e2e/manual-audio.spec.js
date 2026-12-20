@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test'
+
+const csrf = { 'X-Curator-CSRF': '1' }
+
+for (const width of [1440, 390]) {
+  test(`Library previews and analyzes a manual YouTube source at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.route('https://img.example/**', route => route.fulfill({ status: 204 }))
+    await page.goto('/__e2e/login')
+    expect((await page.request.post('/api/sync', { headers: csrf })).ok()).toBeTruthy()
+    const title = width === 390 ? 'Inbox Song 12' : 'Inbox Song 11'
+    const { tracks } = await (await page.request.get(`/api/tracks?q=${encodeURIComponent(title)}`)).json()
+    const track = tracks.find(track => track.title === title)
+    expect(track).toBeDefined()
+    const fixture = async action => {
+      expect((await page.request.post(`/__e2e/audio-source/${track.id}/${action}`, { headers: csrf })).ok()).toBeTruthy()
+    }
+    await fixture(width === 390 ? 'failed' : 'unmatched')
+    await page.goto('/#library')
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(title)
+    await page.getByRole('grid', { name: 'Tracks' }).getByText(title, { exact: true }).click()
+    const detail = page.getByRole(width === 390 ? 'dialog' : 'complementary', { name: 'Track detail' })
+    const source = detail.getByRole('region', { name: 'YouTube audio source' })
+    const state = detail.getByRole('status')
+    await expect(state).toHaveText(width === 390 ? 'Failed' : 'Not found')
+
+    const link = source.getByRole('textbox', { name: 'YouTube link or video ID' })
+    const check = source.getByRole('button', { name: 'Check video' })
+    const open = source.getByRole('button', { name: 'Retry with YouTube link' })
+    await open.click()
+    await link.fill('https://example.com/watch?v=abcdefghijk')
+    await check.click()
+    await expect(source.getByRole('alert')).toContainText('Enter a YouTube')
+    await link.fill('unavailable')
+    await check.click()
+    await expect(source.getByRole('alert')).toContainText('YouTube could not open this video')
+
+    await link.fill('https://youtu.be/abcdefghijk')
+    await link.press('Enter')
+    await expect(source.getByText('Fixture recording abcdefghijk')).toBeVisible()
+    await expect(source.getByText('Fixture channel', { exact: false })).toBeVisible()
+    await expect(source.getByText('The video title may differ', { exact: false })).toBeVisible()
+    await source.getByRole('button', { name: 'Cancel' }).click()
+    await expect(open).toBeVisible()
+    expect((await (await page.request.get(`/api/tracks/${track.id}`)).json()).track.manual_video_id).toBeNull()
+
+    await open.click()
+    await link.fill('abcdefghijk')
+    await check.click()
+    await source.getByRole('button', { name: 'Use this video' }).click()
+    await expect(state).toHaveText('Queued')
+    await fixture('claim')
+    await expect(state).toHaveText('Analyzing')
+    await fixture('unavailable')
+    await expect(state).toContainText('YouTube could not open this video')
+    await source.getByRole('button', { name: 'Retry analysis' }).click()
+    await expect(state).toHaveText('Queued')
+    await fixture('claim')
+    await fixture('finish')
+    await expect(state).toContainText('Analyzed source (manual)')
+    await expect(detail.locator('.fig').first()).toHaveText(/\d+\.\d+BPM/)
+    await expect(detail.locator('.chips').nth(1).locator('.chip').first()).toBeVisible()
+
+    await source.getByRole('button', { name: 'Replace YouTube link' }).click()
+    await link.fill('zYXwvUTsrQp')
+    await check.click()
+    await source.getByRole('button', { name: 'Use this video' }).click()
+    await expect(source.getByText('Fixture recording zYXwvUTsrQp')).toBeVisible()
+    await expect(state).toContainText('Last analyzed source (manual)')
+    await source.getByRole('button', { name: 'Remove manual link' }).click()
+    await source.getByRole('button', { name: 'Use automatic matching' }).click()
+    await expect(source.getByRole('button', { name: 'Add YouTube link' })).toBeVisible()
+    await fixture('claim')
+    await fixture('finish')
+    await expect(state).toContainText('Analyzed source (automatic)')
+  })
+}
