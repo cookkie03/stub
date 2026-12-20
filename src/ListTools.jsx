@@ -64,10 +64,12 @@ export function useListView(id, items, { sorts, defaultSort, filters = {}, text 
     const get = sorts[sort]?.get
     if (get) {
       const sign = dir === 'desc' ? -1 : 1
+      const { tieBreak } = sorts[sort]
       out = [...out].sort((a, b) => {
         const va = get(a), vb = get(b)
         const empty = va === null || va === undefined || va === '' || vb === null || vb === undefined || vb === ''
-        return empty ? compare(va, vb) : sign * compare(va, vb) // empty values stay last in both directions
+        const order = empty ? compare(va, vb) : sign * compare(va, vb) // empty values stay last in both directions
+        return order || tieBreak?.(a, b) || 0
       })
     }
     return out

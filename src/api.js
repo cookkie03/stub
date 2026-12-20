@@ -7,11 +7,11 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, signal } = {}) {
   const headers = { Accept: 'application/json' }
   if (method !== 'GET') headers['X-Curator-CSRF'] = '1'
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' })
+  const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', signal })
   const text = await response.text()
   const data = text ? safeJson(text) : null
   if (!response.ok) throw new ApiError(response.status, data?.detail || text)
