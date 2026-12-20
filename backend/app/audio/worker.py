@@ -24,7 +24,7 @@ _last_start = 0.0
 
 
 def _child(conn) -> None:
-    from . import analyzer
+    from . import analyzer, streamer
 
     while True:
         job = conn.recv()
@@ -36,8 +36,11 @@ def _child(conn) -> None:
         _child.warm = True
         try:
             result = analyzer.analyze(job["track"], job["vocabulary"])
+        except streamer.ManualVideoError as error:
+            result = {"status": "failed", "error": str(error)}
         except Exception as error:
-            result = {"status": "failed", "error": f"{type(error).__name__}: {error}"[:500]}
+            message = "Audio analysis failed. Try again." if job["track"].get("manual_video_id") else f"{type(error).__name__}: {error}"[:500]
+            result = {"status": "failed", "error": message}
         result["peak_rss_mb"] = analyzer.peak_rss_mb()
         conn.send(result)
 
@@ -91,9 +94,12 @@ def _prepare_text_cache(vocabulary: list[dict]) -> None:
 
 def next_job(database: Database) -> dict | None:
     with database.session() as db:
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
-            """SELECT r.id, r.track_id, r.attempts, t.title, t.artists_json, t.duration_ms, t.isrc
+            """SELECT r.id, r.track_id, r.attempts, t.title, t.artists_json, t.duration_ms, t.isrc,
+                      m.video_id AS manual_video_id, m.title AS manual_video_title
                FROM audio_analysis_runs r JOIN tracks t ON t.id = r.track_id
+               LEFT JOIN track_manual_audio_sources m ON m.track_id = t.id
                WHERE r.status = 'queued' OR (r.status = 'failed' AND r.next_attempt_at IS NOT NULL AND r.next_attempt_at <= ?)
                ORDER BY r.priority DESC, r.created_at LIMIT 1""", (now(),)).fetchone()
         if not row:
@@ -102,7 +108,9 @@ def next_job(database: Database) -> dict | None:
         vocabulary = [dict(r) for r in db.execute("SELECT tag_name, category, prompt FROM tag_vocabulary WHERE enabled=1 ORDER BY tag_name")]
     artists = [a["name"] for a in json.loads(row["artists_json"] or "[]")]
     return {"run_id": row["id"], "attempts": row["attempts"] + 1,
-            "track": {"id": row["track_id"], "title": row["title"], "artists": artists, "duration_ms": row["duration_ms"], "isrc": row["isrc"]},
+            "track": {"id": row["track_id"], "title": row["title"], "artists": artists,
+                      "duration_ms": row["duration_ms"], "isrc": row["isrc"], "manual_video_id": row["manual_video_id"],
+                      "manual_video_title": row["manual_video_title"]},
             "vocabulary": vocabulary}
 
 
@@ -114,17 +122,22 @@ def store(database: Database, job: dict, result: dict) -> str:
     track_id, run_id, stamp = job["track"]["id"], job["run_id"], now()
     status = result.get("status", "failed")
     with database.session() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM audio_analysis_runs WHERE id=? AND status='streaming' AND attempts=?",
+                          (run_id, job["attempts"])).fetchone():
+            return "superseded"
         if status == "analyzed":
             f = result["features"]
             db.execute(
                 """INSERT OR REPLACE INTO track_audio_features(track_id, bpm, bpm_confidence, musical_key, scale, camelot_key,
                      key_strength, loudness_lufs, loudness_range_lra, danceability, instrumentalness, genres_json, moods_json,
-                     source_video_id, source_title, analyzer_version, analyzed_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     source_video_id, source_title, analyzer_version, analyzed_at, source_mode)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (track_id, f["bpm"], f["bpm_confidence"], f["musical_key"], f["scale"], f["camelot_key"], f["key_strength"],
                  f["loudness_lufs"], f["loudness_range_lra"], result.get("danceability", f.get("danceability_dfa")),
                  result.get("instrumentalness"), json.dumps(result.get("genres", [])), json.dumps(result.get("moods", {})),
-                 result.get("video_id"), result.get("video_title"), result.get("analyzer_version", "test"), stamp))
+                 result.get("video_id"), result.get("video_title"), result.get("analyzer_version", "test"), stamp,
+                 "manual" if job["track"].get("manual_video_id") else "automatic"))
             db.execute("DELETE FROM track_tags WHERE track_id=? AND is_manual=0", (track_id,))
             tags = [(t["tag"], t["category"], t["confidence"], "clap_zero_shot") for t in result.get("clap_tags", [])]
             tags += [(_genre_tag(g["label"]), "genre", g["score"], "essentia_effnet") for g in result.get("genres", []) if g["score"] >= 0.1]
@@ -137,11 +150,13 @@ def store(database: Database, job: dict, result: dict) -> str:
             db.executemany(
                 "INSERT OR IGNORE INTO track_tags(track_id, tag_name, category, confidence, model_source, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 [(track_id, n, c, conf, src, stamp) for n, c, conf, src in tags])
-            if result.get("embedding"):
-                from ..matching import EMBEDDING_MODEL
+            from ..matching import EMBEDDING_MODEL
 
+            if result.get("embedding"):
                 db.execute("INSERT OR REPLACE INTO track_embeddings VALUES (?, ?, ?, ?, ?)",
                            (track_id, EMBEDDING_MODEL, result["embedding_dim"], result["embedding"], stamp))
+            else:
+                db.execute("DELETE FROM track_embeddings WHERE track_id=? AND model_name=?", (track_id, EMBEDDING_MODEL))
             db.execute("UPDATE tracks SET ytdlp_video_id=?, updated_at=? WHERE id=?", (result.get("video_id"), stamp, track_id))
             next_at = None
         elif status == "unmatched":

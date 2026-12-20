@@ -231,8 +231,9 @@ def _is_audio(path: str) -> bool:
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
-def test_zero_storage_end_to_end(database, settings, tmp_path, monkeypatch):
-    """A full worker run (search → resolve → ffmpeg range-seek → analysis → DB) leaves no audio on any disk."""
+@pytest.mark.parametrize("manual", [False, True], ids=["automatic", "manual"])
+def test_zero_storage_end_to_end(database, settings, tmp_path, monkeypatch, manual):
+    """Both source modes use FFmpeg range seeks and leave no audio on disk."""
     signal = 0.6 * click_track(124.0, seconds=200.0) + 0.3 * a_minor_groove(seconds=200.0)
     _WavHandler.payload = wav_bytes(signal.astype(np.float32))
     server = ThreadingHTTPServer(("127.0.0.1", 0), _WavHandler)
@@ -242,8 +243,18 @@ def test_zero_storage_end_to_end(database, settings, tmp_path, monkeypatch):
     private_tmp = tmp_path / "tmpdir"
     private_tmp.mkdir()
     monkeypatch.setenv("TMPDIR", str(private_tmp))
-    monkeypatch.setattr(streamer, "search", lambda q, limit=6: [cand("Avicii - Levels", duration=200, channel="Avicii - Topic")])
-    monkeypatch.setattr(streamer, "resolve", lambda vid: (url, {"User-Agent": "test"}, 200.0))
+    video_id = "abcdefghijk"
+    if manual:
+        def unexpected(*args):
+            pytest.fail("manual source used automatic search")
+
+        monkeypatch.setattr(streamer, "search", unexpected)
+        monkeypatch.setattr(streamer, "_youtube_info",
+                            lambda vid: {"id": video_id, "title": "Avicii - Levels", "duration": 200,
+                                         "url": url, "http_headers": {"User-Agent": "test"}, "acodec": "pcm_f32le"})
+    else:
+        monkeypatch.setattr(streamer, "search", lambda q, limit=6: [cand("Avicii - Levels", duration=200, channel="Avicii - Topic")])
+        monkeypatch.setattr(streamer, "resolve", lambda vid: (url, {"User-Agent": "test"}, 200.0))
     ffmpeg_calls = []
     real_run = streamer._run
     monkeypatch.setattr(streamer, "_run", lambda args, *a, **k: ffmpeg_calls.append(args) or real_run(args, *a, **k))
@@ -254,6 +265,9 @@ def test_zero_storage_end_to_end(database, settings, tmp_path, monkeypatch):
     roots = [settings.data_dir, Path("/tmp"), Path("/dev/shm"), private_tmp]
     before = _snapshot(*roots)
     seed_track(database)
+    if manual:
+        with database.session() as db:
+            db.execute("INSERT INTO track_manual_audio_sources VALUES ('t1', ?, 'Avicii - Levels', ?)", (video_id, now()))
     seen = {}
 
     def runner(job):
