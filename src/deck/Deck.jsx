@@ -262,7 +262,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     </div>
 
     {current && !upLearned ? <p className="up-hint" aria-hidden="true"><IconUp size={16} /> Drag up for another Target</p> : null}
-    <div className="thumbs" role="toolbar" aria-label="Decisione">
+    <div className="thumbs" role="toolbar" aria-label="Decision">
       <button type="button" className="tb small" onClick={undo} disabled={!history.length} aria-label="Undo last decision (U)"><IconRewind size={20} /></button>
       <button type="button" className="tb reject" onClick={() => decide('rejected')} disabled={!current} aria-label="Reject (←)"><IconX size={28} /></button>
       <button type="button" className="tb approve" onClick={() => decide('approved')} disabled={!current}
