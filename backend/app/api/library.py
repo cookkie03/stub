@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from typing import Literal
+from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
@@ -14,6 +14,7 @@ from .. import proposals as proposals_mod
 from .. import sync as sync_mod
 from ..db import now
 from ..matching import EMBEDDING_MODEL
+from ..track_query import ADDED_AT, BASE, CURATION, TrackQuery, order_by
 from .deps import active_user_id, client_of, db_of
 
 router = APIRouter(prefix="/api")
@@ -346,57 +347,30 @@ def conflicts(request: Request, limit: int = 100) -> dict:
     return {"conflicts": [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]}
 
 
-SORTS = {"title": ("t.title COLLATE NOCASE", "asc"), "artists": ("t.artists COLLATE NOCASE", "asc"), "bpm": ("f.bpm", "asc"),
-         "camelot": ("f.camelot_key", "asc"), "added": ("t.created_at", "desc"), "loudness": ("f.loudness_lufs", "asc"),
-         "duration": ("t.duration_ms", "asc"), "analysis": ("r.status", "asc")}
-
-
 @router.get("/tracks")
-def tracks(request: Request, q: str = "", bpm_min: float | None = None, bpm_max: float | None = None,
-           camelot: str | None = None, tag: str | None = None, role: str | None = None, playlist: int | None = None,
-           analysis: str | None = None, sort: str = "title", dir: str | None = None,
-           limit: int = Query(100, le=500), offset: int = 0) -> dict:
+def tracks(query: Annotated[TrackQuery, Query()], request: Request) -> dict:
     uid = active_user_id(request)
-    where = ["EXISTS (SELECT 1 FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id WHERE i.track_id=t.id AND p.spotify_user_id=?"
-             + (" AND p.role=?" if role else "") + (" AND p.id=?" if playlist else "") + ")"]
-    params: list = [uid] + ([role] if role else []) + ([playlist] if playlist else [])
-    if q:
-        where.append("(t.title LIKE ? OR t.artists LIKE ? OR t.album_name LIKE ?)")
-        params += [f"%{q}%"] * 3
-    if bpm_min is not None:
-        where.append("f.bpm >= ?")
-        params.append(bpm_min)
-    if bpm_max is not None:
-        where.append("f.bpm <= ?")
-        params.append(bpm_max)
-    if camelot:
-        keys = camelot.split(",")
-        where.append("f.camelot_key IN ({})".format(",".join("?" * len(keys))))
-        params += keys
-    if tag:
-        where.append("EXISTS (SELECT 1 FROM track_tags g WHERE g.track_id=t.id AND g.tag_name=?)")
-        params.append(tag)
-    if analysis:
-        where.append("COALESCE(r.status, 'none') = ?")
-        params.append(analysis)
-    base = """FROM tracks t LEFT JOIN track_audio_features f ON f.track_id=t.id LEFT JOIN audio_analysis_runs r ON r.track_id=t.id
-              WHERE """ + " AND ".join(where)
-    expr, default = SORTS.get(sort, SORTS["title"])
-    order = f"{expr} {'DESC' if (dir or default) == 'desc' else 'ASC'}"
+    where, params = query.where(uid)
+    order, order_params = order_by(uid, (query.sort, query.dir), (query.then, query.then_dir))
     with db_of(request).session() as db:
-        total = db.execute("SELECT COUNT(*) " + base, params).fetchone()[0]
+        total = db.execute(f"SELECT COUNT(*) {BASE} {where}", params).fetchone()[0]
+        # Order first, describe after: a deep page must not pay for the rows before it.
+        page = [r[0] for r in db.execute(f"SELECT t.id {BASE} {where} ORDER BY {order} LIMIT ? OFFSET ?",
+                                         (*params, *order_params, query.limit, query.offset))]
         rows = db.execute(
-            """SELECT t.id, t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
-                      f.bpm, f.camelot_key, f.loudness_lufs, f.danceability, f.instrumentalness, r.status AS analysis_status,
-                      t.ytdlp_video_id IS NOT NULL AS has_snippet,
+            f"""SELECT t.id, t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
+                      f.bpm, f.camelot_key, f.loudness_lufs, f.loudness_range_lra, f.danceability, f.instrumentalness, f.analyzed_at,
+                      r.status AS analysis_status, t.ytdlp_video_id IS NOT NULL AS has_snippet,
+                      {ADDED_AT} AS added_at, {CURATION} AS curation_status,
                       (SELECT group_concat(p.name, ' · ') FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id
                         WHERE i.track_id=t.id AND p.spotify_user_id=?) AS playlists,
                       (SELECT json_group_array(p.id) FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id
                         WHERE i.track_id=t.id AND p.spotify_user_id=? AND p.role='target') AS target_ids_json,
                       (SELECT json_group_array(tag_name) FROM (SELECT tag_name FROM track_tags g WHERE g.track_id=t.id
-                        GROUP BY tag_name ORDER BY MAX(confidence) DESC LIMIT 5)) AS tags_json """
-            + base + f" ORDER BY {order} NULLS LAST, t.id LIMIT ? OFFSET ?", (uid, uid, *params, limit, offset)).fetchall()
-    return {"total": total, "tracks": [_track_row(r) for r in rows]}
+                        GROUP BY tag_name ORDER BY MAX(confidence) DESC LIMIT 5)) AS tags_json
+                {BASE} WHERE t.id IN ({','.join('?' * len(page))})""", (uid, uid, uid, uid, *page)).fetchall()
+    by_id = {r["id"]: r for r in rows}
+    return {"total": total, "tracks": [_track_row(by_id[i]) for i in page]}
 
 
 @router.get("/tracks/{track_id}")
