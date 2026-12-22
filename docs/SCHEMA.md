@@ -9,7 +9,7 @@
 - File: `data/curator.db` in the `curator-data` Docker volume, `0600` permissions (D020).
 - `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout` 30 s; one connection per request (`Database.session()`: commit or rollback).
 - Migrations are applied at startup by `Database.initialize()` in numeric order. `002_migrate_legacy.sql` runs only on a prototype DB (`user_version = 0` with `spotify_tracks`): the legacy tables are renamed `legacy_*`, copied into v1 and kept. Test: `tests/test_migrations.py`.
-- Daily backup with SQLite's backup API into `data/backups/`, keeping 7, `integrity_check` on restore (`backend/app/backup.py`).
+- Daily backup with SQLite's backup API into `data/backups/`, keeping the latest 3, `integrity_check` on restore (`backend/app/backup.py`).
 
 ## Entity map
 
