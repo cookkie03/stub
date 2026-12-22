@@ -1,11 +1,11 @@
-"""Daily SQLite backups with the online backup API (consistent under WAL), 7 kept."""
+"""Daily SQLite backups with the online backup API (consistent under WAL), 3 kept."""
 from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-KEEP = 7
+KEEP = 3
 
 
 def backup(db_path: Path, backup_dir: Path, keep: int = KEEP) -> Path:
