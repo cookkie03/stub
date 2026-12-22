@@ -34,8 +34,9 @@ Captured from the real app running against a fake Spotify library (`node scripts
   can't be edited, so those are copied). Move or copy can be set globally in Settings, per Inbox, and per track on
   the card (K) or in the Apply sheet. A track sitting in several Inboxes is one card. A conflict log records anything
   that changed meanwhile.
-- **Library**: search and filter every track by tempo, Camelot key, tag, role,
-  Target or analysis state; the detail sheet shows figures, playlists and
+- **Library**: search every track, sort by one criterion and then another (BPM, then key), and combine
+  filters: artist, album, genre, mood and other tags, tempo, length, Camelot key, playlist and role,
+  curation and analysis state. Options come from your library, with a count each; the detail sheet shows figures, playlists and
   similar tracks, with the snippet on the artwork.
 - **Settings**: playlist roles (Inbox, Target, Archive), the tag vocabulary,
   syncs, audio analyses and the account.
