@@ -44,9 +44,9 @@ if [ -x "$PY_AUDIO" ]; then
 fi
 run "npm run build 2>&1 | tail -3" 5 || ok=FAIL
 if [ -z "${SKIP_E2E:-}" ]; then run "npx playwright test --reporter=line 2>&1 | tail -6" 8 || ok=FAIL; fi
-run "gh run list --branch prod/v1 --limit 1 --json headSha,conclusion,status,displayTitle --jq '.[0]'" 5
-ci=$(gh run list --branch prod/v1 --limit 1 --json conclusion --jq '.[0].conclusion' 2>/dev/null)
-[ "$ci" = "success" ] || ok="$ok (CI: ${ci:-sconosciuto})"
+run "gh run list --branch main --limit 1 --json headSha,conclusion,status,displayTitle --jq '.[0]'" 5
+ci=$(gh run list --branch main --limit 1 --json conclusion --jq '.[0].conclusion' 2>/dev/null)
+[ "$ci" = "success" ] || ok="$ok (CI: ${ci:-unknown})"
 verdict 1 "$ok"
 
 # 2 ------------------------------------------------------------------------------------------

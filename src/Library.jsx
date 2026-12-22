@@ -7,6 +7,7 @@ import { IconHeadphones, IconSearch, IconSliders, IconX } from './icons.jsx'
 import { PlaylistCover } from './PlaylistCover.jsx'
 import { useMedia } from './useMedia.js'
 import { SortArrow, SortControl, useSortState } from './ListTools.jsx'
+import TrackAudioSource from './TrackAudioSource.jsx'
 
 // The Library: every track, searchable and filterable on the server, virtualised.
 // Phone: rows, a filter sheet, the detail in a sheet. Desktop: columns and a side detail.
@@ -79,14 +80,35 @@ function Figure({ value, unit, label }) {
   return <div className="fig"><b className="num">{value}{unit ? <small>{unit}</small> : null}</b><span>{label}</span></div>
 }
 
-function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOpen, snippetRef }) {
+function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOpen, snippetRef, onAnalysisChange }) {
   const [data, setData] = useState(null)
+  const [checkVersion, setCheckVersion] = useState(0)
+  const receive = useEffectEvent(next => {
+    if (data && (data.track.analysis_status !== next.track.analysis_status ||
+        data.track.analysis_run_id !== next.track.analysis_run_id)) onAnalysisChange()
+    setData(next)
+  })
   useEffect(() => {
-    let live = true
-    setData(null)
-    api(`/api/tracks/${id}`).then(d => { if (live) setData(d) }).catch(err => notify(err.message, 'error'))
-    return () => { live = false }
-  }, [id, notify])
+    const request = new AbortController()
+    let timer
+    async function refresh() {
+      try {
+        const next = await api(`/api/tracks/${encodeURIComponent(id)}`, { signal: request.signal })
+        if (request.signal.aborted) return
+        receive(next)
+        const { analysis_status: status, next_attempt_at: retry } = next.track
+        if (status === 'queued' || status === 'streaming') timer = setTimeout(refresh, 2000)
+        if (status === 'failed' && retry) timer = setTimeout(refresh, Math.max(2000, Date.parse(retry) - Date.now()))
+      } catch (err) {
+        if (!request.signal.aborted) {
+          notify(err.message, 'error')
+          timer = setTimeout(refresh, 5000)
+        }
+      }
+    }
+    refresh()
+    return () => { request.abort(); clearTimeout(timer) }
+  }, [id, notify, checkVersion])
   const t = data?.track
   const snippet = useTrackSnippet(t?.id, !!t?.ytdlp_video_id)
   const listen = useCallback(() => { if (!snippet.toggle()) setEmbedOpen(v => !v) }, [snippet, setEmbedOpen])
@@ -126,11 +148,13 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
       <Figure value={t.camelot_key || '—'} label={t.musical_key ? `${t.musical_key} ${t.scale}` : 'Key'} />
       <Figure value={fmt.lufs(t.loudness_lufs)} unit="LUFS" label="Integrated loudness" />
       <Figure value={fmt.lufs(t.loudness_range_lra)} unit="LU" label="Loudness range" />
-      <Figure value={fmt.pct(t.danceability * 100)} label="Danceability" />
-      <Figure value={fmt.pct(t.instrumentalness * 100)} label="Instrumental" />
+      <Figure value={fmt.pct(t.danceability == null ? null : t.danceability * 100)} label="Danceability" />
+      <Figure value={fmt.pct(t.instrumentalness == null ? null : t.instrumentalness * 100)} label="Instrumental" />
     </div>
-    <p className={`state ${t.analysis_status || 'none'}`}>{STATES[t.analysis_status || 'none']}{t.analysis_error ? ` · ${t.analysis_error}` : ''}
-      {t.source_title ? <span className="faint"> · heard from “{t.source_title}”</span> : null}</p>
+    <p className={`state ${t.analysis_status || 'none'}`} role="status">{STATES[t.analysis_status || 'none']}
+      {t.analysis_error ? ` · ${t.analysis_error}` : ''}
+      {t.source_title && <span className="faint"> · {t.analysis_status === 'analyzed' ? 'Analyzed source' : 'Last analyzed source'} {t.source_mode === 'manual' ? '(manual)' : '(automatic)'} “{t.source_title}”</span>}</p>
+    <TrackAudioSource track={t} onChange={() => setCheckVersion(v => v + 1)} />
 
     <h3>Playlists</h3>
     <div className="chips">
@@ -212,6 +236,8 @@ export default function Library({ notify, syncVersion }) {
   const [playlists, setPlaylists] = useState([])
   const [targets, setTargets] = useState([])
   const [result, setResult] = useState(null)
+  const [analysisVersion, setAnalysisVersion] = useState(0)
+  const onAnalysisChange = useCallback(() => setAnalysisVersion(v => v + 1), [])
   const [selected, setSelected] = useState(0)
   const [openId, setOpenId] = useState(null)
   const [embedOpen, setEmbedOpen] = useState(false)
@@ -259,10 +285,10 @@ export default function Library({ notify, syncVersion }) {
     const pages = Array.from({ length: loadedPages() }, (_, i) => trackPage(query, i * PAGE, request.signal))
     Promise.all(pages).then(([first, ...rest]) => {
       if (request.signal.aborted) return
-      setResult({ query, syncVersion, total: first.total, tracks: [first, ...rest].flatMap(page => page.tracks) })
+      setResult({ query, syncVersion, analysisVersion, total: first.total, tracks: [first, ...rest].flatMap(page => page.tracks) })
     }).catch(err => { if (!request.signal.aborted) notify(err.message, 'error') })
     return () => request.abort()
-  }, [query, syncVersion, notify])
+  }, [query, syncVersion, analysisVersion, notify])
 
   useLayoutEffect(() => {
     viewport.current.scrollTop = 0
@@ -289,14 +315,15 @@ export default function Library({ notify, syncVersion }) {
   const last = Math.min(rows.length, Math.ceil((scrollTop + height) / row) + 8)
   const nearEnd = last >= rows.length - 20
   useEffect(() => {
-    if (!nearEnd || !current || current.syncVersion !== syncVersion || current.tracks.length >= current.total) return undefined
+    if (!nearEnd || !current || current.syncVersion !== syncVersion || current.analysisVersion !== analysisVersion ||
+        current.tracks.length >= current.total) return undefined
     const request = new AbortController()
     trackPage(query, current.tracks.length, request.signal).then(data => {
       if (request.signal.aborted || !data.tracks.length) return
       setResult({ ...current, total: data.total, tracks: [...current.tracks, ...data.tracks] })
     }).catch(err => { if (!request.signal.aborted) notify(err.message, 'error') })
     return () => request.abort()
-  }, [current, nearEnd, notify, query, syncVersion])
+  }, [current, nearEnd, notify, query, syncVersion, analysisVersion])
 
   const reveal = useCallback(i => {
     const el = viewport.current
@@ -311,7 +338,7 @@ export default function Library({ notify, syncVersion }) {
   useEffect(() => {
     if (filtersOpen || (openId && !wide)) return undefined // a sheet owns the keyboard
     const onKey = e => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('.audio-source')) return
       if (typing(e.target)) {
         if (e.key === 'Escape' || e.key === 'Enter') e.target.blur()
         return
@@ -342,7 +369,7 @@ export default function Library({ notify, syncVersion }) {
     f.analysis && ['analysis', STATES[f.analysis], () => set('analysis', '')],
   ].filter(Boolean)
 
-  const detailProps = { hues, onOpen: open, onClose: close, notify, wide, embedOpen, setEmbedOpen, snippetRef }
+  const detailProps = { hues, onOpen: open, onClose: close, notify, wide, embedOpen, setEmbedOpen, snippetRef, onAnalysisChange }
 
   return <div className={`library ${openId && wide ? 'with-detail' : ''}`}>
     <div className="lib-main">
@@ -387,9 +414,9 @@ export default function Library({ notify, syncVersion }) {
       </div>
     </div>
 
-    {wide && openId && <aside className="detail" aria-label="Track detail"><Detail id={openId} {...detailProps} /></aside>}
+    {wide && openId && <aside className="detail" aria-label="Track detail"><Detail key={openId} id={openId} {...detailProps} /></aside>}
     {!wide && <Sheet open={!!openId} onClose={close} label="Track detail" className="detail-sheet">
-      {openId ? <div className="sheet-body"><Detail id={openId} {...detailProps} /></div> : null}
+      {openId ? <div className="sheet-body"><Detail key={openId} id={openId} {...detailProps} /></div> : null}
     </Sheet>}
     <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} label="Filters">
       {done => <Filters f={f} set={set} playlists={playlists} targets={[...targets].sort((a, b) => a.id - b.id)} hues={hues} total={total} sortState={wide ? null : sortState} onClear={() => setF(EMPTY)} onDone={() => done()} />}

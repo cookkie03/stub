@@ -210,13 +210,13 @@ def list_proposals(request: Request, status: str = "pending", source: int | None
             if r["track_id"] not in seen:
                 seen.add(r["track_id"])
                 cards.append(_track_row(r))
-        siblings = _sources(db, uid, [c["track_id"] for c in cards], [c["status"] for c in cards])
+        siblings = _sources(db, uid, [c["track_id"] for c in cards], [c["status"] for c in cards], preferred_source_id=source)
     for card in cards:
         card["sources"] = siblings.get(card["track_id"], [])
     return {"total": total, "proposals": cards}
 
 
-def _sources(db, uid: str, track_ids: list[str], statuses: list[str]) -> dict[str, list[dict]]:
+def _sources(db, uid: str, track_ids: list[str], statuses: list[str], preferred_source_id: int | None = None) -> dict[str, list[dict]]:
     """Every open proposal for these tracks, with whether applying it moves the track out of its Inbox."""
     out: dict[str, list[dict]] = {}
     if not track_ids:
@@ -228,7 +228,9 @@ def _sources(db, uid: str, track_ids: list[str], statuses: list[str]) -> dict[st
             f"""SELECT q.id, q.track_id, q.keep_in_source, p.id AS playlist_id, p.name, p.kind, p.is_owned, p.remove_after_move
                 FROM proposals q JOIN playlists p ON p.id = q.source_playlist_id
                 WHERE q.spotify_user_id=? AND q.track_id IN ({",".join("?" * len(chunk))})
-                  AND q.status IN ({",".join("?" * len(wanted))}) ORDER BY q.id""", (uid, *chunk, *wanted)).fetchall()
+                  AND q.status IN ({",".join("?" * len(wanted))})
+                ORDER BY CASE WHEN p.id=? THEN 0 ELSE 1 END, q.id""",
+            (uid, *chunk, *wanted, preferred_source_id if preferred_source_id is not None else -1)).fetchall()
         for r in rows:
             out.setdefault(r["track_id"], []).append({
                 "proposal_id": r["id"], "playlist_id": r["playlist_id"],
@@ -406,8 +408,11 @@ def track_detail(track_id: str, request: Request) -> dict:
         track = db.execute(
             """SELECT t.*, f.bpm, f.bpm_confidence, f.camelot_key, f.musical_key, f.scale, f.key_strength, f.loudness_lufs,
                       f.loudness_range_lra, f.danceability, f.instrumentalness, f.genres_json, f.moods_json, f.source_video_id,
-                      f.source_title, f.analyzed_at, r.status AS analysis_status, r.error_message AS analysis_error
+                      f.source_title, f.analyzed_at, f.source_mode,
+                      r.id AS analysis_run_id, r.status AS analysis_status, r.error_message AS analysis_error, r.next_attempt_at,
+                      m.video_id AS manual_video_id, m.title AS manual_video_title, m.selected_at AS manual_selected_at
                FROM tracks t LEFT JOIN track_audio_features f ON f.track_id=t.id LEFT JOIN audio_analysis_runs r ON r.track_id=t.id
+               LEFT JOIN track_manual_audio_sources m ON m.track_id=t.id
                WHERE t.id=?""", (track_id,)).fetchone()
         if not track:
             raise HTTPException(404, "Track not found")

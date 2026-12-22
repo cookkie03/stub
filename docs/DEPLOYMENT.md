@@ -55,7 +55,7 @@ Optional overrides, all in an optional `.env` (see `.env.example`): `SPOTIFY_CLI
 | Spotify samples (M2) | `docker compose exec curator python backend/scripts/sample_payloads.py` → copy `docs/samples/spotify/` |
 | Matching evaluation on real data | `docker compose exec curator python backend/scripts/eval_matching.py --db /app/data/curator.db --out /app/data/eval` |
 
-Automatic backup every day at 04:00 into `data/backups/`, keeping 7.
+Automatic backup every day at 04:00 into `data/backups/`, keeping the latest 3.
 
 For each release, update the release ID, date and user-facing notes in `src/ReleaseBanner.jsx`. Stub displays
 the new changelog in the app until the user dismisses that release in their browser.
