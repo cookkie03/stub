@@ -13,9 +13,9 @@ def test_backup_rotation_and_restore(tmp_path):
     database.initialize()
     with database.session() as db:
         db.execute("INSERT INTO tag_vocabulary(tag_name, category, prompt) VALUES ('keepme', 'custom', 'x')")
-    for _ in range(9):
+    for _ in range(5):
         made = backup.backup(db_path, tmp_path / "backups")
-    assert len(list((tmp_path / "backups").glob("curator-*.db"))) == 7
+    assert len(list((tmp_path / "backups").glob("curator-*.db"))) == backup.KEEP == 3
     assert backup.latest(tmp_path / "backups") == made
     assert oct(made.stat().st_mode & 0o777) == "0o600"
     with database.session() as db:
