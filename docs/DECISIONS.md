@@ -295,3 +295,15 @@ mobile sheets scroll independently of the track list. The filter heading takes f
 **Measured** on a synthetic library of 20,000 tracks and 140,000 tags: 150–230 ms for a page in any order, deep pages
 included, about 500 ms with 500 artists chosen, 110–310 ms per facet. An extra tag index saved roughly 100 ms on the tag facets
 only, so there is no migration.
+
+## D049 — The ranking is measured per Target, against the Targets that are wrong
+
+**Context**: the gate of D023/D035 counts a hit when the first Target is any of the ones a track belongs to. The real library
+now has a Target holding 84% of the sampled recordings, so always answering that one scores 84% top-1, above the engine (71%).
+Held-out tracks also leaked through twins: the same ISRC under another Spotify id stayed in the profiles.
+**Decision**: rankings are compared with macro hit@1, hit@3 and MRR (`backend/scripts/matching_pairs.py`): each right Target is
+ranked against the wrong ones only, and the result is averaged per Target first. A held-out recording is hidden with all its
+twins. Differences come with a bootstrap interval over recordings. The old top-1/top-3 stay in the reports for continuity and
+as the synthetic regression gate. Reports on real data label Targets `T01`, `T02`…, never by name.
+**Consequence**: the engine's baseline is macro hit@1 56.8%, hit@3 79.1%, MRR 0.697 (`docs/eval/matching-and-mood-2026-12-22.md`).
+There are no human mood labels: `backend/scripts/mood_annotation.py` collects them, outside the repository.
