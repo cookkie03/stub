@@ -98,6 +98,7 @@ class FakeSpotify:
         self.faults: list[dict] = []
         self.calls: list[tuple[str, str]] = []
         self.writes: list[tuple[str, str, object]] = []
+        self.delete_bodies: list[dict] = []
         self.page_limit_cap = 50
         self.after_write = None  # callable(method, path, payload) run after a successful write
         self._clock = 0
@@ -152,6 +153,22 @@ class FakeSpotify:
 
     def expire_code(self, code: str) -> None:
         self.codes[code]["used"] = True
+
+    def _known_track(self, track_id: str) -> dict:
+        for p in self.playlists.values():
+            for e in p.items:
+                if e["track"]["id"] == track_id:
+                    return e["track"]
+        return make_track(track_id)
+
+    def add_local(self, playlist_id: str, position: int | None = None) -> None:
+        """A local file: it takes a real position in the playlist and has no Spotify ID."""
+        playlist = self.playlists[playlist_id]
+        track = {"id": None, "name": "Local file", "uri": "spotify:local:::Local+file:200", "is_local": True, "type": "track",
+                 "artists": [], "album": {}}
+        entry = {"added_at": self.tick(), "track": track, "local": True}
+        playlist.items.insert(len(playlist.items) if position is None else position, entry)
+        playlist.version += 1
 
     def playlist_track_ids(self, playlist_id: str) -> list[str]:
         return [e["track"]["id"] for e in self.playlists[playlist_id].items]
@@ -274,7 +291,7 @@ class FakeSpotify:
                 return _Response(200, self._playlist_json(playlist))
             if len(parts) == 3 and parts[2] == "items":
                 if method == "GET":
-                    entries = [{"added_at": e["added_at"], "is_local": False, "item": e["track"],
+                    entries = [{"added_at": e["added_at"], "is_local": bool(e.get("local")), "item": e["track"],
                                 "added_by": {"id": e.get("added_by", playlist.owner_id), "type": "user"}} for e in playlist.items]
                     return _Response(200, self._page(entries, query, f"/v1/playlists/{playlist.id}/items"))
                 if playlist.owner_id != self.user_id and not playlist.collaborative:
@@ -283,9 +300,14 @@ class FakeSpotify:
                     uris = payload.get("uris", [])
                     if len(uris) > 100:
                         self._raise(request, 400, {"error": {"status": 400, "message": "Too many ids"}})
-                    for uri in uris:
+                    at = payload.get("position")
+                    for n, uri in enumerate(uris):
                         track_id = uri.rsplit(":", 1)[-1]
-                        playlist.items.append({"added_at": self.tick(), "track": make_track(track_id)})
+                        entry = {"added_at": self.tick(), "track": self._known_track(track_id), "added_by": self.user_id}
+                        if at is None:
+                            playlist.items.append(entry)
+                        else:
+                            playlist.items.insert(min(at + n, len(playlist.items)), entry)
                     playlist.version += 1
                     self.writes.append((method, path, uris))
                     snapshot = playlist.snapshot_id
@@ -299,5 +321,6 @@ class FakeSpotify:
                     playlist.items = [e for e in playlist.items if e["track"]["uri"] not in uris]
                     playlist.version += 1
                     self.writes.append((method, path, sorted(uris)))
+                    self.delete_bodies.append(payload)
                     return _Response(200, {"snapshot_id": playlist.snapshot_id})
         self._raise(request, 404, {"error": {"status": 404, "message": f"no route {method} {path}"}})
