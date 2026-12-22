@@ -265,6 +265,16 @@ def test_one_card_per_track_and_one_decision_moves_it_out_of_every_inbox(logged_
     assert "dup" not in fake.playlist_track_ids("inbox") and fake.playlist_track_ids("inbox2") == []
 
 
+def test_filtered_inbox_comes_first_in_the_card_sources(logged_in, fake):
+    """#20: filtering by an Inbox names that Inbox first, and still lists the others."""
+    _two_inboxes(logged_in, fake)
+    ids = {p["name"]: p["id"] for p in logged_in.get("/api/playlists").json()["playlists"]}
+    for first, other in (("Inbox", "Second inbox"), ("Second inbox", "Inbox")):
+        cards = logged_in.get("/api/proposals", params={"source": ids[first]}).json()["proposals"]
+        dup = next(c for c in cards if c["track_id"] == "dup")
+        assert [s["name"] for s in dup["sources"]] == [first, other]
+
+
 def test_per_track_copy_keeps_it_in_the_inbox(logged_in, fake):
     _two_inboxes(logged_in, fake)
     solo = next(c for c in logged_in.get("/api/proposals").json()["proposals"] if c["track_id"] == "solo")

@@ -8,12 +8,14 @@ to disk, not even to /tmp.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
 import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 
@@ -25,6 +27,7 @@ WINDOW_POSITIONS = (0.20, 0.50, 0.75)
 DURATION_TOLERANCE = 7.0
 MIN_SCORE = 0.55
 TIMEOUT = 90
+VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 UNWANTED = ("cover", "live", "karaoke", "nightcore", "sped up", "slowed", "8d", "reverb", "remix", "bootleg",
             "mashup", "instrumental", "acoustic", "piano version", "1 hour", "loop", "reaction", "tutorial",
             "extended", "edit", "rework", "vip", "tiktok", "concert", "festival", "set")
@@ -34,6 +37,14 @@ NOISE = {"official", "audio", "video", "music", "lyrics", "lyric", "hd", "hq", "
 
 class StreamError(Exception):
     pass
+
+
+class StreamTimeout(StreamError):
+    pass
+
+
+class ManualVideoError(StreamError):
+    """A message safe to display when a selected source cannot be used."""
 
 
 @dataclass
@@ -82,7 +93,7 @@ def _run(args: list[str], timeout: float, binary: bool = False) -> bytes | str:
     try:
         done = subprocess.run(args, capture_output=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as error:
-        raise StreamError(f"timeout: {args[0]}") from error
+        raise StreamTimeout(f"timeout: {args[0]}") from error
     if done.returncode != 0:
         raise StreamError(f"{os.path.basename(args[0])} exit {done.returncode}: {done.stderr.decode(errors='ignore')[-300:]}")
     return done.stdout if binary else done.stdout.decode()
@@ -109,11 +120,51 @@ def find_match(title: str, artists: list[str], duration_ms: int | None, isrc: st
     return best
 
 
+def youtube_video_id(value: str) -> str:
+    value = value.strip()
+    if VIDEO_ID.fullmatch(value):
+        return value
+    try:
+        url = urlsplit(value)
+        if url.scheme in {"http", "https"} and not any(c.isspace() or ord(c) < 32 for c in value):
+            host = url.netloc.lower()
+            if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"} and url.path == "/watch":
+                ids = parse_qs(url.query, keep_blank_values=True).get("v", [])
+                if len(ids) == 1 and VIDEO_ID.fullmatch(ids[0]):
+                    return ids[0]
+            if host == "youtu.be" and VIDEO_ID.fullmatch(url.path[1:]):
+                return url.path[1:]
+    except ValueError:
+        pass
+    raise ManualVideoError("Enter a YouTube watch link, youtu.be link, or 11-character video ID.")
+
+
+def _youtube_info(video_id: str) -> dict:
+    out = _run([YTDLP, "-j", "--simulate", "-f", "bestaudio/best", "--no-cache-dir", "--no-warnings",
+                "--ignore-config", "--no-playlist",
+                f"https://www.youtube.com/watch?v={video_id}"], TIMEOUT / 2)
+    return json.loads(out.strip().splitlines()[-1])
+
+
+def manual_video_info(video_id: str) -> dict:
+    if not VIDEO_ID.fullmatch(video_id):
+        raise ManualVideoError("The saved YouTube video ID is invalid.")
+    try:
+        info = _youtube_info(video_id)
+        duration = float(info.get("duration") or 0)
+    except StreamTimeout:
+        raise ManualVideoError("YouTube took too long to respond. Try again.") from None
+    except (StreamError, OSError, ValueError, TypeError, IndexError, AttributeError):
+        raise ManualVideoError("YouTube could not open this video. It may be private, removed, or unavailable.") from None
+    if (info.get("id") != video_id or not info.get("url") or info.get("acodec") in (None, "none")
+            or info.get("is_live") or not math.isfinite(duration) or duration < 5):
+        raise ManualVideoError("This video has no playable audio of at least five seconds.")
+    return info
+
+
 def resolve(video_id: str) -> tuple[str, dict, float]:
     """Media URL, HTTP headers and duration for the best audio-only format. No download."""
-    out = _run([YTDLP, "-j", "-f", "bestaudio/best", "--no-cache-dir", "--no-warnings", "--ignore-config", "--no-playlist",
-                f"https://www.youtube.com/watch?v={video_id}"], TIMEOUT / 2)
-    info = json.loads(out.strip().splitlines()[-1])
+    info = _youtube_info(video_id)
     if not info.get("url"):
         raise StreamError("nessun URL audio")
     return info["url"], info.get("http_headers") or {}, float(info.get("duration") or 0)

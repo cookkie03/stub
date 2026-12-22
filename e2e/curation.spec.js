@@ -520,6 +520,7 @@ test('deck: move or copy per track, on the card and before applying (D042)', asy
   await page.keyboard.press('ArrowRight')
   await page.locator('.stubs').click()
   const sheet = page.getByRole('dialog', { name: 'Apply on Spotify' })
+  await expect(sheet.locator('.claim-items summary').first()).toBeVisible()  // .all() does not wait for the preview to load
   for (const summary of await sheet.locator('.claim-items summary').all()) await summary.click()
   const row = sheet.locator('.claim-items li', { hasText: title.trim() })
   await expect(row.locator('.toggle-from')).toContainText('Stays in')
