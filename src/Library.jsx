@@ -4,34 +4,25 @@ import { hueMap } from './deck/hues.js'
 import Sheet from './deck/Sheet.jsx'
 import { useTrackSnippet } from './deck/useSnippet.js'
 import { IconHeadphones, IconSearch, IconSliders, IconX } from './icons.jsx'
-import { PlaylistCover } from './PlaylistCover.jsx'
-import { useMedia } from './useMedia.js'
-import { SortArrow, SortControl, useSortState } from './ListTools.jsx'
+import LibraryFilters from './LibraryFilters.jsx'
+import { activeFilters, EMPTY, filterParams, sane, SORTS, STATES } from './libraryQuery.js'
+import { SortArrow, usePersisted, useSortState } from './ListTools.jsx'
 import TrackAudioSource from './TrackAudioSource.jsx'
+import { useMedia } from './useMedia.js'
 
-// The Library: every track, searchable and filterable on the server, virtualised.
-// Phone: rows, a filter sheet, the detail in a sheet. Desktop: columns and a side detail.
+// The Library: every track, searched, filtered and sorted on the server, virtualised.
+// Phone: rows, a sort and filter sheet, the detail in a sheet. Desktop: columns and a side detail.
 // Keys: / search · F filters · ↑/↓ move · Enter open · Space snippet · Esc close.
 
 const PAGE = 200
 const WIDE = '(min-width: 1000px)'
-const SORTS = {
-  title: { label: 'Title' }, artists: { label: 'Artist' }, bpm: { label: 'BPM' }, camelot: { label: 'Key' },
-  loudness: { label: 'LUFS' }, duration: { label: 'Duration' }, added: { label: 'Recently added', dir: 'desc' }, analysis: { label: 'Analysis' },
-}
-const COLUMNS = [['title', 'Track'], ['bpm', 'BPM'], ['camelot', 'Key'], ['loudness', 'LUFS'], [null, 'Tags'], ['analysis', 'Analysis']]
-const STATES = { analyzed: 'Analyzed', queued: 'Queued', streaming: 'Analyzing', failed: 'Failed', unmatched: 'Not found', none: 'Not queued' }
-const ROLES = [['', 'All'], ['target', 'Targets'], ['intake', 'Inboxes'], ['archive', 'Archive']]
-const EMPTY = { bpmMin: '', bpmMax: '', camelot: '', tag: '', role: '', analysis: '', playlist: '' }
+const column4 = sort => (SORTS[sort].show ? sort : 'loudness') // the figure column follows an order that has no column of its own
+const columns = sort => [['title', 'Track'], ['bpm', 'BPM'], ['camelot', 'Key'], [column4(sort), SORTS[column4(sort)].head], [null, 'Tags'], ['analysis', 'Analysis']]
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 // Essentia's beat confidence runs 0–5; say what it means instead of printing it.
 const beatWord = c => (c >= 3 ? 'steady beat' : c >= 1.5 ? 'fairly steady' : 'loose beat')
 const playlistName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 const EMPTY_ROWS = []
-
-function focusFilterHeading(el) {
-  if (el) requestAnimationFrame(() => { if (el.isConnected) el.focus({ preventScroll: true }) })
-}
 
 function trackPage(query, offset, signal) {
   return api(`/api/tracks?${query}&offset=${offset}`, { signal })
@@ -53,24 +44,26 @@ function Bands({ ids, hues, byId }) {
   </span>
 }
 
-function Row({ t, i, on, wide, hues, byId, onOpen, style }) {
+function Row({ t, i, on, wide, sort, hues, byId, onOpen, style }) {
   const analyzed = t.analysis_status === 'analyzed'
+  const { show, unit } = SORTS[sort]
   return <div role="row" aria-selected={on} className={`trow ${on ? 'on' : ''}`} style={style} onClick={() => onOpen(i)}>
     <span role="gridcell" className="cell-track">
       {t.album_artwork_url ? <img src={t.album_artwork_url} alt="" loading="lazy" /> : <span className="ph" />}
       <span className="tt">
         <b>{t.title}</b>
-        <span className="sub"><span className="who">{t.artists}</span><Bands ids={t.target_ids} hues={hues} byId={byId} /></span>
+        <span className="sub"><span className="who">{t.artists}{sort === 'album' && t.album_name ? ` · ${t.album_name}` : ''}</span><Bands ids={t.target_ids} hues={hues} byId={byId} /></span>
       </span>
     </span>
     {wide ? <>
       <span role="gridcell" className="num">{fmt.bpm(t.bpm)}</span>
       <span role="gridcell" className="num">{t.camelot_key || '—'}</span>
-      <span role="gridcell" className="num muted">{fmt.lufs(t.loudness_lufs)}</span>
+      <span role="gridcell" className={`num ${show ? '' : 'muted'}`}>{SORTS[column4(sort)].show(t)}</span>
       <span role="gridcell" className="tagline">{(t.tags || []).join(' · ')}</span>
       <span role="gridcell" className={`state ${t.analysis_status || 'none'}`}>{analyzed ? <span className="faint" aria-label="Analyzed">—</span> : STATES[t.analysis_status || 'none']}</span>
     </> : <span role="gridcell" className="cell-figs">
-      {analyzed ? <><span className="num">{fmt.bpm(t.bpm)}<small>BPM</small></span><span className="num">{t.camelot_key || '—'}</span></>
+      {show ? <span className="num">{show(t)}{unit ? <small>{unit}</small> : null}</span>
+        : analyzed ? <><span className="num">{fmt.bpm(t.bpm)}<small>BPM</small></span><span className="num">{t.camelot_key || '—'}</span></>
         : <span className={`state ${t.analysis_status || 'none'}`}>{STATES[t.analysis_status || 'none']}</span>}
     </span>}
   </div>
@@ -175,67 +168,41 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
   </div>
 }
 
-function Filters({ f, set, playlists, targets, hues, total, onClear, onDone, sortState }) {
-  const targetIds = new Set(targets.map(t => String(t.id)))
-  const field = (key, props) => <input className="field" value={f[key]} onChange={e => set(key, e.target.value)} {...props} />
-  return <div className="sheet-body filters-body">
-    {/* Focus the title, not the first field: on a phone a focused field opens the keyboard over the sheet. */}
-    <h2 tabIndex={-1} ref={focusFilterHeading}>Filters</h2>
-    {sortState ? <div className="fgroup"><span className="flabel">Sort by</span><span className="lib-sort"><SortControl list={sortState} sorts={SORTS} /></span></div> : null}
-    <div className="fgroup">
-      <span className="flabel" id="f-bpm">Tempo</span>
-      <div className="frow">
-        {field('bpmMin', { inputMode: 'decimal', placeholder: 'From', 'aria-label': 'Minimum BPM', onChange: e => set('bpmMin', e.target.value.replace(/[^\d.]/g, '')) })}
-        <span className="faint">–</span>
-        {field('bpmMax', { inputMode: 'decimal', placeholder: 'To', 'aria-label': 'Maximum BPM', onChange: e => set('bpmMax', e.target.value.replace(/[^\d.]/g, '')) })}
-        <span className="unit">BPM</span>
-      </div>
-    </div>
-    <label className="fgroup"><span className="flabel">Camelot keys</span>{field('camelot', { placeholder: '8A, 9A', autoCapitalize: 'characters' })}</label>
-    <label className="fgroup"><span className="flabel">Tag</span>{field('tag', { placeholder: 'groove, deep-house…', autoCapitalize: 'none' })}</label>
-    <div className="fgroup">
-      <span className="flabel">Playlist role</span>
-      <div className="seg" role="group" aria-label="Playlist role">
-        {ROLES.map(([v, l]) => <button type="button" key={v} className={f.role === v ? 'on' : ''} aria-pressed={f.role === v} onClick={() => set('role', v)}>{l}</button>)}
-      </div>
-    </div>
-    <div className="fgroup">
-      <span className="flabel" id="f-pl">Playlist</span>
-      {targets.length ? <div className="fbands" role="group" aria-label="Target playlists">
-        {targets.map(t => { const on = String(f.playlist) === String(t.id)
-          return <button type="button" key={t.id} className={`fband ${on ? 'on' : ''}`} aria-pressed={on}
-            style={{ '--hue': hues[t.id]?.bg, '--hue-ink': hues[t.id]?.ink }} onClick={() => set('playlist', on ? '' : String(t.id))}>
-            <i aria-hidden="true" /><PlaylistCover url={t.image_url} size={26} />{t.name}</button> })}
-      </div> : null}
-      <select className="field" value={targetIds.has(String(f.playlist)) ? '' : f.playlist} onChange={e => set('playlist', e.target.value)} aria-label="Playlist">
-        <option value="">{targets.length ? 'Any other playlist' : 'Any playlist'}</option>
-        {[...playlists].filter(p => !targetIds.has(String(p.id))).sort((a, b) => playlistName(a).localeCompare(playlistName(b), 'en'))
-          .map(p => <option key={p.id} value={p.id}>{playlistName(p)}</option>)}
-      </select>
-    </div>
-    <label className="fgroup"><span className="flabel">Analysis</span>
-      <select className="field" value={f.analysis} onChange={e => set('analysis', e.target.value)} aria-label="Analysis status">
-        <option value="">Any state</option>
-        {Object.entries(STATES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select></label>
-    <div className="filters-foot">
-      <button type="button" className="btn ghost" onClick={onClear}>Clear all</button>
-      <button type="button" className="cta" onClick={onDone}>{total === null ? 'Show tracks' : `Show ${total.toLocaleString('en-US')} tracks`}</button>
-    </div>
-  </div>
+/** The order in force, in one tap from being changed. */
+function OrderButton({ sort, dir, then, onOpen }) {
+  const spoken = (key, d) => `${SORTS[key].label}, ${d === 'asc' ? 'ascending' : 'descending'}`
+  return <button type="button" className="lib-order" onClick={onOpen} aria-haspopup="dialog"
+    aria-label={`Sorted by ${spoken(sort, dir)}${then.sort ? `, then ${spoken(then.sort, then.dir)}` : ''}. Change`}>
+    <span>{SORTS[sort].label}</span><SortArrow dir={dir} />
+    {then.sort ? <><span className="then">{SORTS[then.sort].label}</span><SortArrow dir={then.dir} /></> : null}
+  </button>
 }
+
+const SEARCH = 'curator.library.q'
+const savedSearch = () => { try { return sessionStorage.getItem(SEARCH) || '' } catch { return '' } }
 
 export default function Library({ notify, syncVersion }) {
   const wide = useMedia(WIDE)
   const row = wide ? 56 : 68
-  const [q, setQ] = useState('')
-  const [f, setF] = useState(EMPTY)
-  const set = useCallback((key, value) => setF(v => ({ ...v, [key]: value })), [])
+  // Filters and order outlive the visit; the search text only lasts as long as the tab.
+  const [q, setQ] = useState(savedSearch)
+  useEffect(() => { try { sessionStorage.setItem(SEARCH, q) } catch { /* private mode: keep it in memory */ } }, [q])
+  const [savedFilters, setF] = usePersisted('library.filters', EMPTY)
+  const f = useMemo(() => sane(savedFilters), [savedFilters])
+  const patch = useCallback(change => setF(v => ({ ...sane(v), ...change })), [setF])
+  const set = useCallback((key, value) => patch({ [key]: value }), [patch])
   const sortState = useSortState('library', SORTS, 'title')
   const { sort, dir, setSort } = sortState
+  const [second, setSecond] = usePersisted('library.then', { sort: '', dir: 'asc' })
+  const then = useMemo(() => (SORTS[second?.sort] && second.sort !== sort
+    ? { sort: second.sort, dir: second.dir === 'desc' ? 'desc' : 'asc' } : { sort: '', dir: 'asc' }), [second, sort])
+  const setThen = key => setSecond(key && key === then.sort ? { sort: key, dir: then.dir === 'asc' ? 'desc' : 'asc' } : { sort: key, dir: SORTS[key]?.dir || 'asc' })
+  const thenState = { ...then, setSort: setThen, flip: then.sort ? () => setThen(then.sort) : undefined }
   const [playlists, setPlaylists] = useState([])
   const [targets, setTargets] = useState([])
   const [result, setResult] = useState(null)
+  const [failure, setFailure] = useState(null) // { query, message }: the request that failed; rows already loaded stay up
+  const [attempt, setAttempt] = useState(0)
   const [analysisVersion, setAnalysisVersion] = useState(0)
   const onAnalysisChange = useCallback(() => setAnalysisVersion(v => v + 1), [])
   const [selected, setSelected] = useState(0)
@@ -259,24 +226,23 @@ export default function Library({ notify, syncVersion }) {
   const byId = useMemo(() => Object.fromEntries(targets.map(t => [t.id, t])), [targets])
   const byPlaylist = useMemo(() => Object.fromEntries(playlists.map(p => [String(p.id), p])), [playlists])
 
-  const criteria = useMemo(() => ({ q, ...f, sort, dir }), [q, f, sort, dir])
+  const criteria = useMemo(() => ({ q, f }), [q, f])
   const filters = useDebounced(criteria)
+  const params = useMemo(() => filterParams(filters).toString(), [filters])
   const query = useMemo(() => {
-    const p = new URLSearchParams({ sort: filters.sort, dir: filters.dir, limit: String(PAGE) })
-    if (filters.playlist) p.set('playlist', filters.playlist)
-    if (filters.q) p.set('q', filters.q)
-    if (filters.bpmMin) p.set('bpm_min', filters.bpmMin)
-    if (filters.bpmMax) p.set('bpm_max', filters.bpmMax)
-    if (filters.camelot) p.set('camelot', filters.camelot.toUpperCase().replace(/\s+/g, ''))
-    if (filters.tag) p.set('tag', filters.tag.trim().toLowerCase())
-    if (filters.role) p.set('role', filters.role)
-    if (filters.analysis) p.set('analysis', filters.analysis)
+    const p = new URLSearchParams(params)
+    p.set('sort', sort)
+    p.set('dir', dir)
+    if (then.sort) { p.set('then', then.sort); p.set('then_dir', then.dir) }
+    p.set('limit', PAGE)
     return p.toString()
-  }, [filters])
+  }, [params, sort, dir, then])
 
   const current = result?.query === query ? result : null
   const rows = current?.tracks ?? EMPTY_ROWS
   const total = current?.total ?? null
+  const failed = failure?.query === query ? failure : null
+  const retry = () => { setFailure(null); setAttempt(n => n + 1) }
 
   // Keep the loaded range visible during a refresh. New criteria start with one page.
   const loadedPages = useEffectEvent(() => Math.max(1, Math.ceil(rows.length / PAGE)))
@@ -285,10 +251,11 @@ export default function Library({ notify, syncVersion }) {
     const pages = Array.from({ length: loadedPages() }, (_, i) => trackPage(query, i * PAGE, request.signal))
     Promise.all(pages).then(([first, ...rest]) => {
       if (request.signal.aborted) return
+      setFailure(null)
       setResult({ query, syncVersion, analysisVersion, total: first.total, tracks: [first, ...rest].flatMap(page => page.tracks) })
-    }).catch(err => { if (!request.signal.aborted) notify(err.message, 'error') })
+    }).catch(err => { if (!request.signal.aborted) setFailure({ query, message: err.message }) })
     return () => request.abort()
-  }, [query, syncVersion, analysisVersion, notify])
+  }, [query, syncVersion, analysisVersion, attempt])
 
   useLayoutEffect(() => {
     viewport.current.scrollTop = 0
@@ -315,15 +282,15 @@ export default function Library({ notify, syncVersion }) {
   const last = Math.min(rows.length, Math.ceil((scrollTop + height) / row) + 8)
   const nearEnd = last >= rows.length - 20
   useEffect(() => {
-    if (!nearEnd || !current || current.syncVersion !== syncVersion || current.analysisVersion !== analysisVersion ||
+    if (!nearEnd || !current || failed || current.syncVersion !== syncVersion || current.analysisVersion !== analysisVersion ||
         current.tracks.length >= current.total) return undefined
     const request = new AbortController()
     trackPage(query, current.tracks.length, request.signal).then(data => {
       if (request.signal.aborted || !data.tracks.length) return
       setResult({ ...current, total: data.total, tracks: [...current.tracks, ...data.tracks] })
-    }).catch(err => { if (!request.signal.aborted) notify(err.message, 'error') })
+    }).catch(err => { if (!request.signal.aborted) setFailure({ query, message: err.message }) })
     return () => request.abort()
-  }, [current, nearEnd, notify, query, syncVersion, analysisVersion])
+  }, [current, nearEnd, failed, query, syncVersion, analysisVersion])
 
   const reveal = useCallback(i => {
     const el = viewport.current
@@ -359,15 +326,8 @@ export default function Library({ notify, syncVersion }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [rows, selected, openId, reveal, open, close, filtersOpen, wide])
 
-  // Active filters as removable chips, in the order the sheet lists them.
-  const active = [
-    (f.bpmMin || f.bpmMax) && ['bpm', f.bpmMin && f.bpmMax ? `${f.bpmMin}–${f.bpmMax} BPM` : f.bpmMin ? `≥ ${f.bpmMin} BPM` : `≤ ${f.bpmMax} BPM`, () => setF(v => ({ ...v, bpmMin: '', bpmMax: '' }))],
-    f.camelot && ['camelot', f.camelot.toUpperCase(), () => set('camelot', '')],
-    f.tag && ['tag', f.tag, () => set('tag', '')],
-    f.role && ['role', ROLES.find(r => r[0] === f.role)[1], () => set('role', '')],
-    f.playlist && ['playlist', byPlaylist[f.playlist] ? playlistName(byPlaylist[f.playlist]) : 'Playlist', () => set('playlist', '')],
-    f.analysis && ['analysis', STATES[f.analysis], () => set('analysis', '')],
-  ].filter(Boolean)
+  const nameOf = useCallback(id => (byPlaylist[id] ? playlistName(byPlaylist[id]) : 'Playlist'), [byPlaylist])
+  const active = activeFilters(f, nameOf)
 
   const detailProps = { hues, onOpen: open, onClose: close, notify, wide, embedOpen, setEmbedOpen, snippetRef, onAnalysisChange }
 
@@ -386,15 +346,18 @@ export default function Library({ notify, syncVersion }) {
         </button>
       </div>
       <div className="lib-meta">
-        <span className="total"><span className="num">{total === null ? '…' : total.toLocaleString('en-US')}</span> tracks</span>
-        <span className="fchips">{active.map(([key, label, clear]) => <button type="button" key={key} className="fchip" onClick={clear} aria-label={`Remove filter ${label}`}>
-          {label}<IconX size={14} /></button>)}</span>
+        <span className="total" aria-live="polite"><span className="num">{total === null ? failed ? '—' : '…' : total.toLocaleString('en-US')}</span> {total === 1 ? 'track' : 'tracks'}</span>
+        {active.length ? <span className="fchips">{active.map(([key, label, cleared]) => <button type="button" key={key} className="fchip" onClick={() => patch(cleared)}
+          aria-label={`Remove filter ${label}`}><span>{label}</span><IconX size={14} /></button>)}
+          {active.length > 1 ? <button type="button" className="btn ghost" onClick={() => setF(EMPTY)}>Clear all</button> : null}</span> : null}
+        <OrderButton sort={sort} dir={dir} then={then} onOpen={() => setFiltersOpen(true)} />
       </div>
       {wide && <div className="thead" role="row">
-        {COLUMNS.map(([key, label]) => key
-          ? <button type="button" key={label} className={sort === key ? 'on' : ''} onClick={() => setSort(key)}
-            aria-sort={sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} title="Sort; again to reverse">
-            {label}{sort === key ? <span className="arrow" data-dir={dir}><SortArrow dir={dir} /></span> : null}</button>
+        {columns(sort).map(([key, label]) => key
+          ? <button type="button" key={label} className={sort === key ? 'on' : ''} onClick={e => (e.shiftKey && key !== sort ? setThen(key) : setSort(key))}
+            aria-sort={sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} title="Sort; again to reverse. Shift-click to sort by it second">
+            {label}{sort === key ? <span className="arrow" data-dir={dir}><SortArrow dir={dir} /></span>
+              : then.sort === key ? <span className="arrow second" data-dir={then.dir}><SortArrow dir={then.dir} /></span> : null}</button>
           : <span key={label}>{label}</span>)}
       </div>}
       <div className="viewport" ref={viewport} onScroll={e => setScrollTop(e.currentTarget.scrollTop)} role="grid"
@@ -402,15 +365,19 @@ export default function Library({ notify, syncVersion }) {
         {total === 0 ? <div className="empty"><h2>No tracks</h2>
           <p>{active.length || q ? 'Nothing matches these filters.' : 'Run a sync to import your library.'}</p>
           {active.length || q ? <button type="button" className="btn" onClick={() => { setQ(''); setF(EMPTY) }}>Clear filters</button> : null}</div> : null}
-        {total === null ? <div className="rows-skeleton" aria-busy="true">{Array.from({ length: 8 }, (_, i) =>
+        {total === null && failed ? <div className="empty" role="alert"><h2>Couldn’t load the tracks</h2><p>{failed.message}</p>
+          <button type="button" className="btn" onClick={retry}>Try again</button></div> : null}
+        {total === null && !failed ? <div className="rows-skeleton" aria-busy="true">{Array.from({ length: 8 }, (_, i) =>
           <div key={i} className="srow" style={{ height: row }}><span className="skeleton ph" /><span className="skeleton" style={{ height: 14, width: `${40 + (i * 13) % 35}%` }} /></div>)}</div> : null}
         <div style={{ height: rows.length * row, position: 'relative' }}>
           {rows.slice(first, last).map((t, k) => {
             const i = first + k
-            return <Row key={t.id} t={t} i={i} on={i === selected} wide={wide} hues={hues} byId={byId}
+            return <Row key={t.id} t={t} i={i} on={i === selected} wide={wide} sort={sort} hues={hues} byId={byId}
               style={{ top: i * row, height: row }} onOpen={n => { setSelected(n); open(rows[n].id) }} />
           })}
         </div>
+        {current && failed ? <div className="rows-failed" role="alert"><span>Couldn’t load the latest tracks.</span>
+          <button type="button" className="btn" onClick={retry}>Try again</button></div> : null}
       </div>
     </div>
 
@@ -419,7 +386,8 @@ export default function Library({ notify, syncVersion }) {
       {openId ? <div className="sheet-body"><Detail key={openId} id={openId} {...detailProps} /></div> : null}
     </Sheet>}
     <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} label="Filters">
-      {done => <Filters f={f} set={set} playlists={playlists} targets={[...targets].sort((a, b) => a.id - b.id)} hues={hues} total={total} sortState={wide ? null : sortState} onClear={() => setF(EMPTY)} onDone={() => done()} />}
+      {done => <LibraryFilters f={f} set={set} params={params} targets={[...targets].sort((a, b) => a.id - b.id)} hues={hues} playlistName={nameOf}
+        total={total} sortState={sortState} thenState={thenState} onClear={() => setF(EMPTY)} onDone={() => done()} />}
     </Sheet>
   </div>
 }
