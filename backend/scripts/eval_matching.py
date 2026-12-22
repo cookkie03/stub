@@ -271,6 +271,10 @@ def main() -> None:
         build = lambda w=None: synthetic_engine(GENERATOR, w)  # noqa: E731
         gen = GENERATOR
     engine = build()
+    if args.db:  # the report is committed to a public repository: no playlist names
+        by_size = sorted(engine.targets, key=lambda p: -len(p.members))
+        for i, profile in enumerate(by_size, start=1):
+            profile.name = f"T{i:02d}"
     calib = calibrate(ranked_samples(engine, sample))
     if args.calibrate:
         current = json.loads(matching.WEIGHTS_FILE.read_text()) if matching.WEIGHTS_FILE.exists() else {}

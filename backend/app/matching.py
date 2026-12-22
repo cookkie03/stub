@@ -90,6 +90,12 @@ class TrackData:
     tags: dict[str, float] = field(default_factory=dict)
     genres: dict[str, float] = field(default_factory=dict)
     embedding: np.ndarray | None = None
+    isrc: str | None = None
+
+    @property
+    def recording(self) -> str:
+        """Same recording under several Spotify ids (single, album, deluxe): the ISRC says so, else the id stands alone."""
+        return self.isrc or self.id
 
 
 @dataclass
@@ -303,9 +309,9 @@ class Engine:
 
 def load_tracks(db: sqlite3.Connection) -> dict[str, TrackData]:
     tracks: dict[str, TrackData] = {}
-    for r in db.execute("SELECT id, title, artists_json FROM tracks"):
+    for r in db.execute("SELECT id, title, artists_json, isrc FROM tracks"):
         artists = [(a.get("id") or a.get("name"), a.get("name", "")) for a in json.loads(r["artists_json"] or "[]")]
-        tracks[r["id"]] = TrackData(r["id"], r["title"], artists)
+        tracks[r["id"]] = TrackData(r["id"], r["title"], artists, isrc=(r["isrc"] or "").upper() or None)
     for r in db.execute("SELECT track_id, bpm, camelot_key, genres_json FROM track_audio_features"):
         t = tracks.get(r["track_id"])
         if t:
@@ -322,27 +328,32 @@ def load_tracks(db: sqlite3.Connection) -> dict[str, TrackData]:
     return tracks
 
 
-def held_out(engine: Engine, sample: int | None = None, seed: int = 0):
+def held_out(engine: Engine, sample: int | None = None, seed: int = 0, hide_twins: bool = True):
     """(profile, held track, ranking, owners) for each Target member; ``sample`` caps members per Target.
 
-    The held track is hidden from every Target that contains it, not only the one being tested: otherwise the
-    other copies leak it back into their profiles. ``owners`` are all the Targets it belongs to, any of which is
-    a correct answer (most tracks sit in more than one).
+    The held recording is hidden from every Target that contains it, not only the one being tested: otherwise the
+    other copies leak it back into their profiles. The same goes for its twins, the same ISRC under another Spotify id
+    (D049); ``hide_twins=False`` measures that leak. ``owners`` are all the Targets the recording belongs to, any of
+    which is a correct answer (most tracks sit in more than one).
     """
     rng = np.random.default_rng(seed)
     members_of = {p.playlist_id: [engine.tracks[m] for m in p.members if m in engine.tracks] for p in engine.targets}
+
+    def key(track: TrackData) -> str:
+        return track.recording if hide_twins else track.id
+
     owners_of: dict[str, set[int]] = defaultdict(set)
     for pid, members in members_of.items():
         for m in members:
-            owners_of[m.id].add(pid)
+            owners_of[key(m)].add(pid)
     for profile in engine.targets:
         members = members_of[profile.playlist_id]
         if len(members) < 3:
             continue
         chosen = members if not sample or len(members) <= sample else [members[i] for i in sorted(rng.choice(len(members), sample, replace=False))]
         for held in chosen:
-            owners = owners_of[held.id]
-            profiles = [build_profile(p.playlist_id, p.name, [m for m in members_of[p.playlist_id] if m.id != held.id])
+            owners = owners_of[key(held)]
+            profiles = [build_profile(p.playlist_id, p.name, [m for m in members_of[p.playlist_id] if key(m) != key(held)])
                         if p.playlist_id in owners else p for p in engine.targets]
             yield profile, held, engine.rank(held.id, profiles, ignore_history=True), owners
 
