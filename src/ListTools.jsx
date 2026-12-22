@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 // Sorting and filtering for every list in the app: one control, one behaviour.
 // Client-side lists use useListView; server-side lists (queue, library) drive <ListTools> with their own state.
 
-function usePersisted(key, initial) {
+export function usePersisted(key, initial) {
   const storageKey = `curator.list.${key}`
   const [value, setValue] = useState(() => {
     try {
@@ -86,16 +86,16 @@ export function SortArrow({ dir, size = 12 }) {
   </svg>
 }
 
-/** Sort field + direction toggle; also used on its own by the Library filter bar. */
-export function SortControl({ list, sorts }) {
+/** Sort field + direction toggle; also used on its own by the Library's filter sheet. Without `flip` there is no direction. */
+export function SortControl({ list, sorts, label = 'Sort by' }) {
   return <div className="lt-sort">
-    <select className="field" value={list.sort} onChange={e => list.setSort(e.target.value)} aria-label="Sort by">
+    <select className="field" value={list.sort} onChange={e => list.setSort(e.target.value)} aria-label={label}>
       {Object.entries(sorts).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
     </select>
-    <button type="button" className="btn lt-dir" onClick={list.flip} aria-label={list.dir === 'asc' ? 'Ascending: reverse' : 'Descending: reverse'}
+    {list.flip && <button type="button" className="btn lt-dir" onClick={list.flip} aria-label={list.dir === 'asc' ? 'Ascending: reverse' : 'Descending: reverse'}
       title={list.dir === 'asc' ? 'Ascending' : 'Descending'}>
       <SortArrow dir={list.dir} />
-    </button>
+    </button>}
   </div>
 }
 
