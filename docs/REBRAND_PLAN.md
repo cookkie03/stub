@@ -92,7 +92,7 @@ be streamed to the user's own device as a preview, never stored, tailnet only.
   `--amber`/`--cyan` aliases) once S4/S5 no longer use them.
 - Haptics: `navigator.vibrate(8)` on commit where supported (Android); nothing on iOS.
 - **Done when**: the offline shell e2e (`e2e/pwa.spec.js`) passes, CSS shrinks, e2e green.
-- Filter-sheet facets (a count per option) are deferred: the sheet shows the live total in its button; per-option counts need a facets endpoint.
+- Filter-sheet facets (a count per option) were deferred here and shipped with #6 (D048).
 
 ### S7 — Quality pass ✅ (finish reviews of S4/S5 closed; DESIGN.md merged)
 - Impeccable motion reviewer on captured deck/sheet motion; `interrupt-ui` check on every
