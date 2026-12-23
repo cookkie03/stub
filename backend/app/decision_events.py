@@ -21,7 +21,7 @@ def record(db: sqlite3.Connection, row: sqlite3.Row, status: str, origin: str, *
          row["status"], status, json.dumps({k: v for k, v in detail.items() if v is not None}), now()))
 
 
-FILTERS = {"all": "e.status != 'replaced'", "approved": "e.status = 'approved'", "rejected": "e.status = 'rejected'",
+FILTERS = {"all": "e.status != 'replaced'", "approved": "e.status IN ('approved', 'confirmed')", "rejected": "e.status = 'rejected'",
            "applied": "e.status IN ('applied', 'skipped')"}
 
 

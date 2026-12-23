@@ -362,3 +362,42 @@ recovered, so each of those pairs starts from its latest known outcome.
 - A completed removal locks the decision (D054). Undo never claims to reverse something Spotify already did.
 **Migration 013** adds `proposals.reject_scope` and `track_suppressions`. Rejections already made read as "this proposal
 only, kept in source", which is what they did.
+
+## D056 — A track in a Target can be reviewed, and what the user decided about it holds
+
+**Context**: Targets were destinations and learning material only. A Target can grow tracks that do not represent it, and
+nothing asked about them (#18). Until now every member counted the same, however it got there.
+
+**What a membership is.** `target_memberships` (a view) derives one state per track and Target from Spotify and the
+decisions. No second copy can drift from them:
+
+| State | Meaning | Reviewed? |
+|---|---|---|
+| `imported` | Spotify has it there. Never read as a choice | Yes |
+| `assigned` | The user approved it into this Target | No, it is stable |
+| `confirmed` | The user was asked and kept it | No, it is stable |
+
+**The advice.** `reviews.advise` scores each track with the track itself left out of every profile:
+- *at home*: nothing fits better by at least 0.10 of score, or the better Target already has it too. Nothing is asked.
+- *move*: a Target it is not in fits better by that margin, with confidence of 60 or more.
+- *doubt*: the margin is there, the confidence is not. The advice is to keep it, and the user can say so for good.
+
+**The decisions.**
+- A review is a proposal of `kind` `review` whose source is the Target. The Deck, history, undo, reject options and apply
+  are the same ones. Keeping it is that proposal with the Target equal to the source: `confirmed`, nothing to write.
+- A move takes the track out of the old Target, because that is what the card asks. One tap makes it a copy.
+- Rejecting a move is not a confirmation. That move does not come back, and the state stays `imported`.
+- Putting it off records nothing. Choosing another Target by hand is recorded with `instead_of`.
+- The reject defaults of D055 are about Inboxes: a review always starts from "this match only, stays".
+- Confirmations do not feed the matching engine yet. That is a choice for #17.
+- After `review_after_months` (12, or never) a decision can be looked at again, only for a clear move. The old decision
+  stays on record, the card shows its date, and nothing moves by itself.
+- Two crossed moves never remove a track from both Targets: a track that is landing somewhere does not leave from there.
+- Only Targets you own are reviewed, since Spotify lets Stub remove from no others.
+
+**When it runs.** When "Review Targets" is opened and the last look is over 24 hours old, or on request. It runs in the
+background without holding the write lock: 24 s for 7,200 synthetic memberships in 24 Targets.
+
+**Profile strategies compared** in `docs/eval/membership-review.md`: learning a Target only from its undoubted members
+found a few more misplaced tracks but roughly doubled the wrong moves, so profiles keep using every member.
+**Migration 014** adds `proposals.kind` and the view. No existing row changes.

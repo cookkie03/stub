@@ -12,6 +12,7 @@ from . import decision_events, prefs, suppression
 from .db import now
 
 UNSET = object()
+LANDED = ("approved", "confirmed")
 
 
 @dataclass(frozen=True)
@@ -50,26 +51,40 @@ def decide(db: sqlite3.Connection, user_id: str, proposal_id: int, status: str |
         if not db.execute("SELECT 1 FROM playlists WHERE id=? AND spotify_user_id=? AND role='target'",
                           (target_id, user_id)).fetchone():
             raise DecisionError(422, "The destination must be a Target playlist")
-        if status != "approved":
+        if status not in ("approved", "confirmed"):
             raise DecisionError(422, "Another Target is chosen by approving into it")
     if keep_in_source is not UNSET:
         _keep(db, row, keep_in_source)
         row = _row(db, user_id, proposal_id)
     if status is None:
         return proposal_id
+    if status == "confirmed":
+        target_id = row["source_playlist_id"]
+    status = _outcome(row, status, target_id or row["target_playlist_id"])
     if status == "approved" and not (target_id or row["target_playlist_id"]):
         raise DecisionError(422, "Pick a Target playlist before approving")
     if row["status"] == "replaced":
         _restore_replacement(db, row, origin)
-    if status == "approved" and target_id not in (None, row["target_playlist_id"]):
+    if status in LANDED and target_id not in (None, row["target_playlist_id"]):
         return _replace(db, row, target_id, origin)
     if status == "rejected":
         _reject(db, row, reject, origin)
         return proposal_id
     _set(db, row, status, origin)
-    if status == "pending" and row["status"] == "approved":
+    if status == "pending" and row["status"] in LANDED:
         return _reopen_replaced(db, row, origin)
     return proposal_id
+
+
+def _outcome(row: sqlite3.Row, status: str, target_id: int | None) -> str:
+    """Approving a track into the Target it is reviewed in writes nothing: it is a confirmation (D056)."""
+    if status not in LANDED:
+        return status
+    if row["kind"] == "review" and target_id == row["source_playlist_id"]:
+        return "confirmed"
+    if status == "confirmed":
+        raise DecisionError(422, "Only a track already in a Target can be confirmed there")
+    return "approved"
 
 
 def _keep(db: sqlite3.Connection, row: sqlite3.Row, keep: bool | None) -> None:
@@ -82,6 +97,8 @@ def _keep(db: sqlite3.Connection, row: sqlite3.Row, keep: bool | None) -> None:
 
 def _reject(db: sqlite3.Connection, row: sqlite3.Row, reject: Reject, origin: str) -> None:
     default = prefs.reject_defaults(db)
+    if row["kind"] == "review":  # those defaults are about Inboxes: a Target never loses a track by default
+        default = {"reject_scope": "proposal", "reject_source": "keep"}
     if row["status"] == "rejected":
         default = {"reject_scope": row["reject_scope"] or "proposal", "reject_source": "remove" if row["removal"] == "queued" else "keep"}
     scope, source = reject.scope or default["reject_scope"], reject.source or default["reject_source"]
@@ -97,12 +114,16 @@ def _reject(db: sqlite3.Connection, row: sqlite3.Row, reject: Reject, origin: st
 
 
 def _set(db: sqlite3.Connection, row: sqlite3.Row, status: str, origin: str, **detail) -> None:
+    detail = {**detail, "confidence": row["confidence"], "choice": row["choice"], "kind": "review" if row["kind"] == "review" else None}
     decision_events.record(db, row, status, origin, **detail)
     stamp = now()
     db.execute("""UPDATE proposals SET status=?, decided_at=?, updated_at=?, replaced_by=NULL, replaced_was=NULL, apply_note=NULL,
                   reject_scope=NULL, removal=NULL WHERE id=?""", (status, None if status == "pending" else stamp, stamp, row["id"]))
     if row["reject_scope"] == "track" and status != "rejected":
         suppression.follow(db, row["spotify_user_id"], row["track_id"])
+    if status == "confirmed":  # "it belongs here" also answers any move out of here not written yet
+        db.execute("""UPDATE proposals SET keep_in_source=1, updated_at=? WHERE spotify_user_id=? AND track_id=?
+                      AND source_playlist_id=? AND status='approved'""", (stamp, row["spotify_user_id"], row["track_id"], row["source_playlist_id"]))
     if row["target_playlist_id"] is None:
         return
     pair = (row["spotify_user_id"], row["track_id"], row["target_playlist_id"])
@@ -132,11 +153,12 @@ def _replace(db: sqlite3.Connection, row: sqlite3.Row, target_id: int, origin: s
         fit = db.execute("""SELECT json_extract(value, '$.confidence') FROM json_each(?)
                             WHERE json_extract(value, '$.playlist_id')=?""", (row["alternatives"], target_id)).fetchone()
         db.execute("""INSERT INTO proposals(spotify_user_id, track_id, source_playlist_id, target_playlist_id, confidence,
-                        match_reasons, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '["You picked this Target"]', 'pending', ?, ?)""",
-                   (*pair, fit[0] if fit else None, now(), now()))
+                        match_reasons, kind, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '["You picked this Target"]', ?, 'pending', ?, ?)""",
+                   (*pair, fit[0] if fit else None, row["kind"], now(), now()))
         other = db.execute(find, pair).fetchone()
+    outcome = _outcome(row, "approved", target_id)
     if was != "approved":  # an approval that was already there keeps its own move or copy
-        _set(db, other, "approved", origin, instead_of=source_target)
+        _set(db, other, outcome, origin, instead_of=source_target)
         db.execute("UPDATE proposals SET keep_in_source=? WHERE id=?", (row["keep_in_source"], other["id"]))
     _set(db, row, "replaced", origin, replaced_by=target_id)
     db.execute("UPDATE proposals SET replaced_by=?, replaced_was=? WHERE id=?", (other["id"], was, row["id"]))
@@ -146,7 +168,7 @@ def _replace(db: sqlite3.Connection, row: sqlite3.Row, target_id: int, origin: s
 def _restore_replacement(db: sqlite3.Connection, row: sqlite3.Row, origin: str) -> None:
     """Take back the approval this card was closed for, unless it has been applied, decided again, or was there before."""
     other = _row(db, row["spotify_user_id"], row["replaced_by"]) if row["replaced_by"] else None
-    if not other or other["status"] != "approved" or row["replaced_was"] == "approved":
+    if not other or other["status"] not in LANDED or row["replaced_was"] in LANDED:
         return
     _set(db, other, row["replaced_was"] or "pending", origin)
     if row["replaced_was"] is None:

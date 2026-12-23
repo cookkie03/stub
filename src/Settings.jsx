@@ -312,6 +312,12 @@ function DeckSettings({ notify }) {
     setPrefs({ ...prefs, reject_scope: next.scope, reject_source: next.source })
     try { await api('/api/preferences/reject', { method: 'PUT', body: next }); notify('Saved for the next rejections') } catch (err) { setPrefs(before); notify(err.message, 'error') }
   }
+  async function askAgain(months) {
+    if (months === prefs.review_after_months) return
+    const before = prefs
+    setPrefs({ ...prefs, review_after_months: months })
+    try { await api('/api/preferences/review-after', { method: 'PUT', body: { months } }); notify('Saved for the next look through your Targets') } catch (err) { setPrefs(before); notify(err.message, 'error') }
+  }
   const choice = (key, value, label) => <button type="button" className={prefs[`reject_${key}`] === value ? 'on' : ''}
     aria-pressed={prefs[`reject_${key}`] === value} onClick={() => prefs[`reject_${key}`] !== value && reject({ [key]: value })}>{label}</button>
   return <div className="deck-prefs">
@@ -339,6 +345,14 @@ function DeckSettings({ notify }) {
       </div>
       <p className="muted">{prefs.reject_source === 'remove' ? 'The removal waits in the Apply summary, where you can still cancel it. Playlists that are not yours are never changed.'
         : 'Nothing changes on Spotify.'} You can change both for a single rejection, right after it.</p>
+    </div>
+    <div className="pref">
+      <span className="ad-label" id="review-after-label">Ask again about tracks you placed yourself</span>
+      <div className="seg" role="group" aria-labelledby="review-after-label">
+        {[[0, 'Never'], [6, '6 months'], [12, '1 year'], [24, '2 years']].map(([n, label]) => <button type="button" key={n}
+          className={prefs.review_after_months === n ? 'on' : ''} aria-pressed={prefs.review_after_months === n} onClick={() => askAgain(n)}>{label}</button>)}
+      </div>
+      <p className="muted">Reviewing a Target skips what you put or confirmed there.{prefs.review_after_months ? ' After this long a track can come up again, only if another Target clearly fits it better. Nothing moves by itself.' : ''}</p>
     </div>
   </div>
 }
@@ -491,7 +505,7 @@ export default function Settings({ notify, session, onChange, syncVersion }) {
     </section> : null}
     {tab === 'deck' ? <section id="spanel-deck" role="tabpanel" aria-labelledby="stab-deck">
       <h2>Deck</h2>
-      <p className="lede">How many Targets Stub suggests for a track, and what a rejection does.</p>
+      <p className="lede">How many Targets Stub suggests for a track, what a rejection does, and when a track you placed can come up again.</p>
       <DeckSettings notify={notify} />
     </section> : null}
     {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
