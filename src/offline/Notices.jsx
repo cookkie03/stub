@@ -43,14 +43,14 @@ export default function OfflineNotices() {
   const stuck = net.up && waiting.find(op => op.tries > 0)
   const show = <button type="button" className="btn ghost" onClick={() => setOpen(true)}>Show</button>
   const kept = !usable ? 'Nothing can be saved until the connection is back.'
-    : n ? `${count(n)} waiting on this device.` : 'Decisions wait on this device.'
+    : n ? `${count(n)} waiting.` : 'Decisions are kept here.'
   return <>
-    {!net.up ? <div className="banner info" role="status">
-      <span>{navigator.onLine ? 'Stub can’t be reached.' : 'You’re offline.'} {kept}{net.savedAt ? <span className="muted"> Updated {fmt.ago(net.savedAt)}.</span> : null}</span>
+    {!net.up ? <div className="banner info slim" role="status">
+      <span>{navigator.onLine ? 'Stub can’t be reached.' : 'You’re offline.'} {kept}{net.savedAt && !n ? <span className="muted"> Updated {fmt.ago(net.savedAt)}.</span> : null}</span>
       {n ? show : null}</div>
       : stuck && n ? <div className="banner info" role="status"><span>{count(n)} not saved yet: {stuck.error} Stub keeps trying.</span>{show}</div> : null}
     {refused.length ? <div className="banner" role="alert"><span>{count(refused.length)} could not be saved.</span>{show}</div> : null}
-    {update && net.up && !refused.length ? <div className="banner info" role="status"><span>A new version of Stub is ready.</span>
+    {update && !refused.length ? <div className="banner info" role="status"><span>A new version of Stub is ready.</span>
       <button type="button" className="btn ghost" onClick={() => window.location.reload()}>Reload</button></div> : null}
     <Sheet open={open} onClose={() => setOpen(false)} label="Decisions on this device">
       <div className="sheet-body history">

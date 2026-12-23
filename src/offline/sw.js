@@ -17,7 +17,7 @@ self.addEventListener('activate', event => {
     .then(() => self.clients.claim()))
 })
 
-const shell = () => caches.open(VERSION).then(cache => cache.match('/'))
+const mine = file => caches.open(VERSION).then(cache => cache.match(file))
 
 // Network first, so opening the app always gives the version the server has now.
 async function open(req, url) {
@@ -26,7 +26,7 @@ async function open(req, url) {
   const late = new Promise(done => { setTimeout(done, PATIENCE) })
   const answer = await Promise.race([live, late]).catch(() => null)
   if (answer && answer.status < 500) return answer
-  return (await shell()) || live
+  return (await mine('/')) || live
 }
 
 self.addEventListener('fetch', event => {
@@ -35,5 +35,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return
   if (/^\/(api|auth|mcp|__)/.test(url.pathname)) return
   if (req.mode === 'navigate') event.respondWith(open(req, url))
-  else if (url.pathname.startsWith('/assets/') || FILES.includes(url.pathname)) event.respondWith(caches.match(req).then(hit => hit || fetch(req)))
+  else if (url.pathname !== '/' && (url.pathname.startsWith('/assets/') || FILES.includes(url.pathname))) {
+    event.respondWith(mine(req).then(hit => hit || caches.match(req)).then(hit => hit || fetch(req)))
+  }
 })

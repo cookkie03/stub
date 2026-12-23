@@ -157,3 +157,4 @@ Numbers are indicators, not tags, and artists and dates are metadata (D050). Tag
   - Keyboard on desktop: arrows, `1`–`9` to send to a Target, `Space` for the preview, `U` to undo, `A` to apply.
   - Approved tracks pile up as numbered stubs; one confirmed summary per Target writes them to Spotify.
   - The source selector narrows the deck to one Intake playlist.
+- **Offline** (D061, `docs/OFFLINE.md`): the service worker opens the app, IndexedDB holds the last answers and the Deck decisions still to send. `src/offline/` is the only place that knows about it. Nothing that writes to Spotify is ever queued.

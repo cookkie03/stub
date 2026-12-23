@@ -39,7 +39,7 @@ export async function openFor(id) {
   if (!id) { await forgetAnswers().catch(() => {}); await look(); return }
   user = id
   try {
-    if (localStorage.getItem('stub.user') !== id) { await forgetAnswers(); localStorage.setItem('stub.user', id) }
+    if (localStorage.getItem('stub.user') !== id) { await forgetAnswers('/api/session'); localStorage.setItem('stub.user', id) }
   } catch { /* no storage: nothing was kept either */ }
   await look()
 }
@@ -91,7 +91,8 @@ export function flush() {
 const settleAll = () => { for (const [id, w] of waiters) { waiters.delete(id); w.resolve({ queued: true }) } }
 
 async function drain() {
-  let late = 0
+  const sent = []
+  let late = false
   for (;;) {
     const { waiting: ops } = await look()
     const op = ops[0]
@@ -103,8 +104,9 @@ async function drain() {
       await land(op, reply.moved || {})
       const waiter = waiters.get(op.id)
       waiters.delete(op.id)
+      sent.push(op)
       if (waiter) waiter.resolve(reply)
-      else late += 1
+      else late = true
     } catch (err) {
       if (err.status === undefined) throw err  // the storage failed, not the server: nothing is known, so nothing changes
       if (!RETRY(err.status)) { await refuse(op, ops, err); continue }
@@ -115,7 +117,8 @@ async function drain() {
   }
   settleAll()  // whoever still waits: it is kept, and that is all there is to know for now
   await look()
-  if (late) emit('saved', late)
+  const saved = late && decisions(sent).length  // cards, not requests: one that was decided and undone is not news
+  if (saved) emit('saved', saved)
 }
 
 async function land(op, moved) {

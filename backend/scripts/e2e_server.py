@@ -123,7 +123,8 @@ def build(port: int):
         old = re.search(r"/assets/(index-[^\"]+\.js)", page.read_text())[1]
         new = f"index-next-{old.removeprefix('index-')}"
         (static_dir / "assets" / old).rename(static_dir / "assets" / new)
-        page.write_text(page.read_text().replace(old, new))
+        for file in (page, *(static_dir / "assets").glob("*.js")):
+            file.write_text(file.read_text().replace(old, new))
         worker.write_text(re.sub(r"'stub-(\w+)'", r"'stub-\1x'", worker.read_text(), count=1).replace(old, new))
         return {"entry": new}
 

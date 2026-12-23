@@ -123,21 +123,33 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 844], [568, 320], [
   })
 }
 
-test('F03: offline, the banner is readable and a decision says it was not saved', async ({ page, context }) => {
+test('F03: offline, the banner is readable and a decision waits for the connection', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#board')
   await expect(top(page)).toBeVisible()
   const name = await top(page).locator('h1').textContent()
   await context.setOffline(true)
   const banner = page.getByRole('status').filter({ hasText: 'You’re offline' })
-  await expect(banner).toContainText('Nothing can be saved')
+  await expect(banner).toContainText('Decisions are kept here')
   const box = await banner.boundingBox()
   expect(box.y + box.height).toBeLessThanOrEqual((await page.locator('.deck-bar').boundingBox()).y)
   await page.locator('.tb.approve').click()
-  await expect(page.locator('.toast.error')).toHaveText('Not saved. Stub can’t be reached: check your connection.')
-  await expect(top(page).locator('h1')).toHaveText(name)
+  await expect(banner).toContainText('1 decision waiting')
+  // On a small phone, with the slip of a rejection below, the banner still leaves room for the whole card.
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.locator('.tb.reject').click()
+  await expect(page.locator('.slip')).toBeVisible()
+  await expect(page.locator('.card.leaving')).toHaveCount(0)
+  const bottom = async at => { const b = await page.locator(at).boundingBox(); return b.y + b.height }
+  expect(await bottom('.card.top .alts')).toBeLessThanOrEqual(await bottom('.card.top') + 1)
+  await page.keyboard.press('u')
   await context.setOffline(false)
   await expect(banner).toHaveCount(0)
+  await expect(page.locator('.toast')).toHaveText('Back online: 1 decision saved')
+  const total = await pending(page)
+  await page.keyboard.press('u')
+  await expect(top(page).locator('h1')).toHaveText(name)
+  await expect.poll(() => pending(page)).toBe(total + 1)
 })
 
 test('F04: a failed first load says so and can be tried again', async ({ page }) => {
