@@ -8,7 +8,7 @@ const STATES = [['all', 'All'], ['approved', 'Approved'], ['rejected', 'Rejected
 const WORDS = { approved: 'Approved', rejected: 'Rejected', applied: 'On Spotify', skipped: 'Not written', pending: 'Back in the deck',
   replaced: 'Sent elsewhere', ignored: 'Ignored', confirmed: 'Kept' }
 const NOTES = { ALREADY_IN_TARGET: 'It was already in the Target', REMOVED_FROM_SOURCE: 'It had left its Inbox', NOT_OWNED: 'The Target is not yours' }
-const BY = { undo: 'undone by you', apply: 'by the apply', migration: 'before the history was kept', age: 'old enough to ask again' }
+const BY = { undo: 'undone by you', apply: 'by the apply', agent: 'by an agent', migration: 'before the history was kept', age: 'old enough to ask again' }
 
 // What a rejection covered, in words; the apply adds what became of the removal.
 function options({ status, detail }, source) {
