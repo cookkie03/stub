@@ -16,6 +16,7 @@ from .legacy_schema import LEGACY_SCHEMA
 log = logging.getLogger("curator.db")
 SLOW_WRITE_SECONDS = 1.0  # a write transaction this long makes the Board's saves queue behind it
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
+CLASSIFICATION = 12  # the migration after which stored tags are adopted into the taxonomy
 LEGACY_TABLES = ("playlists", "proposals", "audio_assets", "spotify_users", "sync_runs",
                  "spotify_tracks", "spotify_playlists", "spotify_playlist_items")
 
@@ -80,6 +81,7 @@ class Database:
                         db.execute(f"ALTER TABLE proposals ADD COLUMN {column} TEXT")
                 for table in LEGACY_TABLES:
                     db.execute(f'ALTER TABLE "{table}" RENAME TO "legacy_{table}"')
+            before = version
             for number, path in migrations():
                 if number <= version:
                     continue
@@ -91,10 +93,16 @@ class Database:
             version = db.execute("PRAGMA user_version").fetchone()[0]
         finally:
             db.close()
+        from . import catalog, taxonomy
         from .vocabulary import seed_vocabulary
 
         with self.session() as conn:
             seed_vocabulary(conn)
+            if before < CLASSIFICATION:
+                taxonomy.adopt_existing(conn)
+            else:
+                taxonomy.seed(conn)
+            catalog.refresh(conn)
         with suppress(OSError):
             os.chmod(self.path, 0o600)
         return version
