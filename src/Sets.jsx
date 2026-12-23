@@ -106,7 +106,7 @@ export default function Sets({ notify, syncVersion }) {
   }
 
   // ----- edits: shown at once, saved one after another on what the server last had
-  const edit = (make, { message, leaveOut = [], undo = true } = {}) => {
+  const edit = (make, { message = '', leaveOut = [], undo = true } = {}) => {
     const before = latest.current
     if (!before) return
     const apply = s => {
@@ -191,7 +191,7 @@ export default function Sets({ notify, syncVersion }) {
     </div>
     <div className="dock">
       {screen === 'run' && set ? <>
-        <p>{!up ? 'Reading only, without a connection' : stale ? 'The brief has changed' : pins ? `${plural(pins, 'track')} pinned` : <span className="muted">Pin what must stay</span>}</p>
+        <p>{!up ? 'Reading only, without a connection' : waiting ? 'The sentence is not read yet' : stale ? 'The brief has changed' : pins ? `${plural(pins, 'track')} pinned` : <span className="muted">Pin what must stay</span>}</p>
         <button type="button" className="cta ghost" disabled={!canBuild} onClick={() => build()}>{busy === 'build' ? 'Building…' : stale ? 'Build again' : pins ? 'Rebuild the rest' : 'Try another'}</button>
         <button type="button" className="cta" disabled={!up || Boolean(busy) || halfway} onClick={toCreate}>Create…</button></>
         : <><Fits {...{ up, brief, count, waiting, reader }} />
@@ -201,7 +201,7 @@ export default function Sets({ notify, syncVersion }) {
     <Sheet open={Boolean(sheet)} onClose={() => setSheet(null)} label={{ limits: 'Limits', tags: 'Tags', track: 'Track', join: 'Join', compare: 'Compare versions', delete: 'Delete this set' }[sheet?.kind] || 'Set'}>
       {close => (sheet?.kind === 'limits' ? <LimitsSheet brief={brief} set={change} artists={artists} onClose={() => close()} />
         : sheet?.kind === 'tags' ? <TagsSheet options={options} brief={brief} set={change} canSay={options.sentence} onClose={() => close()} onSay={text => { change({ sentence: text }); close() }} />
-          : sheet?.kind === 'track' && set ? <TrackSheet set={set} trackId={sheet.id} listen={listen} frozen={!up || halfway} targetNames={set.version.brief.targets.map(nameOf)} onPin={pin} onDrop={drop} onMove={move} onSwap={swap} />
+          : sheet?.kind === 'track' && set ? <TrackSheet set={set} trackId={sheet.id} listen={listen} frozen={!up || halfway} targetNames={set.version.brief.targets.map(nameOf)} onPin={pin} onDrop={drop} onMove={move} onSwap={swap} onRate={rate} />
             : sheet?.kind === 'join' && set ? <JoinSheet set={set} at={sheet.at} listen={listen} frozen={!up || halfway} onInsert={insert} onSwap={swap} onRate={rate} onKeep={pair => { setOkay(o => new Set(o).add(pair)); close() }} />
               : sheet?.kind === 'compare' && set ? <CompareSheet set={set} onVersion={n => { open(set.id, n); close() }} />
                 : sheet?.kind === 'delete' && set ? <div className="sheet-body"><h2>Delete “{set.name}”?</h2><p className="muted">Its versions leave Stub and cannot come back.{set.spotify_id ? ' The playlist on Spotify stays.' : ''}</p>

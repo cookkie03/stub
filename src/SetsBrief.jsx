@@ -6,7 +6,7 @@ import { JOINS, limitsLine, plural, SHAPES, shapeAt } from './setsText.js'
 // The brief of a set: what it sounds like, its shape, its joins, its length. Playlists, tags and the sentence add up:
 // all of them rank, and only tags and limits keep tracks out.
 
-export function Seg({ label, options, value, onPick, labelledBy }) {
+export function Seg({ label = undefined, options, value, onPick, labelledBy = undefined }) {
   return <div className="seg" role="group" aria-label={label} aria-labelledby={labelledBy}>
     {options.map(([id, text]) => <button key={String(id)} type="button" className={value === id ? 'on' : ''} aria-pressed={value === id} onClick={() => onPick(id)}>{text}</button>)}
   </div>
@@ -30,10 +30,15 @@ export function useSentence(text, online) {
     if (!wanted) return
     try {
       const answer = await api('/api/sets/sentence', { method: 'POST', body: { text: wanted, start: !watch } })
-      setState(s => ({ ...answer, text: wanted, since: s.text === wanted && s.since ? s.since : Date.now() }))
-    } catch { setState({ text: wanted, status: 'failed', closest: [], since: 0 }) }
+      setState(s => ({ ...answer, text: wanted, since: s.text === wanted && s.status === 'reading' ? s.since : Date.now() }))
+    } catch { if (!watch) setState({ text: wanted, status: 'failed', closest: [], since: 0 }) }
   }
   const reading = mine.status === 'reading'
+  useEffect(() => {  // a sentence read before is ready at once; asking does not start anything
+    if (!wanted || !online) return undefined
+    const timer = setTimeout(() => ask(true), 400)
+    return () => clearTimeout(timer)
+  }, [wanted, online])
   useEffect(() => {
     if (!reading || !online) return undefined
     const poll = setInterval(() => ask(true), 2000), clock = setInterval(() => tick(n => n + 1), 1000)

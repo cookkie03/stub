@@ -147,8 +147,16 @@ test('phone: brief, build, change by hand, create and read back', async ({ page 
   await page.getByRole('button', { name: 'See if it changed on Spotify' }).click()
   await expect(page.locator('.review')).toContainText('still exactly as Stub made it')
 
-  // A change afterwards makes a new version and leaves the playlist alone.
+  // Ears have the last word: a join can be rated once the playlist exists.
   await page.getByRole('button', { name: 'Back to the set' }).click()
+  await page.locator('.open-tk').first().click()
+  await sheet.getByRole('button', { name: 'It worked' }).click()
+  await expect(sheet.getByRole('button', { name: 'It worked' })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => (await (await page.request.get(`/api/sets/${sets[0].id}`)).json()).version.joins[0].worked).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+
+  // A change afterwards makes a new version and leaves the playlist alone.
   done = saved(page)
   await page.locator('.tk .grip').nth(1).focus()
   await page.keyboard.press('ArrowDown')
@@ -201,6 +209,9 @@ test('a sentence says how long it takes, ranks without excluding, and can be lef
   await expect(page.locator('.dock p')).toHaveText(fits)
   await page.getByRole('button', { name: 'Build the set' }).click()
   await expect(page.locator('.tk').first()).toBeVisible()
+
+  await page.reload()  // a sentence read before is known at once
+  await expect(page.getByRole('button', { name: 'Try another' })).toBeEnabled()
 
   await page.getByRole('button', { name: 'Change the brief' }).click()
   await page.getByLabel('In your own words, optional').fill('unreadable words')

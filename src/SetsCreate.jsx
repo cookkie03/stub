@@ -67,7 +67,7 @@ function Done({ set, online, onNew }) {
   return <><p role="status">Stub read it back: {run.done} of {plural(run.total, 'track')}, in the right order.</p>
     <h3>To hear it mixed</h3><ol className="howto"><li><span>Open the playlist in the Spotify app. Mix needs Premium.</span></li><li><span>Tap <b>Mix</b>. Spotify adds its own transitions.</span></li><li><span>Leave <b>Smart Reorder</b> alone: it sorts by BPM and key, and replaces this order.</span></li></ol>
     <a className="cta" href={`https://open.spotify.com/playlist/${run.spotify_id}`} target="_blank" rel="noreferrer">Open in Spotify</a>
-    <h3>After you have listened</h3><p>Open a join in the set and say if it worked. The order follows rules chosen by hand, and your ears are the only real test.</p>
+    <h3>After you have listened</h3><p>Open a track in the set and say if the join to the next one worked. The order follows rules chosen by hand, and your ears are the only real test.</p>
     <button type="button" className="cta ghost" disabled={!online} onClick={check}>See if it changed on Spotify</button>{words ? <p role="status">{words}</p> : null}
     <button type="button" className="cta ghost" onClick={onNew}>Start another set</button></>
 }

@@ -41,7 +41,9 @@ export function limitsLine(b) {
 /** The part that makes a join rough, in words. */
 export function why(a, b, join) {
   if (join.verdict === 'unknown') return 'One of these is not analyzed'
-  const [worst] = [['tempo', 0.35 * join.tempo], ['key', 0.25 * join.key], ['sound', 0.25 * join.sound], ['mood', 0.12 * join.mood], ['genre', 0.12 * join.genre]].sort((x, y) => y[1] - x[1])[0]
+  /** @type {[string, number][]} */
+  const parts = [['tempo', 0.35 * join.tempo], ['key', 0.25 * join.key], ['sound', 0.25 * join.sound], ['mood', 0.12 * join.mood], ['genre', 0.12 * join.genre]]
+  const [worst] = parts.sort((x, y) => y[1] - x[1])[0]
   return {
     tempo: `Tempo jumps ${bpm(a)} to ${bpm(b)} BPM`, key: `Keys clash, ${key(a)} into ${key(b)}`, sound: 'They sound quite different',
     mood: b.level > a.level ? 'Intensity jumps up' : 'Intensity drops', genre: 'The genres are far apart',

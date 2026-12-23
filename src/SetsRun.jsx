@@ -76,7 +76,7 @@ export function RunPane({ set, okay, frozen, headRef, onBack, onVersion, onCompa
   const step = (i, by) => {
     const id = items[i].track_id
     onMove(i, i + by)
-    requestAnimationFrame(() => document.querySelector(`.sets .tk[data-track="${CSS.escape(id)}"] .grip`)?.focus())
+    requestAnimationFrame(() => /** @type {HTMLElement | null} */ (document.querySelector(`.sets .tk[data-track="${CSS.escape(id)}"] .grip`))?.focus())
   }
   const open = ['creating', 'paused'].includes(set.status)
   return <div className="run">
@@ -139,7 +139,7 @@ export function JoinSheet({ set, at, listen, frozen, onInsert, onSwap, onKeep, o
   return <div className="sheet-body"><h2>From {at + 1} to {at + 2}</h2>
     <div className="pair"><div><Line track={a} /><Listen track={a} {...listen} /></div><div><Line track={b} /><Listen track={b} {...listen} /></div></div>
     <Meters a={a} b={b} join={join} />
-    <Rate join={join} onRate={worked => onRate(at, worked)} disabled={frozen} />
+    {set.status === 'created' ? <Rate join={join} onRate={worked => onRate(at, worked)} disabled={frozen} /> : null}
     <h3>Put one of these in between</h3><Options set={set} at={at} kind="between" disabled={frozen} onPick={t => onInsert(at + 1, t)} />
     <h3>Or replace {b.title}</h3>{b.pinned ? <p className="muted">It is pinned. Unpin it first.</p> : <Options set={set} at={at + 1} kind="instead" disabled={frozen} onPick={t => onSwap(at + 1, t)} />}
     <div className="sheet-foot"><button type="button" className="cta ghost" onClick={() => onKeep(`${a.track_id}>${b.track_id}`)}>Keep it, I like the jump</button></div></div>
@@ -147,10 +147,10 @@ export function JoinSheet({ set, at, listen, frozen, onInsert, onSwap, onKeep, o
 
 function Rate({ join, onRate, disabled }) {
   return <><h3>Heard it on Spotify? Did it work?</h3><div className="acts">
-    {[[true, 'It worked'], [false, 'It didn’t']].map(([worked, text]) => <button key={text} type="button" className={`choice plain ${join.worked === worked ? 'on' : ''}`} disabled={disabled} aria-pressed={join.worked === worked} onClick={() => onRate(join.worked === worked ? null : worked)}>{text}</button>)}</div></>
+    {/** @type {[boolean, string][]} */ ([[true, 'It worked'], [false, 'It didn’t']]).map(([worked, text]) => <button key={text} type="button" className={`choice plain ${join.worked === worked ? 'on' : ''}`} disabled={disabled} aria-pressed={join.worked === worked} onClick={() => onRate(join.worked === worked ? null : worked)}>{text}</button>)}</div></>
 }
 
-export function TrackSheet({ set, trackId, listen, frozen, targetNames, onPin, onDrop, onMove, onSwap }) {
+export function TrackSheet({ set, trackId, listen, frozen, targetNames, onPin, onDrop, onMove, onSwap, onRate }) {
   const { items, joins, brief } = set.version, i = items.findIndex(t => t.track_id === trackId), t = items[i]
   if (!t) return null
   const from = [targetNames.length ? `the sound of ${targetNames.join(' or ')}` : '', brief.want.length ? `your tags` : '', brief.sentence ? 'your sentence' : ''].filter(Boolean).join(', ')
@@ -161,7 +161,7 @@ export function TrackSheet({ set, trackId, listen, frozen, targetNames, onPin, o
       <button type="button" className="choice plain" disabled={frozen || items.length < 2} onClick={() => onDrop(i)}>Leave it out</button>
       <button type="button" className="choice plain" disabled={frozen || i === 0} onClick={() => onMove(i, i - 1)}>Move up</button>
       <button type="button" className="choice plain" disabled={frozen || i === items.length - 1} onClick={() => onMove(i, i + 1)}>Move down</button></div>
-    {joins[i] ? <><h3>Into {items[i + 1].title}</h3><Meters a={t} b={items[i + 1]} join={joins[i]} /></> : null}
+    {joins[i] ? <><h3>Into {items[i + 1].title}</h3><Meters a={t} b={items[i + 1]} join={joins[i]} />{set.status === 'created' ? <Rate join={joins[i]} onRate={worked => onRate(i, worked)} disabled={frozen} /> : null}</> : null}
     <h3>Swap it for</h3>{t.pinned ? <p className="muted">It is pinned. Unpin it first.</p> : <Options set={set} at={i} kind="instead" disabled={frozen} onPick={x => onSwap(i, x)} />}
     <div className="spacer" /></div>
 }
@@ -174,6 +174,7 @@ export function CompareSheet({ set, onVersion }) {
     Promise.all(wanted.split(',').map(n => api(`/api/sets/${set.id}?version=${n}`))).then(list => setViews(list.map(s => s.version))).catch(e => setError(e.message))
   }, [set.id, wanted])
   const here = new Set(set.version.items.map(t => t.track_id))
+  /** @type {[string, (v: any) => string | number][]} */
   const rows = [
     ['Brief', v => `${SHAPES[v.brief.shape].name}, ${JOINS[v.brief.joins].name.toLowerCase()}`], ['Tracks', v => v.items.length], ['Length', v => long(v.duration_ms)],
     ['Rough joins', v => v.joins.filter(j => j.verdict === 'rough').length], ['Key clashes', v => v.joins.filter(j => j.sure && j.key >= 0.65).length],

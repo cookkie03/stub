@@ -482,24 +482,6 @@ background without holding the write lock: 24 s for 7,200 synthetic memberships 
 found a few more misplaced tracks but roughly doubled the wrong moves, so profiles keep using every member.
 **Migration 014** adds `proposals.kind` and the view. No existing row changes.
 
-## D057 — Doubles are a separate tab, and Stub never picks the copy
-
-**Context**: tracks repeat inside playlists, mostly under different Spotify IDs, and are shared across Targets, often on
-purpose (#14). Spotify documents removal by track only: every copy of it in the playlist goes.
-**Decision**: a Doubles tab, designed in `docs/DOUBLES.md`.
-- Finding doubles is local and computed on request; results are grouped by the set of playlists that share tracks, so one
-  rule settles many. It looks in Targets only until told otherwise, and any playlist can be protected.
-- A double is the same Spotify ID, or the same ISRC with matching artist, version words, length and explicit flag. Weaker
-  matches are suggestions no rule touches; other versions, remasters included, are not doubles.
-- Every copy stays until the user takes it out, and one always stays in a playlist they own.
-- One of several identical copies is kept by removing them all and adding it back, so its date added changes.
-- A run needs the plan that was reviewed, checks Spotify again before the first write, logs every item, pauses instead of
-  guessing after an outage, and can be put back. It never overlaps a sync or a Deck apply.
-- `proposals` and `decisions` are not written: removing a double says nothing about taste.
-- The Deck and Doubles never take the last copy between them: a copy the Deck is about to remove (an approved move, or a
-  rejection that also removes) does not count as the one that stays, and copies in a decision not yet applied wait.
-  When a track leaves a playlist altogether, its undecided cards and reviews from there go too. Decisions stay.
-
 ## D058 — Sets are built from the analyzed library, in a searched order (revises D001)
 **Status: accepted on 2026-12-23.** Issue #15. Full design in `docs/SETS.md`, measurements in `docs/eval/sequencing/`.
 
@@ -520,6 +502,24 @@ purpose (#14). Spotify documents removal by track only: every copy of it in the 
 - The weights are a starting point chosen by hand. The blind listening test needs its own go-ahead from the user.
 
 **Migration 018** adds five tables (`sets`, `set_versions`, `set_items`, `set_runs`, `set_join_ratings`). No existing row changes.
+
+## D057 — Doubles are a separate tab, and Stub never picks the copy
+
+**Context**: tracks repeat inside playlists, mostly under different Spotify IDs, and are shared across Targets, often on
+purpose (#14). Spotify documents removal by track only: every copy of it in the playlist goes.
+**Decision**: a Doubles tab, designed in `docs/DOUBLES.md`.
+- Finding doubles is local and computed on request; results are grouped by the set of playlists that share tracks, so one
+  rule settles many. It looks in Targets only until told otherwise, and any playlist can be protected.
+- A double is the same Spotify ID, or the same ISRC with matching artist, version words, length and explicit flag. Weaker
+  matches are suggestions no rule touches; other versions, remasters included, are not doubles.
+- Every copy stays until the user takes it out, and one always stays in a playlist they own.
+- One of several identical copies is kept by removing them all and adding it back, so its date added changes.
+- A run needs the plan that was reviewed, checks Spotify again before the first write, logs every item, pauses instead of
+  guessing after an outage, and can be put back. It never overlaps a sync or a Deck apply.
+- `proposals` and `decisions` are not written: removing a double says nothing about taste.
+- The Deck and Doubles never take the last copy between them: a copy the Deck is about to remove (an approved move, or a
+  rejection that also removes) does not count as the one that stays, and copies in a decision not yet applied wait.
+  When a track leaves a playlist altogether, its undecided cards and reviews from there go too. Decisions stay.
 
 ## D059 — Keep Python and React, and type the contract between them (proposed)
 
