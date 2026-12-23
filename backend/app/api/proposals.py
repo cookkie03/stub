@@ -214,7 +214,7 @@ def apply_preview(request: Request) -> dict:
     with db_of(request).session() as db:
         plan = apply_mod.plan(db, uid)
         rows = db.execute(
-            """SELECT q.id, q.track_id, q.source_playlist_id, q.target_playlist_id, q.keep_in_source, t.name AS target,
+            """SELECT q.id, q.track_id, q.source_playlist_id, q.target_playlist_id, q.keep_in_source, q.kind, t.name AS target,
                       tr.title, tr.artists, s.name AS source_name, s.kind AS source_kind, s.is_owned, s.remove_after_move,
                       (SELECT COUNT(*) FROM proposals w WHERE w.spotify_user_id=q.spotify_user_id AND w.track_id=q.track_id
                          AND w.source_playlist_id=q.source_playlist_id AND w.status='pending') AS waiting
@@ -223,7 +223,7 @@ def apply_preview(request: Request) -> dict:
                WHERE q.spotify_user_id=? AND q.status='approved' ORDER BY t.name, q.id""", (uid,)).fetchall()
         doomed = {(r["track_id"], r["source_playlist_id"]) for r in plan.rejects} - plan.staying
         rejects = [{"proposal_id": c["id"], "track_id": c["track_id"], "title": c["title"], "artists": c["artists"],
-                    "source": c["source"]["name"], "target_playlist_id": c["target_playlist_id"], "revision": c["revision"],
+                    "source": c["source"]["name"], "target_playlist_id": c["target_playlist_id"], "kind": c["kind"], "revision": c["revision"],
                     "stays": (c["track_id"], c["source_playlist_id"]) not in doomed}
                    for c in cards(db, [r["id"] for r in plan.rejects])]
         waiting = {(r["track_id"], r["source_playlist_id"]): r["n"] for r in db.execute(
@@ -238,7 +238,7 @@ def apply_preview(request: Request) -> dict:
         moves = place in plan.leaving
         group = groups.setdefault(r["target_playlist_id"], {"target_id": r["target_playlist_id"], "target": r["target"], "items": []})
         group["items"].append({"proposal_id": r["id"], "track_id": r["track_id"], "title": r["title"], "artists": r["artists"],
-                               "source": source_of(r, moves)})
+                               "kind": r["kind"], "source": source_of(r, moves)})
         if moves and r["waiting"]:
             closing[place] = r["waiting"]
     out = [{**g, "approvals": len(g["items"]), "tracks": len({i["track_id"] for i in g["items"]}),

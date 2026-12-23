@@ -22,6 +22,7 @@ from backend.app.audio import snippet, streamer  # noqa: E402
 from backend.app.config import Settings  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 from tests.fakes.scenario import seeded_fake  # noqa: E402
+from tests.fakes.spotify import make_track  # noqa: E402
 
 
 def _offline(video_id: str):
@@ -94,6 +95,17 @@ def build(port: int):
                 assert action == "unavailable"
                 result = {"status": "failed", "error": "YouTube could not open this video."}
             worker.store(database, job, result)
+        return {"ok": True}
+
+    @e2e.post("/__e2e/strays/{action}", include_in_schema=False)
+    def e2e_strays(action: str):
+        # Tracks that sound like one Target, sitting in another: what a review of the Targets is meant to find.
+        strays = [make_track(f"stray{i}", f"Stray Song {i}", ["Avicii"]) for i in range(1, 4)]
+        for track in strays:
+            for playlist_id in fake.playlists:
+                fake.remote_remove(playlist_id, track["id"])
+            if action == "add":
+                fake.remote_add("p-groove", track)
         return {"ok": True}
 
     @e2e.post("/__e2e/remote-add", include_in_schema=False)

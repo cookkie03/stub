@@ -71,14 +71,15 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
         <span>{item.bpm ? Math.round(item.bpm) : '—'}<small>bpm</small></span>
         <span>{item.camelot_key || '—'}</span>
         <span>{fmt.duration(item.duration_ms)}</span>
-        <FromInbox source={item.source} onToggle={onKeep} interactive={interactive} />
+        {item.kind === 'review' && item.target_playlist_id === item.source_playlist_id ? <span className="from">Nothing changes</span>
+          : <FromInbox source={item.source} onToggle={onKeep} interactive={interactive} />}
       </p>
     </div>
 
     {interactive && alternatives.length > 0 && <div className="alts" data-nodrag>
-      {alternatives.map(a => <button type="button" key={a.id} className="alt" style={{ '--hue': a.bg, '--hue-ink': a.ink }}
-        onClick={() => onSendTo(a.id)} aria-label={`Send to ${a.name}, fit ${fmt.fit(a.fit)}`}>
-        <i aria-hidden="true" /><span className="alt-text"><span className="alt-name">{a.name}</span><span className="alt-fit num">{fmt.fit(a.fit)}</span></span>
+      {alternatives.map(a => <button type="button" key={a.id} className={`alt ${a.keep ? 'keep' : ''}`} style={{ '--hue': a.bg, '--hue-ink': a.ink }}
+        onClick={() => onSendTo(a.id)} aria-label={`${a.keep ? 'Keep in' : 'Send to'} ${a.name}, fit ${fmt.fit(a.fit)}`}>
+        <i aria-hidden="true" /><span className="alt-text"><span className="alt-name">{a.keep ? 'Keep here' : a.name}</span><span className="alt-fit num">{fmt.fit(a.fit)}</span></span>
       </button>)}
       <button type="button" className="alt more" onClick={onMore} aria-label="All Targets"><IconMore size={20} /></button>
     </div>}
