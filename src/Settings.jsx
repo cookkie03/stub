@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import FeedbackSettings from './FeedbackSettings.jsx'
 import { api, fmt } from './api.js'
 import { hueMap } from './deck/hues.js'
 import { Logo } from './Logo.jsx'
@@ -328,6 +329,7 @@ function DeckSettings({ notify }) {
           aria-pressed={prefs.choices_per_track === n} onClick={() => pick(n)}>{n}</button>)}
       </div>
       <p className="muted">Each one is its own card, decided on its own. The deck shows every track’s first choice before any second one.
+        This is the most: a track gets fewer when fewer Targets are likely enough.
         Changing this never touches what you have already decided.</p>
     </div>
     <div className="pref">
@@ -507,6 +509,7 @@ export default function Settings({ notify, session, onChange, syncVersion }) {
       <h2>Deck</h2>
       <p className="lede">How many Targets Stub suggests for a track, what a rejection does, and when a track you placed can come up again.</p>
       <DeckSettings notify={notify} />
+      <FeedbackSettings notify={notify} />
     </section> : null}
     {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
       <h2>Tag vocabulary</h2>

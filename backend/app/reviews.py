@@ -13,6 +13,7 @@ the setting says old decisions may be looked at again. Even then only a clear mo
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import threading
 from collections import Counter
@@ -24,8 +25,8 @@ import numpy as np
 from . import decision_events, matching, prefs, suppression
 from .db import Database, now
 
-MARGIN = 0.10          # how much better, in score, another Target has to fit before anything is asked
-MOVE_CONFIDENCE = 60   # below this the advice is to keep the track where it is
+MARGIN = 2.0           # how much better, in affinity (logits), another Target has to fit before anything is asked
+MOVE_CONFIDENCE = 30   # below this the advice is to keep the track where it is
 STALE_AFTER = timedelta(hours=24)
 SUMMARY = "review_summary"
 
@@ -38,14 +39,21 @@ class Advice:
     ranked: list[matching.Ranked]
 
 
+def _drop(values: np.ndarray, value: float) -> np.ndarray:
+    """``values`` with one occurrence of ``value`` less."""
+    at = np.flatnonzero(values == value)
+    return np.delete(values, at[0]) if len(at) else values
+
+
 def without(profile: matching.Profile, track: matching.TrackData) -> matching.Profile:
-    """The Target as it would be without this track, so a member cannot vouch for itself.
+    """The Target as it would be without this member, so that it cannot vouch for itself. What was set by hand stays.
 
     The BPM band is left alone: one track barely moves a 10th to 90th percentile.
     """
     n = len(profile.members)
     if n < 2:
-        return replace(profile, members=[], centroid=None, matrix=None, bpm_band=None, camelot=Counter(), tags={}, genres={}, artists=Counter())
+        return replace(profile, members=[], centroid=None, matrix=None, bpm_band=profile.bpm_band if profile.tempo_declared else None,
+                       camelot=Counter(), tags=dict(profile.tags_declared), genres={}, artists=Counter(), tempos=np.array([]), years=np.array([]))
     artists = profile.artists.copy()
     for artist, _ in track.artists:
         artists[artist] -= 1
@@ -54,28 +62,37 @@ def without(profile: matching.Profile, track: matching.TrackData) -> matching.Pr
         camelot[track.camelot] -= 1
     matrix, centroid = profile.matrix, profile.centroid
     if track.embedding is not None and matrix is not None:
-        rest = matrix[~(matrix == track.embedding).all(axis=1)]
+        at = np.flatnonzero((matrix == track.embedding).all(axis=1))
+        rest = np.delete(matrix, at[0], axis=0) if len(at) else matrix
         matrix = rest if len(rest) else None
         total = rest.sum(axis=0) if len(rest) >= 2 else None
         centroid = None if total is None else total / (np.linalg.norm(total) or 1.0)
+    tags = {k: max(0.0, (v * n - track.tags.get(k, 0.0)) / (n - 1)) for k, v in profile.tags.items()}
     return replace(profile, members=[m for m in profile.members if m != track.id], matrix=matrix, centroid=centroid,
-                   artists=+artists, camelot=+camelot,
-                   tags={k: max(0.0, (v * n - track.tags.get(k, 0.0)) / (n - 1)) for k, v in profile.tags.items()},
-                   genres={k: max(0.0, (v * n - track.genres.get(k, 0.0)) / (n - 1)) for k, v in profile.genres.items()})
+                   artists=+artists, camelot=+camelot, tags={**tags, **profile.tags_declared},
+                   genres={k: max(0.0, (v * n - track.genres.get(k, 0.0)) / (n - 1)) for k, v in profile.genres.items()},
+                   tempos=_drop(profile.tempos, math.log2(track.bpm) % 1) if track.bpm else profile.tempos,
+                   years=_drop(profile.years, track.year) if track.year else profile.years)
 
 
 def advise(engine: matching.Engine, track_id: str, homes: set[int], margin: float = MARGIN,
            confidence: int = MOVE_CONFIDENCE) -> dict[int, Advice]:
-    """What to do with one track in each Target it sits in."""
-    track = engine.tracks[track_id]
-    profiles = [without(p, track) if p.playlist_id in homes else p for p in engine.targets]
+    """What to do with one track in each Target it sits in. ``homes`` are the Targets holding the recording, under any id:
+    its copies are left out of the profiles too, and a Target that already has one is never a better place."""
+    copies = engine.places.get(engine.tracks[track_id].recording, {})
+    profiles = []
+    for p in engine.targets:
+        for copy in copies.get(p.playlist_id, ()):
+            p = without(p, copy)  # noqa: PLW2901
+        profiles.append(p)
     ranked = engine.rank(track_id, profiles)
-    if not ranked or ranked[0].score <= 0:
+    if not ranked or not ranked[0].contributions:
         return {}
     best = ranked[0]
     out = {}
     for here in (r for r in ranked if r.playlist_id in homes):
-        if best.playlist_id in homes or best.score - here.score < margin:
+        # "It does not fit here" (D052) is reason enough to look elsewhere, however close the scores are.
+        if best.playlist_id in homes or best.said == "yes" or (here.said != "no" and best.affinity - here.affinity < margin):
             kind = "home"  # including a copy elsewhere: being in two Targets is not a mistake
         else:
             kind = "move" if best.confidence >= confidence else "doubt"
@@ -108,6 +125,10 @@ def _refresh(database: Database, user_id: str) -> dict:
         homes: dict[str, dict[int, sqlite3.Row]] = {}
         for r in db.execute("SELECT * FROM target_memberships WHERE spotify_user_id=?", (user_id,)):
             homes.setdefault(r["track_id"], {})[r["target_playlist_id"]] = r
+        held: dict[str, set[int]] = {}  # recording -> the Targets that have it, under any of its Spotify ids
+        for track_id, places in homes.items():
+            if track_id in engine.tracks:
+                held.setdefault(engine.tracks[track_id].recording, set()).update(places)
         existing = {(r["track_id"], r["source_playlist_id"], r["target_playlist_id"]): r for r in db.execute(
             "SELECT * FROM proposals WHERE spotify_user_id=?", (user_id,))}
         ignored = {r[0] for r in db.execute("SELECT track_id FROM track_suppressions WHERE spotify_user_id=?", (user_id,))}
@@ -126,7 +147,7 @@ def _refresh(database: Database, user_id: str) -> dict:
                 asked[target_id] = member["decided_at"] if old else None
         if not asked or track_id not in engine.tracks:
             continue
-        advice = advise(engine, track_id, set(places), MARGIN, MOVE_CONFIDENCE)
+        advice = advise(engine, track_id, held[engine.tracks[track_id].recording], MARGIN, MOVE_CONFIDENCE)
         for target_id, decided_at in asked.items():
             a = advice.get(target_id)
             if a is None:
@@ -181,7 +202,7 @@ def _reasons(a: Advice, here: str, decided_at: str | None) -> list[str]:
 def _others(a: Advice, goes: matching.Ranked) -> list[dict]:
     """The Target it is in now always comes along, so the card can show both figures."""
     first = [] if goes is a.here else [a.here]
-    rest = [r for r in a.ranked if r is not goes and r is not a.here and r.score > 0]
+    rest = [r for r in a.ranked if r is not goes and r is not a.here and r.contributions]
     return [{"playlist_id": r.playlist_id, "confidence": r.confidence} for r in (first + rest)[:4]]
 
 

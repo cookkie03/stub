@@ -6,6 +6,7 @@ import { hueMap, NO_HUE } from './hues.js'
 import { PlaylistCover } from '../PlaylistCover.jsx'
 import History from './History.jsx'
 import RejectSlip from './RejectSlip.jsx'
+import RejectWhy from './RejectWhy.jsx'
 import Sheet from './Sheet.jsx'
 import { FromInbox, LeavingCard, NextCard, SwipeCard } from './SwipeCard.jsx'
 import { useSnippet } from './useSnippet.js'
@@ -508,7 +509,8 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     {slip ? <RejectSlip item={slip.item} target={byId[slip.item.target_playlist_id]?.name} scope={slip.options.reject_scope}
       removes={slip.options.reject_source === 'remove'} onClose={() => setSlip(null)}
       onScope={() => amend({ reject_scope: slip.options.reject_scope === 'track' ? 'proposal' : 'track' })}
-      onSource={() => amend({ reject_source: slip.options.reject_source === 'remove' ? 'keep' : 'remove' })} /> : null}
+      onSource={() => amend({ reject_source: slip.options.reject_source === 'remove' ? 'keep' : 'remove' })}>
+      <RejectWhy key={slip.item.id} item={slip.item} notify={notify} /></RejectSlip> : null}
     {current && !upLearned && !slip ? <p className="up-hint" aria-hidden="true"><IconUp size={16} /> Drag up for another Target</p> : null}
     <div className="thumbs" role="toolbar" aria-label="Decision">
       <button type="button" className="tb small" onClick={undo} disabled={!history.length || Boolean(review)} aria-label="Undo last decision (U)"><IconRewind size={20} /></button>
@@ -572,7 +574,7 @@ function Details({ item, band, hasMore }) {
       <div><dt>Length</dt><dd>{fmt.duration(item.duration_ms)}</dd></div>
     </dl>
     {band.name ? <p className="why">Proposed: <b>{band.name}</b>{fmt.fit(band.fit) ? <> at <b className="num">{fmt.fit(band.fit)}</b></> : null}{isReview(item) ? (stays(item) ? ', where it is now' : `. ${band.note}`) : item.choice > 1 ? `, ${ORDINAL[item.choice]} choice` : ''}</p> : null}
-    {hasMore ? <p className="muted">Each Target is its own card, decided on its own. The percentage is shared out among all Targets, so a second or third choice stays low even when it fits nearly as well.</p> : null}
+    {hasMore ? <p className="muted">Each Target is its own card, decided on its own. The percentage says how likely this Target is, whatever the others score.</p> : null}
     {item.match_reasons?.length ? <ul className="reasons">{item.match_reasons.map(r => <li key={r}>{r}</li>)}</ul> : null}
     {item.tags?.length ? <div className="tags">{item.tags.map(t => <span key={t.tag} className="chip">{t.tag}</span>)}</div>
       : <p className="faint">{item.analysis_status === 'analyzed' ? 'No tags' : `Audio analysis: ${item.analysis_status || 'waiting'}`}</p>}

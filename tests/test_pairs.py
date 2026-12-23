@@ -218,3 +218,16 @@ def test_a_source_stub_cannot_edit_never_promises_a_move(logged_in, fake):
     c = logged_in.get("/api/proposals").json()["proposals"][0]
     assert c["source"]["editable"] is False and c["source"]["moves"] is False
     assert logged_in.patch(f"/api/proposals/{c['id']}", json={"keep_in_source": False}).status_code == 422
+
+
+def test_the_number_of_choices_is_a_maximum():
+    from backend.app.matching import Engine
+    from backend.app.proposals import _choices
+    from tests.test_matching import two_targets
+    tracks, profiles = two_targets()
+    engine = Engine(tracks, profiles)
+    assert [c[:2] for c in _choices(engine, "new", 3)] == [(1, 1)]  # the other Target is not likely enough to ask about
+    engine.weights = {**engine.weights, "admission": 1.1}
+    assert [c[:2] for c in _choices(engine, "new", 3)] == [(1, 1)]  # nothing is, yet the track is still offered once
+    engine.weights = {**engine.weights, "admission": 0.0}
+    assert [c[:2] for c in _choices(engine, "new", 3)] == [(1, 1), (2, 2)] and len(_choices(engine, "new", 1)) == 1
