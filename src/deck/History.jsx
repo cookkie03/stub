@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, fmt } from '../api.js'
 import { IconChevron } from '../icons.jsx'
+import { LoadError } from '../LoadError.jsx'
 import { NO_HUE } from './hues.js'
 
 // Decision history (D054): every pair decided so far, latest change first. A row reopens in the Deck itself.
@@ -8,7 +9,7 @@ const STATES = [['all', 'All'], ['approved', 'Approved'], ['rejected', 'Rejected
 const WORDS = { approved: 'Approved', rejected: 'Rejected', applied: 'On Spotify', skipped: 'Not written', pending: 'Back in the deck',
   replaced: 'Sent elsewhere', ignored: 'Ignored', confirmed: 'Kept' }
 const NOTES = { ALREADY_IN_TARGET: 'It was already in the Target', REMOVED_FROM_SOURCE: 'It had left its Inbox', NOT_OWNED: 'The Target is not yours' }
-const BY = { undo: 'undone by you', apply: 'by the apply', migration: 'before the history was kept', age: 'old enough to ask again' }
+const BY = { undo: 'undone by you', apply: 'by the apply', agent: 'by an agent', migration: 'before the history was kept', age: 'old enough to ask again' }
 
 // What a rejection covered, in words; the apply adds what became of the removal.
 function options({ status, detail }, source) {
@@ -27,18 +28,20 @@ export default function History({ hues, byId, notify, onReview, onResume }) {
   const [q, setQ] = useState('')
   const [page, setPage] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [failure, setFailure] = useState(null)
   const asked = useRef(0)
 
   const load = useCallback(async before => {
     const mine = ++asked.current
     setLoading(true)
+    setFailure(null)
     const p = new URLSearchParams({ state, q })
     if (typeof before === 'number') p.set('before', before)
     try {
       const data = await api(`/api/decisions?${p}`)
       if (mine !== asked.current) return
       setPage(old => before && old ? { ...data, decisions: [...old.decisions, ...data.decisions] } : data)
-    } catch (err) { if (mine === asked.current) notify(err.message, 'error') } finally { if (mine === asked.current) setLoading(false) }
+    } catch (err) { if (mine === asked.current) { setFailure(err.message); if (before) notify(err.message, 'error') } } finally { if (mine === asked.current) setLoading(false) }
   }, [state, q, notify])
   useEffect(() => {
     const timer = setTimeout(() => load(), q ? 220 : 0)
@@ -63,7 +66,8 @@ export default function History({ hues, byId, notify, onReview, onResume }) {
           onClick={() => setState(id)}>{label}</button>)}
       </div>
     </div>
-    {!page ? <div className="skeleton" style={{ height: 220 }} />
+    {!page && failure ? <LoadError what="the history" message={failure} onRetry={() => load()} />
+      : !page ? <div className="skeleton" style={{ height: 220 }} />
       : page.decisions.length === 0 ? <p className="muted">{q || state !== 'all' ? 'Nothing matches.' : 'Nothing decided yet. Every swipe will show up here.'}</p>
         : <ul className="history-list" aria-busy={loading}>
           {page.decisions.map(d => {

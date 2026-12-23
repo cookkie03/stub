@@ -148,6 +148,7 @@ decision is changed, the new one wins. Operating plan: `docs/PRODUCTION_PLAN.md`
 - **Decision**: a 429 with a `Retry-After` above the client's retry threshold (60 s) pauses that account's sync until it expires. During the pause no request goes out and no failed run is logged; the manual sync answers 429 with the resume time. The state lives in memory: after a restart, at most one attempt before the pause kicks in again.
 
 ## D033 — Confidence calibrated on the user's library
+*Superseded by D051.*
 - **Conflict**: confidence was the softmax share of the best Target. The score averages only the signals available, so a track with just a shared artist scored 1.0. Against other Targets at zero, the share reached 100%. On the first real sync 5% of proposals were at 99–100% with 21% accuracy, while proposals at 7% were right 89% of the time (ECE 0.506).
 - **Decision**: the best Target's confidence is a calibrated probability. A logistic regression on softmax share, score, margin over the runner-up, evidence coverage (share of the weights that have data) and score × coverage, fitted with leave-one-out on the user's Targets (`eval_matching.py --db … --calibrate`, 120 tracks per Target). The model is separate per evidence type (artist only: 59% accuracy; with audio: 12%) and the features are clamped to the p1–p99 range seen in training, so an unusual margin doesn't extrapolate to 100%. The alternatives share the rest in proportion to their score, capped at the best one's confidence. Out-of-sample ECE 0.041, maximum confidence 94%. It needs recalibrating as audio analysis advances, because coverage changes. Without a model in `matching_weights.json` it falls back to the softmax share.
 
@@ -299,7 +300,86 @@ mobile sheets scroll independently of the track list. The filter heading takes f
 included, about 500 ms with 500 artists chosen, 110–310 ms per facet. An extra tag index saved roughly 100 ms on the tag facets
 only, so there is no migration.
 
+## D049 — The ranking is measured per Target, against the Targets that are wrong
+
+**Context**: the gate of D023/D035 counts a hit when the first Target is any of the ones a track belongs to. The real library
+now has a Target holding 84% of the sampled recordings, so always answering that one scores 84% top-1, above the engine (71%).
+Held-out tracks also leaked through twins: the same ISRC under another Spotify id stayed in the profiles.
+**Decision**: rankings are compared with macro hit@1, hit@3 and MRR (`backend/scripts/matching_pairs.py`): each right Target is
+ranked against the wrong ones only, and the result is averaged per Target first. A held-out recording is hidden with all its
+twins. Differences come with a bootstrap interval over recordings. The old top-1/top-3 stay in the reports for continuity and
+as the synthetic regression gate. Reports on real data label Targets `T01`, `T02`…, never by name.
+**Consequence**: the engine's baseline is macro hit@1 56.8%, hit@3 79.1%, MRR 0.697 (`docs/eval/matching-and-mood-2026-12-22.md`).
+There are no human mood labels: `backend/scripts/mood_annotation.py` collects them, outside the repository.
+
+## D050 — Numbers are indicators, words are tags, artists and dates are metadata
+
+**Context**: everything known about a track was flattened into one tag list. A tempo was a tag (`126bpm`), danceability was shown
+as a percentage, genres lost the parent the model gives, and every tag carried a number that looked like a probability although
+its meaning changes with the source. Artists were matched by name, and only the album's release date was stored
+(`docs/eval/classification-2026-12-23.md`).
+**Decision**:
+- *Indicators* are numbers with a scale, a unit, a kind (measured or estimated) and a model, described in `taxonomy.INDICATORS`.
+- *Tags* have one category, an optional parent and aliases (`tags`, `tag_aliases`). A track can have any number of them. Users can
+  move, nest and merge tags; the worker never overwrites that. The preset taxonomy is versioned in code (`taxonomy.VERSION`).
+- `confidence` is how sure a source is, **not** how strongly a track has the quality, and is not comparable across sources. No
+  intensity score is introduced: nothing validates one until there are human labels (#7). The UI shows tags without a number and
+  estimates from 0 to 1, never as a percentage. The raw CLAP similarity is now stored, so a score can be studied later.
+- *Artists* are identified by Spotify id. The first is `primary`, one the title credits as a guest is `featured`, the rest are
+  `contributor`. They are derived on every sync, without audio, and are not tags of the sound.
+- *Dates*: the original value and its precision are kept. `recording_year` is the ISRC year when that is earlier than the release,
+  otherwise the release year; the source is stored and unknown stays unknown. A decade is computed, never stored. The `era` tag
+  category means a sound that recalls a period, which is a different thing.
+**Consequence**: migration `016` derives everything from stored data; no track needs a new analysis. Matching does not change
+here: artist roles and years are weighed in #4. MusicBrainz and Discogs could give a first release date; that is left out until
+#4 shows a signal that deserves a rate-limited external lookup.
+
+## D051 — Affinity orders, confidence informs, probability admits
+
+**Context**: one hand-set weighted mean did every job. The softmax made Targets compete for 100 points and gave alternatives the
+leftovers, so a track could not fit two Targets; genre and tempo lowered the ranking; a first approval of an artist could lower a
+score (D049).
+**Decision** (measured in `docs/eval/calibration-2026-12-23.md`):
+- Eight signals per pair: nearest members and centre of the sound, lead artist, guests, the artist's share of the Target, tags, tempo
+  and year. Tempo and year ask whether the value is more typical of the Target than of the library. Key and genre vector are out,
+  so a `camelot` profile override no longer affects the ranking.
+- A listwise logistic model fitted on held-out membership turns them into an `affinity`, which only orders.
+- `confidence` is calibrated for each pair on its own and replaces the "best Target is right" value of D033. `probability` adds the
+  Target's size and decides admission through `Engine.admitted`.
+- An approval adds up to 0.3 logits and can never subtract. The value is set by hand: nine decisions cannot fit it.
+- Weights, curves and the date they were fitted live in `matching_weights.json`, written by `backend/scripts/fit_matching.py --write`.
+**Consequence**: hit@1 per Target goes from 0.568 to 0.630, MRR from 0.698 to 0.745. The numbers on proposals change meaning:
+alternatives can score as high as the first choice, and nothing reads above 83. Pending proposals are recomputed at the next regeneration.
+**In the Deck** (changes D053): the first choice is always offered, so no track is silently left out. The other cards need a
+`probability` of at least 0.20, so **a track can get fewer cards than the number in Settings**, which is now a maximum. On a copy of the real library, with a
+maximum of 3, 66% of the track and Inbox pairs get 3 cards, 33% get 2 and 1% get one.
+**In reviews** (changes D056): the margin is on `affinity` and both thresholds were measured again (`docs/eval/membership-review.md`). A
+track's other Spotify ids are left out of the profiles too, and a Target that already holds the recording is never a better place.
+Supersedes the scoring of D023 and the calibration of D033.
+
+## D052 — Feedback is a separate, append-only record, and a judgement on a pair is followed, not weighed
+
+**Context**: only Deck decisions existed. They cannot say "I like it, but not here", "wrong tag" or "not sure" (#17).
+**Decision** (design and case matrix in `docs/FEEDBACK.md`, measures in `docs/eval/feedback-2026-12-23.md`):
+- Seven kinds with three scopes: the track (`liking`, `familiarity`), one of its tags (`tag`, `quality`) and the track in one Target (`fit`,
+  `reason`). A `note` goes with the track or the pair. Nothing is inferred from a skip, a rejection or silence.
+- `feedback_events` only grows. The current state is the last event of each subject; withdrawing one returns it to *not rated*.
+  Statements hold for the recording (ISRC), so the album and single versions share them and a remix does not.
+- "It fits" puts the Target first at 100 and counts the track as a member of its profile. "It does not" puts it last at 0 and keeps
+  the track out of the profile. "Not sure" takes one logit away. A wrong tag stops counting, a right one counts in full.
+- Taste never changes the fit. `preference` and `variety` are separate outputs of `/matches`, for features that want them.
+- Reasons, qualities and notes are collected and shown but do not rank: no data yet says how much they should weigh.
+- Proposals pick feedback up at the next sync, not at every tap. A switch in Settings ranks without it and deletes nothing.
+**Not done**: letting refused tracks count against others that sound like them. In the simulation it added at most 0.005 to hit@1 on the
+real library, for two more constants set by hand.
+**Consequence**: a single answer changes its own pair for sure and other tracks hardly ever. Migration `017`.
+**In the Deck**: the reject slip has an optional "Why?" with the reasons, "I don't like it" and "Not sure it doesn't fit". A rejection
+alone is still not feedback, and undoing it leaves what was said, which can be taken back in the Library.
+**In reviews** (D056): a member said not to fit is asked about whatever the margin, and one said to fit is left alone.
+
 ## D053 — A proposal is one track, one source and one Target, decided on its own (changes D042)
+
+> **Changed by D051**: N is a maximum, second and later choices must be likely enough, and percentages are no longer shared out.
 
 **Context**: a track got a single proposal per Inbox and D042 spread one decision over all of them. A song that belongs
 in two Targets could not be approved for both, and a rejection in one Inbox silently settled the others (#22).
@@ -378,8 +458,8 @@ decisions. No second copy can drift from them:
 | `confirmed` | The user was asked and kept it | No, it is stable |
 
 **The advice.** `reviews.advise` scores each track with the track itself left out of every profile:
-- *at home*: nothing fits better by at least 0.10 of score, or the better Target already has it too. Nothing is asked.
-- *move*: a Target it is not in fits better by that margin, with confidence of 60 or more.
+- *at home*: nothing fits better by at least 2 points of affinity, or the better Target already has it too. Nothing is asked.
+- *move*: a Target it is not in fits better by that margin, with confidence of 30 or more.
 - *doubt*: the margin is there, the confidence is not. The advice is to keep it, and the user can say so for good.
 
 **The decisions.**
@@ -414,3 +494,138 @@ found a few more misplaced tracks but roughly doubled the wrong moves, so profil
   transitions or Smart Reorder, so those stay manual.
 - A playlist edited on Spotify is never overwritten, and a set does not feed the matching engine.
 - The weights are provisional until a blind listening test.
+
+## D057 — Doubles are a separate tab, and Stub never picks the copy
+
+**Context**: tracks repeat inside playlists, mostly under different Spotify IDs, and are shared across Targets, often on
+purpose (#14). Spotify documents removal by track only: every copy of it in the playlist goes.
+**Decision**: a Doubles tab, designed in `docs/DOUBLES.md`.
+- Finding doubles is local and computed on request; results are grouped by the set of playlists that share tracks, so one
+  rule settles many. It looks in Targets only until told otherwise, and any playlist can be protected.
+- A double is the same Spotify ID, or the same ISRC with matching artist, version words, length and explicit flag. Weaker
+  matches are suggestions no rule touches; other versions, remasters included, are not doubles.
+- Every copy stays until the user takes it out, and one always stays in a playlist they own.
+- One of several identical copies is kept by removing them all and adding it back, so its date added changes.
+- A run needs the plan that was reviewed, checks Spotify again before the first write, logs every item, pauses instead of
+  guessing after an outage, and can be put back. It never overlaps a sync or a Deck apply.
+- `proposals` and `decisions` are not written: removing a double says nothing about taste.
+- The Deck and Doubles never take the last copy between them: a copy the Deck is about to remove (an approved move, or a
+  rejection that also removes) does not count as the one that stays, and copies in a decision not yet applied wait.
+  When a track leaves a playlist altogether, its undecided cards and reviews from there go too. Decisions stay.
+
+## D059 — Keep Python and React, and type the contract between them (proposed)
+
+**Status**: proposed on 2026-12-23, waiting for the user's decision. Nothing has been migrated.
+**Context**: #23 asks whether Stub should converge on one language. The full study is in `docs/STACK_STUDY.md`. No API operation
+declares what it returns, so nothing checks what the frontend reads. The history shows no bug caused by it so far.
+**Proposed decision**:
+- The backend stays in Python and the frontend in React and JavaScript. No second backend runtime.
+- FastAPI routes declare their answers. Types for the frontend are generated from that and checked in CI through JSDoc.
+- It is done in four phases, each its own pull request with no change in behaviour. It can stop after the second.
+
+**Why**: on one Library slice, declared answers caught the same renamed field and removed state as a TypeScript backend, with 45
+lines instead of a rewrite. They also refused a missing column that the TypeScript version let through.
+
+**Alternatives set aside**:
+- *TypeScript backend*: about 3,170 lines to rewrite, including sync, apply and login, and Python stays for Essentia and CLAP.
+  Its lists took about 30 to 50% less time, mostly thanks to a newer SQLite, which Python can use too.
+- *Python frontend*: 6.3 MB of runtime in the browser, or a rebuild of the Deck on another UI framework.
+- *Go, Rust, RPC layers*: one more language or protocol with no problem found that they would solve.
+
+**Costs and risks**: a response model for each JSON route and 58 type errors to clear. A wrong model can turn a working answer into
+an error or drop a field, so tests compare answers before and after. Rollback is removing the models or the CI step.
+**Reconsider when**: the audio models run in JavaScript at the recorded accuracy, the audio worker becomes a separate service, or
+contract bugs still reach `main` after the last phase.
+
+## D060 — Agents use Stub through an MCP server inside the app
+
+**Context**: Claude Code and other agents should be able to search, decide and apply (#2) without a second set of rules and
+without a way around the reviewed apply (D004, D026).
+
+**Shape.** `backend/app/mcp_server.py` serves `/mcp` from the same process. Its tools call Stub's own HTTP API in process,
+so they are one more client next to the PWA: validation, decisions and errors stay where they were. The module only says
+who may connect, how the tools are described and which fields an agent sees.
+
+**The official Python SDK, not our own implementation.** Stub prefers the standard library, and a tools-only server looks
+small. But revision 2026-07-28 replaced the handshake and sessions with per-request metadata, and clients of both kinds are
+in use:
+
+| | SDK (`mcp` 2.4) | Our own |
+|---|---|---|
+| Protocol revisions | Both eras, kept up to date upstream | Two code paths to write, and to follow by hand |
+| Schemas and validation | From type hints, with the pydantic Stub already has | To write |
+| Cost | New packages, among them `httpx2`, `pyjwt` with `cryptography`, `jsonschema`, `opentelemetry-api`, `sse-starlette` | None |
+| Tests | The official client against the real endpoint | A client of ours would share our mistakes |
+
+The versions of FastAPI, Starlette and pydantic in use did not change. Reconsider if the SDK ever forces one of them.
+
+**Streamable HTTP, not stdio.** Stub is a running server, often on another machine than the agent. A stdio server would need
+a copy of the code or `docker exec` on every client, and a second process on the same database. HTTP reuses the loopback
+port, Tailscale Serve and the Host check already there. It keeps no sessions, so a restart loses nothing.
+
+**A bearer token, not OAuth, and not the network alone.** The UI trusts the tailnet, but an agent reads titles and names
+written by strangers and acts by itself, so it needs a door of its own that can be shut:
+- No token exists until the user creates one, so the endpoint is closed by default.
+- `full` and `read` are separate tokens. A `read` one reaches a server that does not have the other tools, so no tool has a
+  permission check to forget.
+- Tokens live in `0600` files next to the database, like the Spotify ones. They are read at each request: replacing or
+  revoking one counts at once. The command that creates one prints its path only.
+- OAuth would add an authorization server for one user on a private network.
+- `/mcp` is exempt from the CSRF header because it never reads the cookie. Requests with an `Origin` are refused.
+
+**Writing to Spotify takes two calls.** The preview returns a fingerprint of the plan: every addition with its source,
+Target and whether the track leaves, and every removal. The apply compares it with the plan it is about to run, the same
+object, and refuses if they differ. After an apply the plan is another one, so a token does not work twice.
+What Spotify changed in the meantime is still handled by the apply itself, which only ever skips.
+`apply_to_spotify` is marked destructive and as requiring the user, so Claude Code asks every time.
+
+**Local decisions are ordinary tools**: they can be reopened and nothing leaves Stub. They need the proposal's `revision`
+(D054) and are recorded with origin `agent`, which the history shows. Unknown arguments are refused, because a misspelt
+`keep_in_source` would otherwise move the track.
+
+**Long jobs**: clients give up on a silent answer after about a minute. A sync or apply still going after 45 seconds is left
+to finish and answers `running`; `get_status` has the outcome. It is kept in memory: after a restart the history and the
+last sync tell what happened.
+
+**Left out**: resources and prompts (the tools and the server's instructions cover the same ground, and clients support them
+unevenly), and accounts, the Spotify app, the vocabulary and audio sources, which are not curation.
+No migration.
+
+## D061 — Deck decisions wait on the device; everything that writes to Spotify needs the connection
+
+**Context**: the app opened offline but could show nothing, and a decision made without a connection was put back (#13, F03).
+"The network never blocks the next card" was true only online. The server is on a private network, so a phone with signal
+can still be unable to reach it.
+
+**Decision**: SQLite on the server stays the only authority. The browser keeps two things in IndexedDB, with no library:
+- **Answers**: the last reply of the GETs that draw the Deck, Library and Settings. Network first; the copy is used when the
+  server cannot be reached or stays silent for 5 seconds, and the page says how old it is.
+- **Outbox**: every Deck decision is written there before it is sent and removed when the server has answered, online too.
+  So one path is tested all the time, and closing the app in the middle of a request loses nothing.
+
+**Each request has an id, kept in the decision history.** If the answer is lost, the same request is sent again and the
+server returns the answer it already gave instead of deciding twice or refusing its own decision. The id lives in
+`decision_events.detail`: no migration.
+
+**A waiting decision follows only its own device.** Revisions (D054) refuse a decision made on an old view. Several waiting
+decisions on one track move each other's revision, so the answer says from which revision to which (`moved`), and only a
+decision that stood on exactly the first one is carried over. If someone else touched the card, it is refused.
+
+**A refusal is never silent.** The newer decision stays. The refused one is kept on the device, with the reason, until the
+user has read it. Only a clear "no" counts as a refusal: no connection, an expired login or a server error keep it waiting.
+
+**Never queued**: Apply, Doubles, sync, and every setting. Coming back online sends decisions, and a decision writes nothing
+to Spotify. The Apply summary is always read live and says if something on the device is not in it.
+
+**The service worker only knows files.** Each build has its own cache, filled completely before it takes over. Opening the
+app asks the server first, for 3 seconds. An open app looks for a new version when it returns to the foreground and offers to
+reload. API answers, and so audio, never go through it.
+
+**Rejected**: Background Sync (Chromium only, and it would put a second sender in the worker; the open app does the same on
+every browser); answers in the worker's cache (no way to merge waiting decisions into them, and harder to clear); a sync
+library or a full copy of the database (one user, one kind of write); queueing settings or feedback (rare, and nothing is
+lost by asking again).
+
+**Limits**: decisions are sent when the app is open. Logging out needs the connection, clears both stores, and asks first if
+decisions would be lost.
+No migration.

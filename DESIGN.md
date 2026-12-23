@@ -124,19 +124,19 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.pill}"
     padding: "0 14px"
-    height: "40px"
+    height: "44px"
   button-primary:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.tyvek}"
     rounded: "{rounded.pill}"
     padding: "0 14px"
-    height: "40px"
+    height: "44px"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.muted}"
     rounded: "{rounded.pill}"
     padding: "0 14px"
-    height: "40px"
+    height: "44px"
   source-select:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
@@ -149,13 +149,13 @@ components:
     textColor: "{colors.muted}"
     rounded: "{rounded.pill}"
     padding: "0 12px"
-    height: "40px"
+    height: "44px"
   tab-active:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.tyvek}"
     rounded: "{rounded.pill}"
     padding: "0 12px"
-    height: "40px"
+    height: "44px"
   chip:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
@@ -304,9 +304,9 @@ A sunlit paper-and-ink base with a wheel of saturated wristband hues that carry 
 
 Mobile-first, single column. The deck is centred and capped at 460px wide, full height (100dvh), with 16px side padding and safe-area insets on every edge. From top to bottom: a 52px bar with the source pill (left) and stub counter (right); a 6px proportional rail of Target hues (segments grow with each Target's approvals, the remainder in Line); the card stack filling the remaining height; a one-line "drag up" hint; then the thumb zone (rewind, reject, approve, postpone), approve the largest and centre-right.
 
-The cover art is square but capped at 44dvh, so title, specs and alternatives stay above the thumbs on every phone. The top bar is a slim row: logo and wordmark, pill tabs, sync control pushed right. Under 760px the status text hides; under 560px the wordmark hides and the bar tightens to 8px 12px. On short screens (height ≤ 700px) the title clamps to one line and the thumb buttons shrink (approve 72px, others 58px); under 640px tall the drag-up hint hides. Under 360px wide the alternative pills drop their fit % and turn the swatch vertical. Bottom sheets are capped at 520px wide and 88dvh tall, centred.
+The cover art is square but capped at 44dvh, so title, specs and alternatives stay above the thumbs on every phone. The top bar is a slim row: logo and wordmark, pill tabs, sync control pushed right. Under 760px the status text hides; under 560px the wordmark hides and the bar tightens to 8px 12px. On short screens (height ≤ 700px) the title clamps to one line and the thumb buttons shrink (approve 72px, others 58px); the drag-up hint hides, and the artwork gives way first (down to 56px): the title, the specs and the alternative Targets are always whole. Under 500px tall and from 560px wide (a phone on its side) the card is two columns, artwork left and band and text right, with the thumb zone beside it; the reject slip opens above the thumbs, which never move. Under 360px wide the alternative pills drop their fit % and turn the swatch vertical. Bottom sheets are capped at 520px wide and 88dvh tall, centred.
 
-The Library is rows plus sheets on the phone; from 1000px it becomes sortable columns with a 400px detail panel on the right (ruled off by a 1.5px Line border). Rows are virtualized inside one scrolling viewport; the search bar and the count line above it never move. Settings is one readable column capped at 760px, its sections divided by a 1.5px ink rule; playlist stubs reflow from stacked to a three-column row at 760px. Connect is a single 440px column that starts at the top-left, not centred.
+The Library is rows plus sheets on the phone; from 1000px it becomes sortable columns with a 400px detail panel on the right (ruled off by a 1.5px Line border). Below 1240px the open panel is 360px and the table keeps only track, BPM and key: the panel already shows the rest. Rows are virtualized inside one scrolling viewport; the search bar and the count line above it never move. Settings is one readable column capped at 760px, its sections divided by a 1.5px ink rule; playlist stubs reflow from stacked to a three-column row at 760px. Connect is a single 440px column that starts at the top-left, not centred.
 
 Spacing runs on a small set of steps (4, 8, 12, 16, 24px) with a few in-between values where optical balance needed them (10px band and pill padding, 18px between thumb buttons, 22px in the top bar). Desktop keeps the same deck and adds a keyboard legend under the thumbs, shown only with a fine pointer.
 
@@ -339,7 +339,7 @@ Tactile and blunt: every press scales down, every hover is gated behind a real p
 - **Shape:** pill or circle.
 - **Thumb row:** approve is a solid ink circle (82px) with a Tyvek check; reject is a paper circle (66px) with a 2px ink outline and an X; rewind and postpone are paper circles (50px) with a 1.5px Line Strong outline that turns ink on hover. All scale to 0.93 on press; disabled drops to 32% opacity.
 - **CTA:** full-width ink pill, 56px tall, 16px/700 Tyvek text; the ghost variant is transparent with ink text. Press scales to 0.98; disabled 40%.
-- **Standard button:** 40px pill, paper ground, 1.5px Line Strong outline, 600 weight. Primary is ink with Tyvek text; ghost is transparent with Muted text; danger keeps the outline and turns the text Error Red. Press scales to 0.97; hover (fine pointer only) turns the outline ink, or fills ghost buttons with Raise.
+- **Standard button:** 44px pill, paper ground, 1.5px Line Strong outline, 600 weight. Primary is ink with Tyvek text; ghost is transparent with Muted text; danger keeps the outline and turns the text Error Red. Press scales to 0.97; hover (fine pointer only) turns the outline ink, or fills ghost buttons with Raise.
 - **Listen button:** a 48px circle over the cover art's corner, ink at 82% with a white headphones icon; when the preview is open it turns Tyvek with an ink icon. While a snippet plays, the button turns Tyvek with a 3px rim that fills clockwise in ink as the snippet's progress (a conic gradient over 16% ink); it breathes while loading and the icon goes Muted when paused or ended. The same button, at 44px, sits on the Library detail artwork.
 - **Split sort pill:** a 44px pill select (16px/700, 2px ink outline, left half-round) joined to a 44px direction circle (right half-round) by overlapping their 2px outlines by 2px, so the seam is one full ink line, never a thinned one.
 - **Icons:** one stroke family drawn inline: 24px grid, 2.2px round strokes, currentColor. No icon fonts, no glyphs standing in for icons.
@@ -356,9 +356,13 @@ Tactile and blunt: every press scales down, every hover is gated behind a real p
 ### Cards / Containers
 - **Proposal card:** paper, 22px corners, card lift, clipped. Top to bottom: square cover art (untinted, capped at 44dvh, Art Well behind it), the wristband, then title, artist and specs (BPM · key · duration) at 16px padding, then the alternative pills. The whole card is the drag surface; a tap opens the details sheet. Art that is missing or fails to load falls back to a quiet 45° stripe of Line and Raise (14px bands), never a broken image.
 - **Drag-hint pill:** an ink pill (13.5px/700 Tyvek, 8px 14px) centred at the top of the cover art that fades in with vertical drag progress: an up arrow with "Another Target" when dragging up, "Later" when dragging down. It exists only while dragging.
-- **Bottom sheet:** a native dialog with a Tyvek panel, 24px top corners, sheet lift, a 44×5px Line Strong handle in a 30px grab strip. Only the handle drags, so lists inside still scroll.
-- **Banner:** 12px corners, 1.5px border; error tint by default, Line Strong on paper for info.
-- **Toast:** ink pill pinned at the top safe-area edge, 13.5px/600 Tyvek text; Error Red for failures. Enters by fading in and dropping 8px.
+- **Bottom sheet:** a native dialog with a Tyvek panel, 24px top corners, sheet lift, a 44×5px Line Strong handle in a 44px grab strip. Only the handle drags, so lists inside still scroll; it can be caught while the sheet is still moving. A 44px close button sits in the top corner, last in the reading order.
+- **Banner:** 12px corners, 1.5px border; error tint by default, Line Strong on paper for info. It has its own row between the top bar and the page, so it never covers content. Being offline can last the whole session, so that banner is one slim row (36px, 14px text): how many decisions wait, or how old the page is. It never promises more than the device can do (D061).
+- **Release notes:** a folded paper banner under Library and Settings only. The Deck and Connect never give up height to it.
+- **First run:** before the first sync, and while the first tracks are analyzed, the empty deck says what happens next, with one button or the live counts, and hides the decision buttons. "Nothing to sort" is for when that is true.
+- **Page names:** every page has one `h1` (visually hidden where the tab already names it) and its own document title.
+- **Failed load:** when a screen or section has nothing to show yet, the skeleton gives way to "Couldn’t load …", the reason in Muted, and a 44px "Try again". A failed refresh of something already on screen is only a toast.
+- **Toast:** ink pill at the top, below the top bar so the tabs stay free, 13.5px/600 Tyvek text; Error Red for failures. Enters by fading in and dropping 8px, leaves the same way, and a tap dismisses it. It may carry one action (Undo), and then stays 9s. It never repeats what an open sheet already says.
 
 ### Inputs / Fields
 - **Source selector:** a native select styled as a 44px paper pill with a 2px ink outline, 15px/700 text, a chevron at the right. It truncates at 62vw.
@@ -368,10 +372,11 @@ Tactile and blunt: every press scales down, every hover is gated behind a real p
 - **Segment (`.seg`):** a Raise track (3px padding) of equal pills, Muted 700 text; the chosen one is a solid ink pill with Tyvek text. It picks playlist role in the filter sheet and on each Settings playlist.
 - **Toggle switch:** a 44×26px track in Line Strong with a 20px paper knob (1px ink-tinted shadow); on, the track turns ink and the knob slides 18px over 220ms. The whole label row is at least 44px. Disabled rows go Faint with the track at 50%.
 - **Focus:** a global 2.5px ink outline offset 3px on every focusable element.
+- **Single-key shortcuts:** Enter and Space belong to the control the keyboard is on; the Deck and Library shortcuts answer only when no control was reached with the keyboard. The Library list is one Tab stop, on its cursor row.
 - **Keycaps:** 11px/700 at width 80%, Muted, paper ground, 1px Line Strong border with a 2px bottom edge, 5px corners.
 
 ### Navigation
-- **Tabs:** 40px pills, 600 weight, Muted text. The active tab is a solid ink pill with Tyvek text; hover (fine pointer only) darkens text and fills with Raise. Colour and background ease over 160ms.
+- **Tabs:** 44px pills, 600 weight, Muted text. The active tab is a solid ink pill with Tyvek text; hover (fine pointer only) darkens text and fills with Raise. Colour and background ease over 160ms.
 - **Sync control:** a 44px circular icon button with a status dot: Applied Green when idle, Muted while a sync runs (the icon spins only then), Error Red when the last sync failed.
 
 ### The Wristband (signature)
@@ -383,14 +388,17 @@ The approved count as a 28px Numeral beside a pile of ink stubs (36×46px, top p
 ### Wrist Row and Claim Ticket (signature)
 In the Target sheet each Target is a 64px solid band of its hue with 16px corners: name condensed at 20px, a meta line at 12.5px, fit % as a 24px Numeral, and a white keycap on desktop. On the counter sheet the same hues become claim tickets (12px corners, left-edge notch) showing each Target's count before a single CTA that writes to Spotify.
 
+### Doubles
+Every copy of a track is a ticket in its Target's hue, and the stub at its end is the switch: "Stays", or torn off, tilted 4° and ink, "Leaves". Never red: a copy leaving is not an error. Locked stubs say why (Last copy, Protected, Read-only). Sets of playlists are rows of wristbands; from 1000px they sit beside their tracks.
+
 ### Library
 - **Track row:** a 12px-rounded row: 48px artwork (40px desktop, 6px corners), the title at 15px/700 over the artist in Muted, then the Target wristband slivers (6×14px, 3px corners, 3px apart, one per Target the track already wears), then BPM and key as tabular numerals with a small Muted unit. A track not yet analyzed shows its state in place of the figures. From 1000px the row spreads into columns (BPM, key, LUFS in Muted, a Muted tag line, state), and an analyzed track's state is a Faint dash. Only Failed and Not found turn red. Hover (fine pointer) and press fill with Raise; the keyboard cursor is a 2px inset ink ring.
 - **Figures grid (`.figs`):** the detail's measurements as a ruled three-column table: a 1.5px ink rule on top, 1px Line between cells, each value a 26px numeral with an 11px Muted unit and a 14px Muted label under it.
 - **Similar list:** 56px rows divided by 1px Line: title and artist on the left, the score on the right as a 15px numeral followed by a small Muted "% alike".
-- **Filter sheet:** the bottom sheet with groups labelled at 14px/700: main and secondary sort (split sort pills, side by side from 480px), tempo range, Camelot keys, the pickers, role segment, Target filter chips, curation and analysis toggles, length; a sticky foot with a ghost reset and the ink CTA, which counts the tracks it will show.
+- **Filter sheet:** the bottom sheet on the phone, a panel beside the table from 1000px, where the results change in sight; it shares its place with the track detail. Groups are labelled at 14px/700: main and secondary sort (split sort pills, side by side from 480px), the pickers, Camelot keys folded like them, tempo range, role segment, Target filter chips, curation and analysis toggles, length; a sticky foot with a ghost reset and the ink CTA, which counts the tracks it will show.
 - **Filter toggle:** a 44px pill with a 2px Line Strong outline, 14px/700 text and a Muted tabular count; chosen, it fills with ink. An option with no track left drops to 45% and is disabled but keeps its place. The 24 Camelot keys use it as a six-column grid of condensed numerals, without counts.
 - **Picker:** an open-ended set (genres, artists, albums…) folded to a 52px row between 1px Lines: label left, "Any" in Muted or the choice in ink ("Fisher +1") right, a chevron that turns when open. Open, it shows a 44px search pill over a scrolling list of 44px rows: a 22px ring that fills with ink and a check, the name, its count.
-- **Order button:** the active order as plain 14px/700 text with its arrow at the right end of the count line, the secondary one in Muted after it; it opens the sheet. When the order has no column of its own (duration, date added…), the LUFS column, or the figures on the phone, show that value instead.
+- **Order button:** the active order as plain 14px/700 text with its arrow at the right end of the count line, the secondary one in Muted after it; it opens the sheet. On the desktop it appears only when the table head cannot show the order. When the order has no column of its own (duration, date added…), the LUFS column, or the figures on the phone, show that value instead.
 
 ### Settings and Connect
 - **Reject slip:** its own row between the card and the thumbs after a rejection: what was rejected, and two 44px pills that flip between the two answers (ink-filled when it is the one that takes something away). It never covers the next card and leaves with the next decision.
@@ -401,7 +409,7 @@ In the Target sheet each Target is a 64px solid band of its hue with 16px corner
 - **Connect:** the first screen before any account exists: the 96px Stub mark tilted -4°, the Display title "Connect Spotify", one line of copy, a single ink CTA, and the headless manual flow folded into a disclosure (Muted 44px summary) holding numbered steps and a pill field with a primary button.
 
 ### Motion
-Ease-out is `cubic-bezier(0.23, 1, 0.32, 1)`: 140ms for press scale, 160ms for colour, 200ms for opacity, 260ms for the stub pile, 320ms for rail growth. The card tracks the pointer 1:1 (rotating up to 10° across its width) and decides on distance or a 650px/s flick: right or left past 36% of the width, up past 110px, down past 140px. Releases hand over to springs seeded with release velocity: settle 0.35s, bounce 0.2; entrance 0.45s, bounce 0.12; reject and postpone exits 0.5s, no bounce; the approve flight into the pile 0.55s, no bounce, with the fade starting at 0.32s. Sheets open over 500ms on `cubic-bezier(0.32, 0.72, 0, 1)`, close by spring (0.4s, no bounce), dismiss past 30% of their height or 500px/s, and snap back with a 0.35s spring. Under reduced motion tracking stays, rotation and bounce go, and exits become a 180ms fade. Onboarding hints retire once learned: the drag-up hint disappears for good after three up-swipes.
+Ease-out is `cubic-bezier(0.23, 1, 0.32, 1)`: 140ms for press scale, 160ms for colour, 200ms for opacity, 260ms for the stub pile, 320ms for rail growth. The card tracks the pointer 1:1 (rotating up to 10° across its width) and decides on distance or a 650px/s flick: right or left past 36% of the width, up past 110px, down past 140px. Releases hand over to springs seeded with release velocity: settle 0.35s, bounce 0.2; entrance 0.45s, bounce 0.12; reject and postpone exits 0.5s, no bounce; the approve flight into the pile 0.55s, no bounce, with the fade starting at 0.32s. Sheets open over 500ms on `cubic-bezier(0.32, 0.72, 0, 1)`, close in 0.25s (0.12s from the keyboard; a drag hands its speed to a 0.3s spring), dismiss past 30% of their height or 500px/s, and snap back with a 0.35s spring. Under reduced motion tracking stays, rotation and bounce go, and exits become a 180ms fade; colour and opacity transitions and the skeleton's breathing stay. After a button or key decision the next card grows from 94% in 200ms. Onboarding hints retire once learned: the drag-up hint disappears for good after three up-swipes.
 
 ## Do's and Don'ts
 

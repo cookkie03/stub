@@ -91,10 +91,16 @@ class Database:
             version = db.execute("PRAGMA user_version").fetchone()[0]
         finally:
             db.close()
+        from . import catalog, taxonomy
         from .vocabulary import seed_vocabulary
 
         with self.session() as conn:
             seed_vocabulary(conn)
+            if not conn.execute("SELECT 1 FROM tags LIMIT 1").fetchone():  # the taxonomy is new to this database
+                taxonomy.adopt_existing(conn)
+            else:
+                taxonomy.seed(conn)
+            catalog.refresh(conn)
         with suppress(OSError):
             os.chmod(self.path, 0o600)
         return version

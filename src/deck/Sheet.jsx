@@ -1,5 +1,6 @@
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { useCallback, useEffect, useRef } from 'react'
+import { IconX } from '../icons.jsx'
 
 // Bottom sheet on a native <dialog>: focus trap, Escape and inert page come from the platform.
 // Motion only does the physics: the panel follows the finger 1:1, the backdrop is derived from the
@@ -26,18 +27,20 @@ export default function Sheet({ open, onClose, label, children, className = '' }
     }
   }, [open, reduce, y])
 
-  const close = useCallback((velocity = 0) => {
+  // `quick` is for the keyboard: Escape answers at once. A dragged sheet leaves with the finger's speed.
+  const close = useCallback((velocity = 0, quick = false) => {
     if (closing.current) return
     closing.current = true
     const done = () => { dialogRef.current?.close(); onClose() }
     if (reduce) { done(); return }
-    animate(y, height(), { type: 'spring', duration: 0.4, bounce: 0, velocity, onComplete: done })
+    animate(y, height(), velocity ? { type: 'spring', duration: 0.3, bounce: 0, velocity, onComplete: done }
+      : { duration: quick ? 0.12 : 0.25, ease: SHEET_EASE, onComplete: done })
   }, [onClose, reduce, y])
 
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return undefined
-    const onCancel = e => { e.preventDefault(); close() }
+    const onCancel = e => { e.preventDefault(); close(0, true) }
     dialog.addEventListener('cancel', onCancel)
     return () => dialog.removeEventListener('cancel', onCancel)
   }, [close])
@@ -53,6 +56,8 @@ export default function Sheet({ open, onClose, label, children, className = '' }
         else animate(y, 0, { type: 'spring', duration: 0.35, bounce: 0.15, velocity })
       }} />
       {open ? (typeof children === 'function' ? children(close) : children) : null}
+      {/* Last in the DOM: opening a sheet keeps the focus on its content, not on the way out. */}
+      <button type="button" className="sheet-close" aria-label="Dismiss" onClick={e => close(0, e.detail === 0)}><IconX size={18} /></button>
     </motion.div>
   </dialog>
 }
@@ -63,6 +68,7 @@ function SheetHandle({ y, onRelease }) {
   return <div className="sheet-handle" aria-hidden="true"
     onPointerDown={e => {
       e.currentTarget.setPointerCapture(e.pointerId)
+      y.stop()  // still opening or snapping back: the finger takes over from where the sheet is
       start.current = { y0: e.clientY, base: y.get(), t: performance.now(), last: e.clientY, lt: performance.now(), v: 0 }
     }}
     onPointerMove={e => {

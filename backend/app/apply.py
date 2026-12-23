@@ -14,6 +14,7 @@ addition that asks for it, so an apply cut short finishes it the next time.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from collections import defaultdict
@@ -55,6 +56,18 @@ def plan(db: sqlite3.Connection, user_id: str) -> Plan:
     leaving -= landing
     staying = {place for place, keeps in overrides.items() if 1 in keeps} | landing
     return Plan(approved, unfinished, playlists, leaving, rejects, staying)
+
+
+class PlanChanged(Exception):
+    """The plan is no longer the one that was previewed: nothing has been written."""
+
+
+def fingerprint(todo: Plan) -> str:
+    """Names exactly what this plan writes (D060): the same additions and removals give the same value, anything else another."""
+    writes = [[[r["id"], *_place(r), r["target_playlist_id"], _place(r) in todo.leaving] for r in todo.approved],
+              [[r["id"], *_place(r)] for r in todo.unfinished],
+              [[r["id"], *_place(r), _place(r) in todo.staying] for r in todo.rejects]]
+    return hashlib.sha256(json.dumps(writes).encode()).hexdigest()[:32]
 
 
 def _place(row: sqlite3.Row) -> tuple[str, int]:
@@ -99,10 +112,13 @@ def _can_modify(playlist: sqlite3.Row) -> bool:
     return bool(playlist["is_owned"] or playlist["collaborative"])
 
 
-def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> dict:
+def apply_approved(database: Database, client: SpotifyClient, user_id: str, expected: str | None = None) -> dict:
+    """``expected`` is the fingerprint of the previewed plan: with it, a plan that has changed since is refused."""
     summary = {"applied": 0, "skipped": 0, "removed_from_source": 0, "conflicts": 0, "targets": 0, "removals_waiting": 0}
     with database.session() as db:
         todo = plan(db, user_id)
+    if expected is not None and expected != fingerprint(todo):
+        raise PlanChanged
     playlists, leaving = todo.playlists, todo.leaving
     by_target: dict[int, list[sqlite3.Row]] = defaultdict(list)
     for row in todo.approved:
@@ -165,7 +181,7 @@ def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> d
                 added |= {r["track_id"] for r in to_add}
                 summary["applied"] += len(to_add)
             _mark_applied(database, to_add + twins, leaving)
-    _remove_from_sources(database, client, user_id, playlists, present, unlanded, summary)
+    _remove_from_sources(database, client, user_id, playlists, present, unlanded, {r["id"] for r in todo.rejects}, summary)
     return summary
 
 
@@ -192,11 +208,13 @@ def _mark_applied(database: Database, rows: list[sqlite3.Row], leaving: set[tupl
 
 
 def _remove_from_sources(database: Database, client: SpotifyClient, user_id: str, playlists: dict,
-                         present: set[tuple[str, int]], unlanded: set[tuple[str, int]], summary: dict) -> None:
+                         present: set[tuple[str, int]], unlanded: set[tuple[str, int]], planned: set[int], summary: dict) -> None:
     with database.session() as db:
         rows = db.execute("SELECT * FROM proposals WHERE spotify_user_id=? AND removal='queued' ORDER BY id", (user_id,)).fetchall()
     by_source: dict[int, dict[str, list[sqlite3.Row]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
+        if row["status"] == "rejected" and row["id"] not in planned:
+            continue  # rejected while this apply was running: its source was never read, so the next apply takes it
         if row["status"] == "rejected" and _place(row) in unlanded:
             continue  # stays queued, and in the preview, until the user sorts out the approval
         by_source[row["source_playlist_id"]][row["track_id"]].append(row)

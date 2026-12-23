@@ -41,12 +41,16 @@ Captured from the real app running against a fake Spotify library (`node scripts
   can't be edited, so those are copied). Move or copy can be set globally in Settings, per Inbox, and per card on
   the deck (K) or in the Apply sheet. A track sitting in several Inboxes has its own cards for each. A conflict log records anything
   that changed meanwhile.
+- **Doubles**: find tracks that sit in more than one playlist, or twice in the same one, choose which copies stay,
+  review the removal and put copies back if you change your mind.
 - **Library**: search every track, sort by one criterion and then another (BPM, then key), and combine
   filters: artist, album, genre, mood and other tags, tempo, length, Camelot key, playlist and role,
   curation and analysis state. Options come from your library, with a count each; the detail sheet shows figures, playlists and
   similar tracks, with the snippet on the artwork.
 - **Settings**: playlist roles (Inbox, Target, Archive), the tag vocabulary,
   syncs, audio analyses and the account.
+- **Agents**: Claude Code and other MCP clients can search, decide and prepare an apply. Writing to Spotify takes a
+  preview and a confirmation of that exact plan. Off until you create a token: [`docs/MCP.md`](docs/MCP.md).
 
 ## How it works
 
@@ -98,8 +102,11 @@ and `scripts/verify-golive.sh` on the server. To refresh the README screenshots:
 - `docs/ARCHITECTURE.md`: topology, data flow and the three pipelines.
 - `docs/AUTH.md`: Spotify PKCE authentication, web and headless.
 - `docs/SCHEMA.md`: the SQLite schema.
+- `docs/OFFLINE.md`: what works without a connection, and how waiting decisions are sent.
+- `docs/MCP.md`: connecting Claude Code and other agents.
 - `docs/DECISIONS.md`: architecture decision record.
 - `docs/AUDIO_MODELS_STUDY.md`: the audio model study (Essentia, CLAP, MERT, PENN).
+- `docs/STACK_STUDY.md`: one language or two, compared and measured (#23).
 - `docs/audio-intelligence-roadmap.md`: experimental directions (MERT-v2, MuQ,
   ensembles, temporal and emotional analysis). Nothing there is implemented or part of the MVP.
 - `docs/REBRAND_PLAN.md`: how the curation board became Stub.

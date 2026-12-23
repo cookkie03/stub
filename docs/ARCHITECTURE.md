@@ -51,6 +51,9 @@ It moves past the "random playlist generator" paradigm: its core is the **ongoin
                                          +-----------------------+
 ```
 
+Agents such as Claude Code are a second client of the same HTTP API, through the MCP server at `/mcp`
+(`backend/app/mcp_server.py`, D060, `docs/MCP.md`).
+
 ---
 
 ## 2. Spotify Authentication (pattern unified from `syncer`)
@@ -130,13 +133,16 @@ The system makes every playlist's role explicit:
 - **TARGET playlists ("keepers / destinations")**:
   - The official, curated playlists of the personal library (e.g. *mīdnįght røōm*, *main room 2.0*, *garage club*, *slow tide*, *gold coast*).
   - Each has a semantic profile and a taxonomy of expected tags (with weights and confidence thresholds).
+  - `GET /api/targets/{id}/profile` gives its spread: indicators as percentiles, tag and artist shares, decades (D050).
+  - A track is judged against each Target on its own: `affinity` orders, `confidence` is shown, `probability` admits (D051). `GET /api/tracks/{id}/matches` explains all three.
+  - Feedback (D052, `docs/FEEDBACK.md`) is an append-only log. What is said of a pair is followed as it is; `POST /api/tracks/{id}/matches/what-if` shows the effect without saving.
 - **INTAKE playlists ("to reorganize / temporary / to discard")**:
   - Ingestion playlists: *Liked Songs*, *Release Radar*, *Discover Weekly*, playlists saved from other people, or "Inbox" folders.
   - Tracks in these playlists are candidates for sorting into Target playlists.
   - Once the tracks have been sorted and applied, the user can choose to empty or archive the Intake playlist.
 
 ### Multidimensional Tag Taxonomy
-Tags on tracks and playlists are organized into orthogonal categories:
+Numbers are indicators, not tags, and artists and dates are metadata (D050). Tags on tracks and playlists are organized into orthogonal categories:
 1. **Technical**: BPM (`126-128`), key (`8A / A minor`), harmonic density, vocal level (instrumental vs vocal).
 2. **Genre & subgenre**: `melodic-techno`, `tech-house`, `progressive-house-golden-era`, `afro-house`, `synthwave`.
 3. **Mood & atmosphere**: `euphoric`, `dark`, `hypnotic`, `melancholic`, `uplifting`, `driving`.
@@ -144,9 +150,11 @@ Tags on tracks and playlists are organized into orthogonal categories:
 
 ### User Interface (React SPA)
 - **DB browser view (Library)**: a table/grid of every synced track, sorted and filtered on the server (D048): a main and a secondary order, combinable multi-choice filters, and `GET /api/library/facets/{facet}` for the options that exist and their counts.
+- **Doubles**: tracks that sit in more than one playlist or twice in one (D057, `docs/DOUBLES.md`). `doubles.py` finds and plans from the local database; `doubles_apply.py` is the only part that writes to Spotify.
 - **Curation deck** (mobile-first; it replaced the three-column curation board, see `PRODUCT.md` and `DESIGN.md`):
   - One proposal (track, Intake, Target) at a time as a card: cover art, the suggested Target with its fit, two alternative Targets. A track has up to N cards, first choices first (D053).
   - Gestures: right approves into the suggested Target, left rejects, up opens every Target ranked by fit, down postpones to the end of the deck; undo is always available.
   - Keyboard on desktop: arrows, `1`–`9` to send to a Target, `Space` for the preview, `U` to undo, `A` to apply.
   - Approved tracks pile up as numbered stubs; one confirmed summary per Target writes them to Spotify.
   - The source selector narrows the deck to one Intake playlist.
+- **Offline** (D061, `docs/OFFLINE.md`): the service worker opens the app, IndexedDB holds the last answers and the Deck decisions still to send. `src/offline/` is the only place that knows about it. Nothing that writes to Spotify is ever queued.

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app import proposals
+from backend.app import apply, proposals
 from tests.fakes.spotify import make_track
 
 
@@ -123,6 +123,25 @@ def test_a_track_already_gone_is_settled_quietly(library, fake):
     result = library.apply()
     assert result["removed_from_source"] == 0 and result["conflicts"] == 0
     assert library.preview()["rejects"] == []
+
+
+def test_a_removal_asked_for_during_an_apply_waits_for_the_next_one(library, fake, monkeypatch):
+    library.decide("dup", "Inbox", "Alpha", status="approved")
+    read = apply._read_sources
+
+    def read_then_reject(*args):
+        present = read(*args)
+        if library.card("solo", "Inbox", "Alpha")["status"] == "pending":
+            reject(library, "solo", reject_source="remove")
+        return present
+
+    monkeypatch.setattr(apply, "_read_sources", read_then_reject)
+    library.apply()
+    assert library.card("solo", "Inbox", "Alpha")["removal"] == "queued"
+    assert "solo" in fake.playlist_track_ids("inbox")
+    library.apply()
+    assert library.card("solo", "Inbox", "Alpha")["removal"] == "done"
+    assert "solo" not in fake.playlist_track_ids("inbox")
 
 
 def test_a_source_stub_cannot_edit_refuses_the_removal(logged_in, fake):

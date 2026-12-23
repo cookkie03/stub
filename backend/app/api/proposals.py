@@ -21,10 +21,11 @@ class ProposalPatch(BaseModel):
     status: str | None = Field(None, pattern="^(pending|approved|rejected|confirmed)$")
     target_playlist_id: int | None = None
     keep_in_source: bool | None = None  # explicit null clears the override (D042)
-    origin: Literal["deck", "history", "undo"] = "deck"
+    origin: Literal["deck", "history", "undo", "agent"] = "deck"  # agent: through the MCP server (D060)
     reject_scope: Literal["proposal", "track"] | None = None  # for a rejection; missing follows the default (D055)
     reject_source: Literal["keep", "remove"] | None = None
     revision: int | None = None  # the one on the card; a decision made elsewhere since then is not overwritten (D054)
+    op_id: str | None = Field(None, min_length=8, max_length=64)  # sent again with the same id, a decision lands once (D061)
 
 
 class ApplyDefault(BaseModel):
@@ -190,18 +191,21 @@ def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request, back
     keep = body.keep_in_source if "keep_in_source" in body.model_fields_set else decisions.UNSET
     try:
         with db_of(request).session() as db:
+            if body.op_id and (landed := decisions.replay(db, uid, proposal_id, body.op_id)):
+                return landed
             was_ignored = _ignored(db, uid, proposal_id)
+            before = decisions.revisions(db, uid, proposal_id)
             decided = decisions.decide(db, uid, proposal_id, body.status, body.target_playlist_id, keep, body.origin, body.revision,
-                                       decisions.Reject(body.reject_scope, body.reject_source))
+                                       decisions.Reject(body.reject_scope, body.reject_source),
+                                       {"id": body.op_id, "was": before} if body.op_id else None)
             resumed = was_ignored and not _ignored(db, uid, proposal_id)
-            revisions = {r["id"]: r["revision"] for r in db.execute(  # one gesture can move several of the track's cards
-                """SELECT w.id, w.revision FROM proposals q JOIN proposals w ON w.spotify_user_id=q.spotify_user_id
-                   AND w.track_id=q.track_id WHERE q.id=?""", (decided,))}
+            revisions = decisions.revisions(db, uid, decided)
+            moved = {i: [before[i], r] for i, r in revisions.items() if i in before and before[i] != r}
     except decisions.DecisionError as error:
         raise HTTPException(error.status, error.detail) from error
     if resumed:  # its Inboxes may have changed while it was ignored
         background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
-    return {"ok": True, "proposal_id": decided, "revisions": revisions}
+    return {"ok": True, "proposal_id": decided, "revisions": revisions, "moved": moved}
 
 
 @router.get("/proposals/apply/preview")
@@ -226,6 +230,8 @@ def apply_preview(request: Request) -> dict:
                     "source": c["source"]["name"], "target_playlist_id": c["target_playlist_id"], "kind": c["kind"], "revision": c["revision"],
                     "stays": (c["track_id"], c["source_playlist_id"]) not in doomed}
                    for c in cards(db, [r["id"] for r in plan.rejects])]
+        unfinished = [{"proposal_id": c["id"], "track_id": c["track_id"], "title": c["title"], "artists": c["artists"],
+                       "source": c["source"]["name"]} for c in cards(db, [r["id"] for r in plan.unfinished])]
         waiting = {(r["track_id"], r["source_playlist_id"]): r["n"] for r in db.execute(
             """SELECT track_id, source_playlist_id, COUNT(*) AS n FROM proposals WHERE spotify_user_id=? AND status='pending'
                AND (track_id, source_playlist_id) IN (SELECT track_id, source_playlist_id FROM proposals
@@ -243,18 +249,22 @@ def apply_preview(request: Request) -> dict:
             closing[place] = r["waiting"]
     out = [{**g, "approvals": len(g["items"]), "tracks": len({i["track_id"] for i in g["items"]}),
             "removals": sum(1 for i in g["items"] if i["source"]["moves"])} for g in groups.values()]
-    return {"groups": out, "total": len(rows), "unfinished_removals": len(plan.unfinished), "rejects": rejects,
+    return {"groups": out, "total": len(rows), "unfinished_removals": len(plan.unfinished), "unfinished": unfinished,
+            "rejects": rejects, "plan": apply_mod.fingerprint(plan),
             "closing": {"tracks": len(closing), "choices": sum(closing.values())}}
 
 
 @router.post("/proposals/apply")
-def apply(request: Request) -> dict:
+def apply(request: Request, plan: str | None = None) -> dict:
+    """``plan`` is the one a preview returned: the apply is refused if the plan is another one by now (D060)."""
     uid = active_user_id(request)
     lock = request.app.state.jobs.lock(f"apply:{uid}")
     if not lock.acquire(blocking=False):
         raise HTTPException(409, "An apply is already running")
     try:
-        return apply_mod.apply_approved(db_of(request), client_of(request, uid), uid)
+        return apply_mod.apply_approved(db_of(request), client_of(request, uid), uid, plan)
+    except apply_mod.PlanChanged as error:
+        raise HTTPException(409, "The plan has changed since the preview: nothing was written. Preview it again") from error
     finally:
         lock.release()
 

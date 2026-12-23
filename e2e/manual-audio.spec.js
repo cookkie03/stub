@@ -57,7 +57,7 @@ for (const width of [1440, 390]) {
     await expect(state).toHaveText(/^Queued(?: ·|$)/)
     await fixture('claim')
     await fixture('finish')
-    await expect(state).toContainText('Analyzed source (manual)')
+    await expect(state).toContainText(/^Analyzed from “.+”, the link you chose/)
     await expect(detail.locator('.fig').first()).toHaveText(/\d+\.\d+BPM/)
     await expect(detail.locator('.chips').nth(1).locator('.chip').first()).toBeVisible()
 
@@ -66,12 +66,12 @@ for (const width of [1440, 390]) {
     await check.click()
     await source.getByRole('button', { name: 'Use this video' }).click()
     await expect(source.getByText('Fixture recording zYXwvUTsrQp')).toBeVisible()
-    await expect(state).toContainText('Last analyzed source (manual)')
+    await expect(state).toContainText('Last analyzed from “')
     await source.getByRole('button', { name: 'Remove manual link' }).click()
     await source.getByRole('button', { name: 'Use automatic matching' }).click()
     await expect(source.getByRole('button', { name: 'Add YouTube link' })).toBeVisible()
     await fixture('claim')
     await fixture('finish')
-    await expect(state).toContainText('Analyzed source (automatic)')
+    await expect(state).toContainText(/^Analyzed from “[^”]+”$/)
   })
 }
