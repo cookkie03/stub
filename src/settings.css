@@ -31,6 +31,10 @@
 .listtools .lt-sort select { border-radius: 999px 0 0 999px; max-width: 160px; }
 .listtools .lt-dir { height: 44px; min-height: 44px; width: 44px; padding: 0; justify-content: center; border: 2px solid var(--text); border-radius: 0 999px 999px 0; margin-left: -2px; color: var(--text); }
 .listtools .lt-select { max-width: 190px; }
+.listtools .lt-filter { border: 2px solid var(--text); font-weight: 700; }
+.listtools .lt-filter.on { background: var(--text); color: var(--bg); }
+.lt-group { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.role-review { margin: 0 0 12px; }
 .listtools .lt-count { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .listtools .lt-reset {
   position: relative; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--text); color: var(--bg);
@@ -41,7 +45,7 @@
 .listtools.compact .lt-sort select, .listtools.compact .lt-select { flex: 1; max-width: none; }
 .segmented { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--raise); }
 .segmented button {
-  min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 700; font-size: 14px;
+  position: relative; min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 700; font-size: 14px;
   transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 .segmented button.on { background: var(--text); color: var(--bg); }

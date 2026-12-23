@@ -65,7 +65,11 @@ for (const width of [390, 1280]) {
 
   test(`a second order settles ties, and the order in force is on the bar at ${width}px`, async ({ page }) => {
     await openLibrary(page, width)
-    await page.getByRole('button', { name: /^Sorted by Title, ascending/ }).click()
+    // On the desktop the table head already shows the order by title, so the bar does not repeat it.
+    if (width >= 1000) {
+      await expect(page.locator('.lib-order')).toHaveCount(0)
+      await page.keyboard.press('f')
+    } else await page.getByRole('button', { name: /^Sorted by Title, ascending/ }).click()
     const sheet = page.getByRole('dialog', { name: 'Filters' })
     await sheet.getByLabel('Sort by', { exact: true }).selectOption('duration')
     await sheet.getByLabel('Then by', { exact: true }).selectOption('bpm')
@@ -92,6 +96,7 @@ test('options that lead nowhere are off, and curation and playlists filter', asy
   await expect(sheet.locator('.cta')).toHaveText(/^Show 3\d tracks$/)
   await sheet.getByLabel('Minimum BPM').fill('300')
   await expect(sheet.locator('.cta')).toHaveText('Show 0 tracks')
+  await sheet.getByRole('button', { name: /^Camelot keys/ }).click()
   await expect(sheet.getByRole('button', { name: '8A', exact: true })).toBeDisabled()
   await expect(sheet.getByRole('button', { name: /^mākę mɜ fēəl/ })).toBeEnabled()  // a chosen one can always be undone
   await sheet.locator('.cta').click()

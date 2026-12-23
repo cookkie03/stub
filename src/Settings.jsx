@@ -169,14 +169,26 @@ export function Connect({ session, onConnected, notify }) {
 
 /* The global move/copy default (D042): sets every editable Inbox now, and the ones a sync finds later.
    Each playlist's switch below and each track on the deck can still differ. */
-function ApplyDefault({ notify, onSaved, move, setMove }) {
+function ApplyDefault({ notify, onSaved, move, setMove, rows }) {
+  // The tap overwrites each Inbox's own switch, so it can be taken back whole: the default, and every Inbox that differed.
+  async function undo(before, inboxes) {
+    try {
+      await api('/api/preferences/apply', { method: 'PUT', body: { move: before } })
+      setMove(before)
+      for (const p of inboxes) if (Boolean(p.remove_after_move) !== before) await api(`/api/playlists/${p.id}`, { method: 'PATCH', body: { remove_after_move: Boolean(p.remove_after_move) } })
+      notify('Undone: every Inbox is as it was')
+    } catch (err) { notify(`Not everything was undone. ${err.message}`, 'error') }
+    onSaved?.()
+  }
   async function pick(value) {
     if (value === move) return
     const before = move
+    const inboxes = rows.filter(p => p.role === 'intake' && (p.is_owned || p.kind === 'liked'))
     setMove(value)
     try {
       const r = await api('/api/preferences/apply', { method: 'PUT', body: { move: value } })
-      notify(value ? `Tracks now leave ${r.playlists} Inboxes on apply` : `Tracks now stay in ${r.playlists} Inboxes too`)
+      const n = r.playlists === 1 ? '1 Inbox' : `${r.playlists} Inboxes`
+      notify(value ? `Tracks now leave ${n} on apply` : `Tracks now stay in ${n} too`, 'info', before === null ? null : { label: 'Undo', run: () => undo(before, inboxes) })
       onSaved?.()
     } catch (err) { setMove(before); notify(err.message, 'error') }
   }
@@ -223,7 +235,11 @@ function Playlists({ notify, onChange, syncVersion }) {
     if (previousSync.current && syncVersion && previousSync.current !== syncVersion) setPin(null)
     if (syncVersion) previousSync.current = syncVersion
   }, [syncVersion])
-  const shown = useMemo(() => (pin ? [...list.view].sort((a, b) => (pin[a.id] ?? 1e9) - (pin[b.id] ?? 1e9)) : list.view), [list.view, pin])
+  const [only, setOnly] = useState(null)  // the ids waiting when "to review" was pressed: a confirmed one stays in place
+  const shown = useMemo(() => {
+    const view = only ? list.view.filter(p => only.has(p.id)) : list.view
+    return pin ? [...view].sort((a, b) => (pin[a.id] ?? 1e9) - (pin[b.id] ?? 1e9)) : view
+  }, [list.view, pin, only])
 
   async function patch(p, body) {
     if (saving) return
@@ -243,9 +259,11 @@ function Playlists({ notify, onChange, syncVersion }) {
   if (!rows) return <div className="skeleton" style={{ height: 160 }} />
   const reviewCount = rows.filter(needsRoleReview).length
   return <>
-  <ApplyDefault notify={notify} onSaved={load} move={move} setMove={setMove} />
-  <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Search playlists or owners" label="playlist" compact={phone} />
-  <p className="lede">{reviewCount} {reviewCount === 1 ? 'playlist has' : 'playlists have'} a suggested role to review.</p>
+  <ApplyDefault notify={notify} onSaved={load} move={move} setMove={setMove} rows={rows} />
+  <ListTools list={list} sorts={PLAYLIST_SORTS} filters={PLAYLIST_FILTERS} placeholder="Search playlists or owners" label="playlist" compact={phone} fold />
+  {only ? <button type="button" className="btn role-review" onClick={() => setOnly(null)}>Show all playlists</button>
+    : reviewCount ? <button type="button" className="btn role-review" onClick={() => setOnly(new Set(rows.filter(needsRoleReview).map(p => p.id)))}>
+      {reviewCount} {reviewCount === 1 ? 'suggested role' : 'suggested roles'} to review</button> : null}
   <ul className="pls" aria-label="Playlists">
     {shown.length === 0 ? <li className="empty-inline">No playlists match these filters.</li> : null}
     {shown.map(p => {
@@ -271,7 +289,7 @@ function Playlists({ notify, onChange, syncVersion }) {
                   {ORIGINS.map(v => <option key={v} value={v}>{credit(p, v, user)}</option>)}
                 </select>
               : <span className="credit">{credit(p, p.origin, user)}{p.kind === 'liked' ? '' : ' · read-only'}</span>}
-            {needsRoleReview(p) ? <button type="button" className="btn ghost pl-confirm" disabled={saving === p.id}
+            {needsRoleReview(p) ? <button type="button" className="btn primary pl-confirm" disabled={saving === p.id}
               onClick={() => patch(p, { role: p.role })} aria-label={`Confirm the suggested role for ${plName(p)}`}>Confirm role</button>
               : p.role_source === 'manual' ? <span className="pl-confirmed">role set by you</span> : null}{p.removed_remotely_at ? <span>removed on Spotify</span> : null}
           </div>
@@ -407,7 +425,7 @@ function Vocabulary({ notify }) {
       <input className="field" placeholder="New tag" value={name} onChange={e => setName(e.target.value)} aria-label="Tag name" />
       <select className="field" value={category} onChange={e => setCategory(e.target.value)} aria-label="Category">
         {CATEGORIES.map(c => <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>)}</select>
-      <input className="field prompt" placeholder="CLAP prompt (optional)" value={prompt} onChange={e => setPrompt(e.target.value)} aria-label="CLAP prompt" />
+      <input className="field prompt" placeholder="What it sounds like (optional)" value={prompt} onChange={e => setPrompt(e.target.value)} aria-label="What it sounds like" />
       <button className="btn primary" disabled={!name.trim()}>Add</button>
     </form>
   </div>
@@ -438,7 +456,7 @@ function Jobs() {
   const failing = s => s.last_error && (!s.last_ok || s.last_error_at > s.last_ok)
   return <div className="jobs-wrap">
     <ul className="jobs">
-      {Object.keys(jobs).length === 0 ? <li className="job"><span className="dot" /><b>Scheduler off</b><span className="faint">CURATOR_SCHEDULER=0</span></li> : null}
+      {Object.keys(jobs).length === 0 ? <li className="job"><span className="dot" /><b>Automatic jobs are off</b><span className="faint">Switched off on the server</span></li> : null}
       {Object.entries(jobs).map(([name, s]) => <li className="job" key={name}>
         <span className={`dot ${s.running ? 'busy' : failing(s) ? 'err' : 'ok'}`} aria-hidden="true" />
         <b>{JOB_NAMES[name] || name}</b>
@@ -525,7 +543,7 @@ export default function Settings({ notify, session, onChange, syncVersion }) {
     </section> : null}
     {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
       <h2>Tag vocabulary</h2>
-      <p className="lede">Labels CLAP assigns zero-shot. Tap one to turn it on or off; the prompt describes the sound.</p>
+      <p className="lede">Labels Stub listens for in every track. Tap one to turn it on or off; the description tells it what the sound is like.</p>
       <Vocabulary notify={notify} />
     </section> : null}
     {tab === 'jobs' ? <section id="spanel-jobs" role="tabpanel" aria-labelledby="stab-jobs">

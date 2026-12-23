@@ -120,13 +120,18 @@
 .band-text small { font-size: 12.5px; line-height: 1.2; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .band-fit { font-size: 26px; line-height: 1; }
 .void {
-  position: absolute; right: 18px; top: 50%; translate: 0 -50%; rotate: -8deg; padding: 2px 10px;
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -8deg; padding: 2px 10px;
   border: 3px solid var(--text); border-radius: 6px; color: var(--text); background: rgba(255, 255, 255, 0.7);
   font-size: 22px; font-weight: 900; font-stretch: 80%; letter-spacing: 0.06em; text-transform: uppercase;
   pointer-events: none;
 }
 
-.card-meta { flex: none; padding: 14px 16px 4px; min-width: 0; }
+.card-meta { position: relative; flex: none; padding: 14px 16px 4px; min-width: 0; }
+.why-open { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted);
+  transition: transform 140ms var(--ease-out), background 160ms var(--ease-out); }
+.why-open:active { transform: scale(0.94); }
+.card-meta h1, .card-meta .artist { padding-right: 36px; }
+@media (hover: hover) and (pointer: fine) { .why-open:hover { background: var(--raise); color: var(--text); } }
 .card-meta h1 {
   margin: 0; font-size: 27px; line-height: 1.04; font-weight: 800; font-stretch: 90%; letter-spacing: -0.02em;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: balance;
@@ -245,7 +250,11 @@ dialog.sheet::backdrop { background: transparent; }
   display: flex; flex-direction: column; background: var(--bg); border-radius: 24px 24px 0 0;
   padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -12px 40px -24px rgba(18, 18, 18, 0.5);
 }
-.sheet-handle { flex: none; display: grid; place-items: center; height: 30px; touch-action: none; cursor: grab; }
+.sheet-handle { flex: none; display: grid; place-items: center; height: 44px; touch-action: none; cursor: grab; }
+.sheet-close { position: absolute; top: 4px; right: 8px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted);
+  transition: transform 140ms var(--ease-out), background 160ms var(--ease-out); }
+.sheet-close:active { transform: scale(0.94); }
+@media (hover: hover) and (pointer: fine) { .sheet-close:hover { background: var(--raise); color: var(--text); } }
 .sheet-handle span { width: 44px; height: 5px; border-radius: 3px; background: var(--line-strong); }
 .sheet-body { overflow: auto; overscroll-behavior: contain; padding: 2px 18px 22px; }
 .sheet-body h2 { margin: 0 0 12px; font-size: 24px; font-weight: 800; font-stretch: 90%; letter-spacing: -0.02em; line-height: 1.1; }
@@ -262,7 +271,7 @@ dialog.sheet::backdrop { background: transparent; }
 .wrist-name { grid-area: name; font-size: 20px; font-weight: 800; font-stretch: 80%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wrist-cover { grid-area: cover; display: grid; margin-right: 2px; }
 .wrist-cover .cover { background: rgba(255, 255, 255, 0.28); color: var(--hue-ink); box-shadow: none; }
-.wrist-meta { grid-area: meta; font-size: 12.5px; font-weight: 600; font-stretch: 100%; opacity: 0.82; }
+.wrist-meta { grid-area: meta; font-size: 12.5px; font-weight: 600; font-stretch: 100%; }
 .wrist-fit { grid-area: fit; font-size: 24px; }
 .wrist-key { grid-area: key; display: none; border: 0; background: rgba(255, 255, 255, 0.88); color: var(--text); }
 @media (hover: hover) and (pointer: fine) { .wrist-key { display: inline-block; } }
@@ -278,12 +287,12 @@ dialog.sheet::backdrop { background: transparent; }
 .claim {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 14px 18px 14px 22px;
   border-radius: 12px; background: var(--hue); color: var(--hue-ink);
-  -webkit-mask: radial-gradient(circle at 0 50%, transparent 7px, #000 7.5px);
-  mask: radial-gradient(circle at 0 50%, transparent 7px, #000 7.5px);
+  -webkit-mask: radial-gradient(circle at 0 34px, transparent 7px, #000 7.5px);
+  mask: radial-gradient(circle at 0 34px, transparent 7px, #000 7.5px);
 }
 .claim-name { font-size: 20px; font-weight: 800; font-stretch: 80%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .claim-n { font-size: 26px; }
-.claim-sub { grid-column: 1 / -1; font-size: 12.5px; font-stretch: 100%; opacity: 0.82; }
+.claim-sub { grid-column: 1 / -1; font-size: 12.5px; font-stretch: 100%; }
 .claim-items { grid-column: 1 / -1; margin-top: 6px; }
 .claim-items summary { min-height: 36px; display: flex; align-items: center; font-size: 13px; font-weight: 700; font-stretch: 100%; gap: 4px; cursor: pointer; list-style: none; }
 .claim-items summary::-webkit-details-marker { display: none; }
