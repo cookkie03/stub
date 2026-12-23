@@ -5,7 +5,7 @@ import json
 import sqlite3
 import threading
 
-from . import matching, prefs
+from . import matching, prefs, suppression
 from .db import Database, now
 
 MIN_CONFIDENCE = 1
@@ -88,9 +88,11 @@ def regenerate(database: Database, user_id: str) -> int:
         members = {(r[0], r[1]) for r in db.execute(
             """SELECT i.track_id, i.playlist_id FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
                WHERE p.spotify_user_id=? AND p.role='target'""", (user_id,))}
+        ignored = {r[0] for r in db.execute("SELECT track_id FROM track_suppressions WHERE spotify_user_id=?", (user_id,))}
         sources: dict[str, list[int]] = {}
         for c in intake_candidates(db, user_id):
-            sources.setdefault(c["track_id"], []).append(c["source_id"])
+            if c["track_id"] not in ignored:
+                sources.setdefault(c["track_id"], []).append(c["source_id"])
     live: set[tuple] = set()
     updates, inserts = [], []
     for track_id, inboxes in sources.items():
@@ -120,7 +122,9 @@ def regenerate(database: Database, user_id: str) -> int:
                  confidence, match_reasons, alternatives, status, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
             [(user_id, *i, stamp, stamp) for i in inserts])
-        return db.total_changes - before
+        created = db.total_changes - before
+        suppression.enforce(db, user_id)
+        return created
 
 
 def _choices(engine: matching.Engine, track_id: str, limit: int) -> list[tuple]:

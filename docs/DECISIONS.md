@@ -342,3 +342,23 @@ deck, 6 ms per decision, 15 to 17 s to regenerate in the background, nearly all 
   track that is already in a Target is a new, separately confirmed review (#18), not an undo.
 **Migration 012** fills the history from the decisions already made. Earlier corrections were overwritten and cannot be
 recovered, so each of those pairs starts from its latest known outcome.
+
+## D055 — A rejection says what it covers and what happens to the source
+
+**Context**: every rejection meant the same thing, and never touched the source (#24).
+**Decision**:
+- Two independent choices, each with a default in Settings > Deck: `reject_scope` (this proposal only, or the whole track)
+  and `reject_source` (keep the track in its source, or remove it on apply). Both start from the choice that loses nothing.
+- After a rejection the Deck shows a slip with both, prefilled. It does not ask: the decision is already saved, and
+  changing the slip edits that one decision. The defaults do not move.
+- Ignoring a track is its own fact, `track_suppressions`, not a set of rejections. "Not here" is not "I dislike it", which
+  matters for #17. Undecided cards of an ignored track become `ignored`: hidden, same ids, back when it is taken back.
+  Approvals already made stay.
+- A removal is only queued. It has its own section in the Apply summary, where it can be cancelled without cancelling the
+  rejection. The apply reads the source again before removing, like every other write.
+- An approval that explicitly keeps the track in the same source wins over the removal. If an approval of the track could
+  not be written, the removal waits, because the source may be its only place.
+- A source that is not yours offers no removal. If the default asks for one, the rejection keeps the track.
+- A completed removal locks the decision (D054). Undo never claims to reverse something Spotify already did.
+**Migration 013** adds `proposals.reject_scope` and `track_suppressions`. Rejections already made read as "this proposal
+only, kept in source", which is what they did.

@@ -30,6 +30,8 @@ Captured from the real app running against a fake Spotify library (`node scripts
   Swipe right to accept, left to skip, up to pick another Target, down to keep
   it for later. With the sound on (speaker button, muted by default) a 30-second snippet
   plays as each card arrives. Keys: ← → ↑ ↓, Enter, X, 1–9, Space for sound, U to undo, A to apply, H for history.
+- **Reject options**: after a rejection, choose whether it covers this match or the whole track, and whether the track
+  leaves its Inbox on the next apply. The defaults are in Settings > Deck.
 - **Decision history**: every decision stays on record with its corrections. Reopen one in the deck to change it,
   until it has been written to Spotify.
 - **Apply**: approved decisions are written to Spotify in one reviewed batch. By default a track moves: it is
