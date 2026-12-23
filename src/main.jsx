@@ -122,7 +122,7 @@ function App() {
 
   const connected = Boolean(overview) || Boolean(session?.user)
   const last = overview?.last_sync
-  const syncVersion = last && `${last.completed_at}#${returns}`
+  const syncVersion = last?.completed_at && `${last.completed_at}#${returns}`
   const queue = overview?.audio_queue || {}
   const queued = (queue.queued || 0) + (queue.streaming || 0)
 

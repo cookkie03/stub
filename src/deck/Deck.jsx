@@ -1,5 +1,5 @@
 import { useMotionValue } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from '../api.js'
 import { IconCheck, IconChevron, IconHistory, IconLater, IconRewind, IconShuffle, IconUp, IconX } from '../icons.jsx'
 import { hueMap, NO_HUE } from './hues.js'
@@ -453,7 +453,8 @@ export default function Deck({ notify, onApplied, onSync, syncing, overview }) {
 
   const openHistory = useCallback(() => { writes.current.then(() => setSheet('history')) }, [])
 
-  useEffect(() => {
+  // Before paint: a key pressed as soon as the card is visible must find its handler.
+  useLayoutEffect(() => {
     if (sheet) return undefined
     const onKey = e => {
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return
