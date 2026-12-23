@@ -5,6 +5,7 @@ the card's own as ``replaced``. The two are linked, so taking the choice back re
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -35,10 +36,11 @@ def _row(db: sqlite3.Connection, user_id: str, proposal_id: int) -> sqlite3.Row 
 
 def decide(db: sqlite3.Connection, user_id: str, proposal_id: int, status: str | None = None,
            target_id: int | None = None, keep_in_source=UNSET, origin: str = "deck", revision: int | None = None,
-           reject: Reject = Reject()) -> int:
+           reject: Reject = Reject(), op: dict | None = None) -> int:
     """Apply one decision and return the id of the proposal that now carries it.
 
     ``revision`` is the one the caller was looking at: if the proposal has been decided again since, nothing changes.
+    ``op`` is kept with the event, so the same request sent twice is recognised (``replay``).
     """
     row = _row(db, user_id, proposal_id)
     if not row:
@@ -66,14 +68,43 @@ def decide(db: sqlite3.Connection, user_id: str, proposal_id: int, status: str |
     if row["status"] == "replaced":
         _restore_replacement(db, row, origin)
     if status in LANDED and target_id not in (None, row["target_playlist_id"]):
-        return _replace(db, row, target_id, origin)
+        return _replace(db, row, target_id, origin, op)
     if status == "rejected":
-        _reject(db, row, reject, origin)
+        _reject(db, row, reject, origin, op)
         return proposal_id
-    _set(db, row, status, origin)
+    _set(db, row, status, origin, op=op)
     if status == "pending" and row["status"] in LANDED:
         return _reopen_replaced(db, row, origin)
     return proposal_id
+
+
+def revisions(db: sqlite3.Connection, user_id: str, proposal_id: int) -> dict[int, int]:
+    """The revision of every card of the proposal's track: one gesture can move several of them."""
+    return dict(db.execute("""SELECT w.id, w.revision FROM proposals q JOIN proposals w ON w.spotify_user_id=q.spotify_user_id
+                              AND w.track_id=q.track_id WHERE q.id=? AND q.spotify_user_id=?""", (proposal_id, user_id)).fetchall())
+
+
+def replay(db: sqlite3.Connection, user_id: str, proposal_id: int, op_id: str) -> dict | None:
+    """The answer to a decision that already landed, or None (D061). The device never got it, so it asks again.
+
+    ``moved`` lets decisions waiting behind this one follow it. If anything about the track changed after it, they must
+    not: ``moved`` stays empty, and the revision check refuses them.
+    """
+    row = _row(db, user_id, proposal_id)
+    if not row:
+        return None
+    events = db.execute("""SELECT proposal_id, detail FROM decision_events WHERE spotify_user_id=? AND track_id=? ORDER BY id DESC""",
+                        (user_id, row["track_id"])).fetchall()
+    ops = [(json.loads(e["detail"]).get("op") or {}) for e in events]
+    at = next((i for i, op in enumerate(ops) if op.get("id") == op_id), None)
+    if at is None:
+        return None
+    after = revisions(db, user_id, proposal_id)
+    was = {int(k): v for k, v in ops[at]["was"].items()}
+    moved = {i: [was[i], after[i]] for i in after if i in was and was[i] != after[i]} if at == 0 else {}
+    landed = next((e["proposal_id"] for e, op in zip(events, ops, strict=True)
+                   if op.get("id") == op_id and e["proposal_id"] != proposal_id), proposal_id)
+    return {"ok": True, "proposal_id": landed, "revisions": after, "moved": moved}
 
 
 def _outcome(row: sqlite3.Row, status: str, target_id: int | None) -> str:
@@ -95,7 +126,7 @@ def _keep(db: sqlite3.Connection, row: sqlite3.Row, keep: bool | None) -> None:
                (None if keep is None else int(keep), now(), row["id"]))
 
 
-def _reject(db: sqlite3.Connection, row: sqlite3.Row, reject: Reject, origin: str) -> None:
+def _reject(db: sqlite3.Connection, row: sqlite3.Row, reject: Reject, origin: str, op: dict | None = None) -> None:
     default = prefs.reject_defaults(db)
     if row["kind"] == "review":  # those defaults are about Inboxes: a Target never loses a track by default
         default = {"reject_scope": "proposal", "reject_source": "keep"}
@@ -107,7 +138,7 @@ def _reject(db: sqlite3.Connection, row: sqlite3.Row, reject: Reject, origin: st
         if reject.source:
             raise DecisionError(422, "Not your playlist: Spotify does not let Stub remove tracks from it")
         source = "keep"  # a default cannot promise what this source does not allow
-    _set(db, row, "rejected", origin, scope=scope, source=source)
+    _set(db, row, "rejected", origin, scope=scope, source=source, op=op)
     db.execute("UPDATE proposals SET reject_scope=?, removal=? WHERE id=?",
                (scope, "queued" if source == "remove" else None, row["id"]))
     suppression.follow(db, row["spotify_user_id"], row["track_id"])
@@ -139,7 +170,7 @@ def _set(db: sqlite3.Connection, row: sqlite3.Row, status: str, origin: str, **d
                       AND source_playlist_id=?""", (*pair, row["source_playlist_id"]))
 
 
-def _replace(db: sqlite3.Connection, row: sqlite3.Row, target_id: int, origin: str) -> int:
+def _replace(db: sqlite3.Connection, row: sqlite3.Row, target_id: int, origin: str, op: dict | None = None) -> int:
     """Approve the same track and source into another Target, and close this card in its favour."""
     find = "SELECT * FROM proposals WHERE spotify_user_id=? AND track_id=? AND source_playlist_id=? AND target_playlist_id=?"
     pair = (row["spotify_user_id"], row["track_id"], row["source_playlist_id"], target_id)
@@ -158,9 +189,9 @@ def _replace(db: sqlite3.Connection, row: sqlite3.Row, target_id: int, origin: s
         other = db.execute(find, pair).fetchone()
     outcome = _outcome(row, "approved", target_id)
     if was != "approved":  # an approval that was already there keeps its own move or copy
-        _set(db, other, outcome, origin, instead_of=source_target)
+        _set(db, other, outcome, origin, instead_of=source_target, op=op)
         db.execute("UPDATE proposals SET keep_in_source=? WHERE id=?", (row["keep_in_source"], other["id"]))
-    _set(db, row, "replaced", origin, replaced_by=target_id)
+    _set(db, row, "replaced", origin, replaced_by=target_id, op=op)
     db.execute("UPDATE proposals SET replaced_by=?, replaced_was=? WHERE id=?", (other["id"], was, row["id"]))
     return other["id"]
 
