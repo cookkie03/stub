@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from './api.js'
 import { hueMap } from './deck/hues.js'
+import { LoadError } from './LoadError.jsx'
 import { Logo } from './Logo.jsx'
 import { useMedia } from './useMedia.js'
 import { ListTools, useListView } from './ListTools.jsx'
@@ -190,18 +191,22 @@ function ApplyDefault({ notify, onSaved, move, setMove }) {
 
 function Playlists({ notify, onChange, syncVersion }) {
   const [rows, setRows] = useState(null)
+  const [failure, setFailure] = useState(null)
   const list = useListView('settings.playlists', rows, { sorts: PLAYLIST_SORTS, defaultSort: 'review', filters: PLAYLIST_FILTERS,
     text: p => `${plName(p)} ${people(p)}` })
   const [user, setUser] = useState('')
   const [move, setMove] = useState(null)  // the global default, which each Inbox's switch is compared with
   const loadVersion = useRef(0)
+  const loaded = useRef(false)  // once the list is up, a failed refresh is only a note
+  loaded.current = Boolean(rows)
   useEffect(() => { api('/api/preferences').then(d => setMove(d.move_by_default)).catch(() => setMove(true)) }, [])
   const load = useCallback(async signal => {
     const version = ++loadVersion.current
+    setFailure(null)
     try {
       const data = await api('/api/playlists', { signal })
       if (version === loadVersion.current) { setUser(data.user_name); setRows(data.playlists) }
-    } catch (err) { if (!signal?.aborted && version === loadVersion.current) notify(err.message, 'error') }
+    } catch (err) { if (!signal?.aborted && version === loadVersion.current) { setFailure(err.message); if (loaded.current) notify(err.message, 'error') } }
   }, [notify])
   useEffect(() => {
     const request = new AbortController()
@@ -234,6 +239,7 @@ function Playlists({ notify, onChange, syncVersion }) {
 
   const hues = useMemo(() => hueMap((rows || []).filter(p => p.role === 'target')), [rows])
   const phone = useMedia('(max-width: 759px)')
+  if (!rows && failure) return <LoadError what="the playlists" message={failure} onRetry={() => load()} />
   if (!rows) return <div className="skeleton" style={{ height: 160 }} />
   const reviewCount = rows.filter(needsRoleReview).length
   return <>
@@ -295,7 +301,10 @@ function Playlists({ notify, onChange, syncVersion }) {
 /* What the Deck offers (D053). Only undecided cards come and go: a decision survives any change here. */
 function DeckSettings({ notify }) {
   const [prefs, setPrefs] = useState(null)
-  useEffect(() => { api('/api/preferences').then(setPrefs).catch(err => notify(err.message, 'error')) }, [notify])
+  const [failure, setFailure] = useState(null)
+  const load = useCallback(() => { setFailure(null); api('/api/preferences').then(setPrefs).catch(err => setFailure(err.message)) }, [])
+  useEffect(() => { load() }, [load])
+  if (!prefs && failure) return <LoadError what="the Deck settings" message={failure} onRetry={load} />
   if (!prefs) return <div className="skeleton" style={{ height: 80 }} />
   async function pick(choices) {
     if (choices === prefs.choices_per_track) return
@@ -362,7 +371,10 @@ function Vocabulary({ notify }) {
   const [name, setName] = useState('')
   const [category, setCategory] = useState('custom')
   const [prompt, setPrompt] = useState('')
-  const load = useCallback(() => api('/api/vocabulary').then(d => setTags(d.tags)).catch(err => notify(err.message, 'error')), [notify])
+  const [failure, setFailure] = useState(null)
+  const loaded = useRef(false)
+  loaded.current = Boolean(tags)
+  const load = useCallback(() => { setFailure(null); return api('/api/vocabulary').then(d => setTags(d.tags)).catch(err => { setFailure(err.message); if (loaded.current) notify(err.message, 'error') }) }, [notify])
   const list = useListView('settings.vocabulary', tags, { sorts: TAG_SORTS, defaultSort: 'name', filters: TAG_FILTERS,
     text: t => `${t.tag_name} ${t.prompt || ''}` })
   useEffect(() => { load() }, [load])
@@ -377,6 +389,7 @@ function Vocabulary({ notify }) {
     notify('Tag added: the next analyses will use it')
   }
 
+  if (!tags && failure) return <LoadError what="the tags" message={failure} onRetry={load} />
   if (!tags) return <div className="skeleton" style={{ height: 120 }} />
   // grouped by category unless sorted by category itself (then one flat, ordered list reads better)
   const groups = list.sort === 'category'
@@ -400,7 +413,7 @@ function Vocabulary({ notify }) {
   </div>
 }
 
-function Jobs({ notify }) {
+function Jobs() {
   const [data, setData] = useState(null)
   const [conflicts, setConflicts] = useState([])
   const syncs = useListView('settings.syncs', data?.syncs, { sorts: SYNC_SORTS, defaultSort: 'when', filters: SYNC_FILTERS,
@@ -411,13 +424,15 @@ function Jobs({ notify }) {
   const conflictFilters = { type: { label: 'Type', options: [['', 'Any type'], ...conflictTypes.map(t => [t, CONFLICTS[t] || t])], test: (c, v) => (c.conflict_type || c.kind) === v } }
   const conflictList = useListView('settings.conflicts', conflicts, { sorts: CONFLICT_SORTS, defaultSort: 'when', filters: conflictFilters,
     text: c => `${c.title || ''} ${c.artists || ''} ${c.playlist_name || ''} ${c.conflict_type}` })
+  const [failure, setFailure] = useState(null)
+  const load = useCallback(() => Promise.all([api('/api/jobs'), api('/api/conflicts?limit=20')])
+    .then(([j, c]) => { setFailure(null); setData(j); setConflicts(c.conflicts) }).catch(err => setFailure(err.message)), [])
   useEffect(() => {
-    const load = () => Promise.all([api('/api/jobs'), api('/api/conflicts?limit=20')])
-      .then(([j, c]) => { setData(j); setConflicts(c.conflicts) }).catch(err => notify(err.message, 'error'))
     load()
     const timer = setInterval(load, 15000)
     return () => clearInterval(timer)
-  }, [notify])
+  }, [load])
+  if (!data && failure) return <LoadError what="the jobs" message={failure} onRetry={load} />
   if (!data) return <div className="skeleton" style={{ height: 120 }} />
   const jobs = data.scheduler?.jobs || {}
   const failing = s => s.last_error && (!s.last_ok || s.last_error_at > s.last_ok)
@@ -516,7 +531,7 @@ export default function Settings({ notify, session, onChange, syncVersion }) {
     {tab === 'jobs' ? <section id="spanel-jobs" role="tabpanel" aria-labelledby="stab-jobs">
       <h2>Background jobs</h2>
       <p className="lede">Sync every 30 minutes, audio analysis one track at a time, daily backup at 04:00.</p>
-      <Jobs notify={notify} />
+      <Jobs />
     </section> : null}
     {tab === 'account' ? <section id="spanel-account" role="tabpanel" aria-labelledby="stab-account">
       <h2>Account</h2>

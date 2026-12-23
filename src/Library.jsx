@@ -4,8 +4,10 @@ import { hueMap } from './deck/hues.js'
 import Sheet from './deck/Sheet.jsx'
 import { useTrackSnippet } from './deck/useSnippet.js'
 import { IconHeadphones, IconSearch, IconSliders, IconX } from './icons.jsx'
+import { pressesFocused, typing } from './keys.js'
 import LibraryFilters from './LibraryFilters.jsx'
 import { activeFilters, EMPTY, filterParams, sane, SORTS, STATES } from './libraryQuery.js'
+import { LoadError } from './LoadError.jsx'
 import { SortArrow, usePersisted, useSortState } from './ListTools.jsx'
 import TrackAudioSource from './TrackAudioSource.jsx'
 import { useMedia } from './useMedia.js'
@@ -18,7 +20,6 @@ const PAGE = 200
 const WIDE = '(min-width: 1000px)'
 const column4 = sort => (SORTS[sort].show ? sort : 'loudness') // the figure column follows an order that has no column of its own
 const columns = sort => [['title', 'Track'], ['bpm', 'BPM'], ['camelot', 'Key'], [column4(sort), SORTS[column4(sort)].head], [null, 'Tags'], ['analysis', 'Analysis']]
-const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 // Essentia's beat confidence runs 0–5; say what it means instead of printing it.
 const beatWord = c => (c >= 3 ? 'steady beat' : c >= 1.5 ? 'fairly steady' : 'loose beat')
 const playlistName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
@@ -44,10 +45,11 @@ function Bands({ ids, hues, byId }) {
   </span>
 }
 
-function Row({ t, i, on, wide, sort, hues, byId, onOpen, style }) {
+function Row({ t, i, on, wide, sort, hues, byId, onOpen, onFocus, style }) {
   const analyzed = t.analysis_status === 'analyzed'
   const { show, unit } = SORTS[sort]
-  return <div role="row" aria-selected={on} className={`trow ${on ? 'on' : ''}`} style={style} onClick={() => onOpen(i)}>
+  return <div role="row" aria-selected={on} className={`trow ${on ? 'on' : ''}`} style={style} data-i={i} tabIndex={on ? 0 : -1}
+    onClick={() => onOpen(i)} onFocus={() => onFocus(i)}>
     <span role="gridcell" className="cell-track">
       {t.album_artwork_url ? <img src={t.album_artwork_url} alt="" loading="lazy" /> : <span className="ph" />}
       <span className="tt">
@@ -306,6 +308,7 @@ export default function Library({ notify, syncVersion }) {
     if (filtersOpen || (openId && !wide)) return undefined // a sheet owns the keyboard
     const onKey = e => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('.audio-source')) return
+      if (pressesFocused(e)) return
       if (typing(e.target)) {
         if (e.key === 'Escape' || e.key === 'Enter') e.target.blur()
         return
@@ -325,6 +328,11 @@ export default function Library({ notify, syncVersion }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [rows, selected, openId, reveal, open, close, filtersOpen, wide])
+
+  // Tab stops once in the list, on the cursor; while the focus is on a row it follows the arrows.
+  useEffect(() => {
+    if (viewport.current?.contains(document.activeElement)) viewport.current.querySelector(`[data-i="${selected}"]`)?.focus({ preventScroll: true })
+  }, [selected])
 
   const nameOf = useCallback(id => (byPlaylist[id] ? playlistName(byPlaylist[id]) : 'Playlist'), [byPlaylist])
   const active = activeFilters(f, nameOf)
@@ -365,15 +373,14 @@ export default function Library({ notify, syncVersion }) {
         {total === 0 ? <div className="empty"><h2>No tracks</h2>
           <p>{active.length || q ? 'Nothing matches these filters.' : 'Run a sync to import your library.'}</p>
           {active.length || q ? <button type="button" className="btn" onClick={() => { setQ(''); setF(EMPTY) }}>Clear filters</button> : null}</div> : null}
-        {total === null && failed ? <div className="empty" role="alert"><h2>Couldn’t load the tracks</h2><p>{failed.message}</p>
-          <button type="button" className="btn" onClick={retry}>Try again</button></div> : null}
+        {total === null && failed ? <LoadError what="the tracks" message={failed.message} onRetry={retry} /> : null}
         {total === null && !failed ? <div className="rows-skeleton" aria-busy="true">{Array.from({ length: 8 }, (_, i) =>
           <div key={i} className="srow" style={{ height: row }}><span className="skeleton ph" /><span className="skeleton" style={{ height: 14, width: `${40 + (i * 13) % 35}%` }} /></div>)}</div> : null}
         <div style={{ height: rows.length * row, position: 'relative' }}>
           {rows.slice(first, last).map((t, k) => {
             const i = first + k
             return <Row key={t.id} t={t} i={i} on={i === selected} wide={wide} sort={sort} hues={hues} byId={byId}
-              style={{ top: i * row, height: row }} onOpen={n => { setSelected(n); open(rows[n].id) }} />
+              style={{ top: i * row, height: row }} onFocus={setSelected} onOpen={n => { setSelected(n); open(rows[n].id) }} />
           })}
         </div>
         {current && failed ? <div className="rows-failed" role="alert"><span>Couldn’t load the latest tracks.</span>

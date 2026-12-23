@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from '../api.js'
 import { IconCheck, IconChevron, IconHistory, IconLater, IconRewind, IconShuffle, IconUp, IconX } from '../icons.jsx'
 import { hueMap, NO_HUE } from './hues.js'
+import { pressesFocused, typing } from '../keys.js'
+import { LoadError } from '../LoadError.jsx'
 import { PlaylistCover } from '../PlaylistCover.jsx'
 import History from './History.jsx'
 import RejectSlip from './RejectSlip.jsx'
@@ -14,7 +16,6 @@ import { useSnippet } from './useSnippet.js'
 // right approve · left reject · up pick a Target · down later. Keys: ← → ↑ ↓, Enter, X, 1–9, U, A, H, Space, I.
 // A decision reopened from the history is the same card on top of the same queue, which waits untouched (D054).
 
-const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th']
 const TAKEN = { approved: 'Already approved', applied: 'Already there' }
 const REFILL_AT = 40  // the server sends 200 cards at a time: ask for more before the pile runs out
@@ -78,9 +79,14 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     setItems(data.proposals)
     setTotal(data.total)
   }, [queue])
-  refresh.current = () => Promise.all([loadMeta(), loadQueue()]).catch(err => notify(err.message, 'error'))
-  useEffect(() => { loadMeta().catch(err => notify(err.message, 'error')) }, [loadMeta, notify])
-  useEffect(() => { loadQueue().catch(err => notify(err.message, 'error')) }, [loadQueue, notify])
+  // Before there is anything to show, a failed load takes the screen and offers another try; later it is only a note.
+  const [failure, setFailure] = useState(null)
+  const shown = useRef(false)
+  shown.current = Boolean(playlists && items)
+  const failed = useCallback(err => { if (shown.current) notify(err.message, 'error'); else setFailure(err.message) }, [notify])
+  refresh.current = () => Promise.all([loadMeta(), loadQueue()]).catch(failed)
+  useEffect(() => { loadMeta().catch(failed) }, [loadMeta, failed])
+  useEffect(() => { loadQueue().catch(failed) }, [loadQueue, failed])
 
   // Looking through the Targets takes seconds, so it runs on the server, at most once a day unless asked, while the
   // cards already found stay usable.
@@ -161,7 +167,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       .then(r => { Object.assign(revisions.current, r.revisions) })
       .catch(err => {
         onFail()
-        notify(err.message, 'error')
+        notify(err.status === 0 ? `Not saved. ${err.message}` : err.message, 'error')
         if (err.status !== 409) return
         setHistory([])  // decided on another screen: what is shown here is out of date
         return refresh.current()
@@ -418,6 +424,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     const onKey = e => {
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key
+      if (pressesFocused(e)) return
       if ((k === 'Enter' || k === ' ') && e.target.closest?.('.slip, .review-bar')) return  // these buttons answer for themselves
       const hit = fn => { e.preventDefault(); fn() }
       if (/^[1-9]$/.test(k)) { const t = keyed[Number(k) - 1]; if (t && current) hit(() => decide('approved', t.id)) }
@@ -446,6 +453,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     notify(`Applied ${summary.applied} proposals${summary.conflicts ? ` · ${summary.conflicts} conflicts` : ''}`, summary.conflicts ? 'error' : 'info')
   }, [notify])
 
+  if ((!playlists || !items) && failure) return <LoadError what="the deck" message={failure} onRetry={() => { setFailure(null); refresh.current() }} />
   if (!playlists || !items) return <div className="deck" aria-busy="true"><DeckSkeleton /></div>
 
   const rail = keyed.filter(t => groups[t.id]).map(t => ({ id: t.id, n: groups[t.id], bg: hues[t.id].bg, name: t.name }))
@@ -585,7 +593,9 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
-  useEffect(() => { api('/api/proposals/apply/preview').then(setPreview).catch(err => notify(err.message, 'error')) }, [notify])
+  const [failure, setFailure] = useState(null)
+  const load = useCallback(() => { setFailure(null); api('/api/proposals/apply/preview').then(setPreview).catch(err => setFailure(err.message)) }, [])
+  useEffect(() => { load() }, [load])
   const run = async () => {
     setBusy(true)
     try {
@@ -629,7 +639,8 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
   return <div className="sheet-body">
     <h2>Cloakroom</h2>
     <p className="muted">Source and destination are re-read before writing: tracks already there are skipped, remote changes end up as conflicts.</p>
-    {!preview ? <div className="skeleton" style={{ height: 120 }} />
+    {!preview && failure ? <LoadError what="the summary" message={failure} onRetry={load} />
+      : !preview ? <div className="skeleton" style={{ height: 120 }} />
       : preview.total === 0 ? (preview.unfinished_removals || rejects.length ? null : <p>Nothing approved yet.</p>)
         : <ul className="claim-list">
           {[...preview.groups].sort((a, b) => b.approvals - a.approvals).map(g => <li key={g.target_id} className="claim"

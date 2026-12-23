@@ -43,15 +43,20 @@ test('Settings prioritizes suggested roles and keeps the card in place when conf
 
 test('release notes can be opened and dismissed for the current release', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  const banner = page.getByRole('complementary', { name: 'Stub changelog' })
+  // Never where a decision is made: not on Connect, not on the Deck (it took their height).
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Connect Spotify' })).toBeVisible()
-  const banner = page.getByRole('complementary', { name: 'Stub changelog' })
+  await expect(banner).toHaveCount(0)
+  await page.goto('/__e2e/login')
+  await expect(page.locator('.deck')).toBeVisible()
+  await expect(banner).toHaveCount(0)
+  await page.goto('/#library')
   await expect(banner).toBeInViewport()
   await expect(banner.getByRole('list')).toBeHidden()
   await banner.locator('summary').click()
   await expect(banner.getByRole('listitem').first()).toBeVisible()
   await banner.getByRole('button', { name: 'Dismiss this release' }).click()
-  await page.goto('/__e2e/login')
   await page.goto('/#settings')
   await expect(page.getByRole('tab', { name: 'Playlists' })).toBeVisible()
   await expect(banner).toHaveCount(0)

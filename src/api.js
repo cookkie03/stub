@@ -7,11 +7,14 @@ export class ApiError extends Error {
   }
 }
 
+const NO_REPLY = 'Stub can’t be reached: check your connection.'
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
   const headers = { Accept: 'application/json' }
   if (method !== 'GET') headers['X-Curator-CSRF'] = '1'
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', signal })
+    .catch(err => { throw err.name === 'AbortError' ? err : new ApiError(0, NO_REPLY) })  // the browser's own words are "Failed to fetch"
   const text = await response.text()
   const data = text ? safeJson(text) : null
   if (!response.ok) throw new ApiError(response.status, data?.detail || text)
