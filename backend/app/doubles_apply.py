@@ -38,16 +38,14 @@ def _entry_id(entry: dict) -> str | None:
     return item.get("id")
 
 
-def read_view(client: SpotifyClient, playlist: sqlite3.Row, stored: list[str] | None = None, need_full: bool = True) -> View:
-    """The playlist as Spotify has it now. When its snapshot equals the stored one and positions aren't needed,
-    the stored track list stands in for a full read."""
+def read_view(client: SpotifyClient, playlist: sqlite3.Row) -> View:
+    """The playlist as Spotify has it now, always from its items: for up to a minute after a change Spotify still reports
+    the previous snapshot_id, so a matching snapshot doesn't prove that the stored list is current."""
     if playlist["kind"] == "liked":
         return View(None, [], full=False)
     sid = playlist["spotify_id"]
     for _ in range(3):
         before = client.get(f"/playlists/{sid}").get("snapshot_id")
-        if not need_full and stored is not None and before and before == playlist["snapshot_id"]:
-            return View(before, list(stored), full=False)
         entries = list(client.pages(f"/playlists/{sid}/items"))
         after = client.get(f"/playlists/{sid}").get("snapshot_id")
         if before == after:
@@ -138,7 +136,6 @@ def _remove(database: Database, client: SpotifyClient, user_id: str, run_id: str
     liked_id = next((p["id"] for p in playlists.values() if p["kind"] == "liked"), None)
     wanted = {t for p, t in ops if p == liked_id} | {k["track_id"] for d in details.values() for k in d["keepers"] if k["playlist_id"] == liked_id}
     liked = _liked_has(client, sorted(wanted)) if wanted else set()
-    need_full = {key[0] for key, d in details.items() if d["readd"]}
     views: dict[int, View] = {}
 
     def count(track_id: str, pid: int) -> int:
@@ -148,10 +145,8 @@ def _remove(database: Database, client: SpotifyClient, user_id: str, run_id: str
         if pid == liked_id:
             return int(track_id in liked)
         if pid not in views:
-            with database.session() as db:
-                stored = [r[0] for r in db.execute("SELECT track_id FROM playlist_items WHERE playlist_id=? ORDER BY position", (pid,))]
             try:
-                views[pid] = read_view(client, playlist, stored, pid in need_full)
+                views[pid] = read_view(client, playlist)
             except SpotifyError as error:
                 if error.status not in (403, 404):
                     raise
@@ -324,7 +319,7 @@ def _finish_readds(database: Database, client: SpotifyClient, playlist: sqlite3.
     rows = [r for r in rows if r["track_id"] not in leave_out]
     if not rows:
         return
-    view = read_view(client, playlist, need_full=True) if any(r["id"] not in fresh for r in rows) else None
+    view = read_view(client, playlist) if any(r["id"] not in fresh for r in rows) else None
     length = len(view.ids) if view else None
     given: dict[str, int] = {}
     for row in rows:
@@ -406,7 +401,7 @@ def _put_back(database: Database, client: SpotifyClient, items: list[sqlite3.Row
         elif playlist["kind"] == "liked":
             _like_again(database, client, pid, rows)
         else:
-            view = read_view(client, playlist, need_full=True)
+            view = read_view(client, playlist)
             length, added = len(view.ids), {}
             for r in sorted(rows, key=lambda r: r["remote_position"] or 0):
                 tid = r["track_id"]

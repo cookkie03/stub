@@ -57,6 +57,7 @@ class FakePlaylist:
     description: str = ""
     public: bool = False
     collaborative: bool = False
+    shown_snapshot: str | None = None  # what reads report while Spotify still serves the previous snapshot
 
     @property
     def snapshot_id(self) -> str:
@@ -240,7 +241,7 @@ class FakeSpotify:
 
     def _playlist_json(self, p: FakePlaylist) -> dict:
         return {"id": p.id, "name": p.name, "description": p.description, "public": p.public,
-                "collaborative": p.collaborative, "snapshot_id": p.snapshot_id, "uri": f"spotify:playlist:{p.id}",
+                "collaborative": p.collaborative, "snapshot_id": p.shown_snapshot or p.snapshot_id, "uri": f"spotify:playlist:{p.id}",
                 "owner": {"id": p.owner_id, "display_name": p.owner_name},
                 "images": [] if p.id in self.no_cover else [{"url": f"https://img.example/pl-{p.id}-640.jpg", "width": 640, "height": 640}, {"url": f"https://img.example/pl-{p.id}.jpg", "width": 300, "height": 300}, {"url": f"https://img.example/pl-{p.id}-60.jpg", "width": 60, "height": 60}], "items": {"total": len(p.items), "href": f"https://{API}/v1/playlists/{p.id}/items"}}
 

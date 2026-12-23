@@ -271,6 +271,34 @@ def test_across_playlists_and_the_keeper_is_checked(logged_in, fake):
     assert fake.playlist_track_ids("b") == ["s2"] and fake.playlist_track_ids("a") == ["s1"]
 
 
+def test_an_old_snapshot_does_not_vouch_for_the_keeper(logged_in, fake):
+    """Spotify updates a list at once but reports the previous snapshot_id for up to a minute."""
+    ids = build(fake, logged_in, {"a": [song("s1")], "b": [song("s1")]})
+    (g,) = groups(logged_in)
+    leave(logged_in, g, next(c for c in g["copies"] if c["playlist_id"] == ids["b"]))
+    fake.playlists["a"].shown_snapshot = fake.playlists["a"].snapshot_id
+    fake.remote_remove("a", "s1")
+    report = run(logged_in).json()
+    assert {i["reason"] for i in report["items"]} == {"KEEPER_GONE"}
+    assert fake.playlist_track_ids("b") == ["s1"]
+
+
+def test_resuming_under_an_old_snapshot_still_adds_the_kept_copy_back(logged_in, fake):
+    fake.add_playlist("a", "List a", [song("s1"), song("y", name="Y"), song("s1")])
+    logged_in.post("/api/sync")
+    pid = next(p["id"] for p in logged_in.get("/api/playlists").json()["playlists"])
+    logged_in.patch(f"/api/playlists/{pid}", json={"role": "target"})
+    (g,) = groups(logged_in, "inside")
+    leave(logged_in, g, next(c for c in g["copies"] if c["occurrence"] == 1))
+    fake.playlists["a"].shown_snapshot = fake.playlists["a"].snapshot_id
+    fake.fail(503, "/playlists/a/items", method="POST", times=9)
+    report = run(logged_in).json()
+    assert report["status"] == "paused" and fake.playlist_track_ids("a") == ["y"]
+    fake.faults.clear()
+    done = logged_in.post(f"/api/doubles/runs/{report['id']}/resume").json()
+    assert done["status"] == "completed" and fake.playlist_track_ids("a") == ["s1", "y"]
+
+
 def test_a_copy_already_removed_is_skipped_and_a_new_one_is_not_touched(logged_in, fake):
     ids = build(fake, logged_in, {"a": [song("s1")], "b": [song("s1"), song("s2", name="Two")]})
     (g,) = groups(logged_in)
