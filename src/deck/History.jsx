@@ -10,12 +10,19 @@ const WORDS = { approved: 'Approved', rejected: 'Rejected', applied: 'On Spotify
 const NOTES = { ALREADY_IN_TARGET: 'It was already in the Target', REMOVED_FROM_SOURCE: 'It had left its Inbox', NOT_OWNED: 'The Target is not yours' }
 const BY = { undo: 'undone by you', apply: 'by the apply', migration: 'before the history was kept' }
 
+// What a rejection covered, in words; the apply adds what became of the removal.
+function options({ status, detail }) {
+  if (status !== 'rejected') return ''
+  if (detail.removal) return detail.removal === 'done' ? ', taken out of its Inbox' : ', removal skipped'
+  return `${detail.scope === 'track' ? ', track ignored' : ''}${detail.source === 'remove' ? ', leaves its Inbox on apply' : ''}`
+}
+
 function change(event) {
   const word = event.origin === 'undo' && event.status === 'pending' ? 'Undone' : WORDS[event.status] || event.status
   return `${word}${event.previous_status === event.status ? ' again' : ''}`
 }
 
-export default function History({ hues, byId, notify, onReview }) {
+export default function History({ hues, byId, notify, onReview, onResume }) {
   const [state, setState] = useState('all')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(null)
@@ -26,7 +33,7 @@ export default function History({ hues, byId, notify, onReview }) {
     const mine = ++asked.current
     setLoading(true)
     const p = new URLSearchParams({ state, q })
-    if (before) p.set('before', before)
+    if (typeof before === 'number') p.set('before', before)
     try {
       const data = await api(`/api/decisions?${p}`)
       if (mine !== asked.current) return
@@ -34,9 +41,18 @@ export default function History({ hues, byId, notify, onReview }) {
     } catch (err) { if (mine === asked.current) notify(err.message, 'error') } finally { if (mine === asked.current) setLoading(false) }
   }, [state, q, notify])
   useEffect(() => {
-    const timer = setTimeout(load, q ? 220 : 0)
+    const timer = setTimeout(() => load(), q ? 220 : 0)
     return () => clearTimeout(timer)
   }, [load, q])
+
+  async function resume(d) {
+    try {
+      await api(`/api/tracks/${d.track_id}/ignore`, { method: 'DELETE' })
+      notify(`Back in the running · ${d.title}`)
+      onResume()
+      load()
+    } catch (err) { notify(err.message, 'error') }
+  }
 
   return <div className="sheet-body history">
     <h2>Decision history</h2>
@@ -51,6 +67,8 @@ export default function History({ hues, byId, notify, onReview }) {
       : page.decisions.length === 0 ? <p className="muted">{q || state !== 'all' ? 'Nothing matches.' : 'Nothing decided yet. Every swipe will show up here.'}</p>
         : <ul className="history-list" aria-busy={loading}>
           {page.decisions.map(d => {
+            const covers = d.status !== 'rejected' ? '' : [d.ignored && d.reject_scope !== 'proposal' ? 'track ignored' : '',
+              d.removal === 'queued' ? 'leaves its Inbox on apply' : d.removal === 'done' ? 'taken out of its Inbox' : ''].filter(Boolean).join(', ')
             const hue = byId[d.target_playlist_id] ? hues[d.target_playlist_id] : NO_HUE
             const note = d.reopen ? '' : ['applied', 'skipped'].includes(d.status) ? NOTES[d.apply_note] || '' : 'No longer waiting'
             return <li key={d.event_id}>
@@ -62,11 +80,12 @@ export default function History({ hues, byId, notify, onReview }) {
               </div>
               <div className="h-side">
                 <span className={`h-state ${d.status}`}>{WORDS[d.status]}</span>
-                {d.reopen ? <button type="button" className="h-review" onClick={() => onReview(d)} aria-label={`Review ${d.title} for ${d.target}`}>Review</button> : null}
+                {d.reopen ? <button type="button" className="h-review" onClick={() => onReview(d)} aria-label={`Review ${d.title} for ${d.target}`}>Review</button>
+                  : d.ignored ? <button type="button" className="h-review" onClick={() => resume(d)} aria-label={`Stop ignoring ${d.title}`}>Unignore</button> : null}
               </div>
               <details className="h-trail">
-                <summary>{fmt.ago(d.decided_at)}{d.events.length > 1 ? ` · ${d.events.length} changes` : ''}{note ? ` · ${note}` : ''}<IconChevron size={14} /></summary>
-                <ol>{d.events.map(e => <li key={e.id}><b>{change(e)}</b>
+                <summary>{fmt.ago(d.decided_at)}{d.events.length > 1 ? ` · ${d.events.length} changes` : ''}{covers ? ` · ${covers}` : ''}{note ? ` · ${note}` : ''}<IconChevron size={14} /></summary>
+                <ol>{d.events.map(e => <li key={e.id}><b>{change(e)}</b>{options(e)}
                   {e.detail.instead_of && byId[e.detail.instead_of] ? ` instead of ${byId[e.detail.instead_of].name}` : ''}
                   <span className="muted"> {BY[e.origin] || 'by you'} · <time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time></span></li>)}</ol>
                 {d.status === 'applied' ? <p className="muted">Spotify already has this one, so it cannot be undone here.</p> : null}

@@ -70,7 +70,7 @@ const AUDIO_FILTERS = {
 const JOB_NAMES = { sync: 'Library sync', audio: 'Audio analysis', backup: 'Daily backup', proposals: 'Proposals' }
 const AUDIO_STATES = { analyzed: 'Analyzed', unmatched: 'Not found', failed: 'Failed', streaming: 'Analyzing', queued: 'Queued' }
 const CONFLICTS = { ALREADY_IN_TARGET: 'Already in Target', SNAPSHOT_CHANGED: 'Playlist changed', NOT_OWNED: 'Not your playlist',
-  REMOTE_ERROR: 'Spotify error', REMOVED_FROM_SOURCE: 'Gone from source', SKIPPED: 'Skipped', RETRY: 'Retried' }
+  REMOTE_ERROR: 'Spotify error', KEPT_BY_APPROVAL: 'Kept in source', REMOVED_FROM_SOURCE: 'Gone from source', SKIPPED: 'Skipped', RETRY: 'Retried' }
 const conflictLine = c => {
   const where = c.playlist_name || c.detail?.target || 'the Target'
   return {
@@ -79,6 +79,7 @@ const conflictLine = c => {
     NOT_OWNED: `${where} isn’t yours, so nothing was written`,
     REMOTE_ERROR: `Spotify answered with an error${c.detail?.status ? ` (${c.detail.status})` : ''}; try the apply again`,
     REMOVED_FROM_SOURCE: 'Already gone from its Inbox',
+    KEPT_BY_APPROVAL: 'Rejected and due to leave its Inbox, but an approval keeps it there',
   }[c.conflict_type] || 'Skipped during the apply'
 }
 const BROKEN = new Set(['REMOTE_ERROR', 'NOT_OWNED'])
@@ -305,6 +306,14 @@ function DeckSettings({ notify }) {
       notify('Saved: the deck updates in the background')
     } catch (err) { setPrefs(before); notify(err.message, 'error') }
   }
+  async function reject(change) {
+    const next = { scope: prefs.reject_scope, source: prefs.reject_source, ...change }
+    const before = prefs
+    setPrefs({ ...prefs, reject_scope: next.scope, reject_source: next.source })
+    try { await api('/api/preferences/reject', { method: 'PUT', body: next }); notify('Saved for the next rejections') } catch (err) { setPrefs(before); notify(err.message, 'error') }
+  }
+  const choice = (key, value, label) => <button type="button" className={prefs[`reject_${key}`] === value ? 'on' : ''}
+    aria-pressed={prefs[`reject_${key}`] === value} onClick={() => prefs[`reject_${key}`] !== value && reject({ [key]: value })}>{label}</button>
   return <div className="deck-prefs">
     <div className="pref">
       <span className="ad-label" id="choices-label">Targets proposed for each track</span>
@@ -314,6 +323,22 @@ function DeckSettings({ notify }) {
       </div>
       <p className="muted">Each one is its own card, decided on its own. The deck shows every track’s first choice before any second one.
         Changing this never touches what you have already decided.</p>
+    </div>
+    <div className="pref">
+      <span className="ad-label" id="reject-scope-label">When you reject</span>
+      <div className="seg" role="group" aria-labelledby="reject-scope-label">
+        {choice('scope', 'proposal', 'This match only')}{choice('scope', 'track', 'Ignore the track')}
+      </div>
+      <p className="muted">{prefs.reject_scope === 'track' ? 'Stub stops proposing the track, from any Inbox to any Target, until you undo it from the history.'
+        : 'The track is not proposed again from that Inbox for that Target. Its other matches stay in the deck.'}</p>
+    </div>
+    <div className="pref">
+      <span className="ad-label" id="reject-source-label">A rejected track</span>
+      <div className="seg" role="group" aria-labelledby="reject-source-label">
+        {choice('source', 'keep', 'Stays in its Inbox')}{choice('source', 'remove', 'Leaves on apply')}
+      </div>
+      <p className="muted">{prefs.reject_source === 'remove' ? 'The removal waits in the Apply summary, where you can still cancel it. Playlists that are not yours are never changed.'
+        : 'Nothing changes on Spotify.'} You can change both for a single rejection, right after it.</p>
     </div>
   </div>
 }
@@ -466,7 +491,7 @@ export default function Settings({ notify, session, onChange, syncVersion }) {
     </section> : null}
     {tab === 'deck' ? <section id="spanel-deck" role="tabpanel" aria-labelledby="stab-deck">
       <h2>Deck</h2>
-      <p className="lede">How many Targets Stub suggests for a track.</p>
+      <p className="lede">How many Targets Stub suggests for a track, and what a rejection does.</p>
       <DeckSettings notify={notify} />
     </section> : null}
     {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
