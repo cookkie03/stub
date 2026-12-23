@@ -8,7 +8,7 @@ Spotify Curator is a personal assistant for the ongoing organization of a Spotif
 ## Glossary (Ubiquitous Language)
 
 ### 1. Playlists
-- **Target Playlist ("destination / keeper playlist")**: one of the user's main, curated, permanent playlists (e.g. *mākę mɜ fēəl*, *groove club*, *slow burn*). Each has a tag profile and expected harmonic or BPM constraints.
+- **Target Playlist ("destination / keeper playlist")**: one of the user's main, curated, permanent playlists (e.g. *mīdnįght røōm*, *garage club*, *slow tide*). Each has a tag profile and expected harmonic or BPM constraints.
 - **Intake Playlist ("ingestion / temporary / to-sort playlist")**: a transient source playlist (e.g. *Liked Songs*, *Release Radar*, *Discover Weekly*, "Inbox" folders). Its tracks are meant to be sorted into Target playlists and then archived.
 - **Archived Playlist**: a retired playlist, or one no longer actively synced.
 

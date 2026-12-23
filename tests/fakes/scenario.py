@@ -4,9 +4,9 @@ from __future__ import annotations
 from tests.fakes.spotify import FakeSpotify, make_track
 
 TARGETS = {
-    "p-mainstage": ("mākę mɜ fēəl", ["Avicii", "Alesso", "Hardwell", "Nicky Romero"]),
-    "p-groove": ("groove club", ["Fisher", "Chris Lake", "John Summit", "Dom Dolla"]),
-    "p-slowburn": ("slow burn", ["Bonobo", "Tycho", "Ólafur Arnalds", "Rival Consoles"]),
+    "p-mainstage": ("mīdnįght røōm", ["Avicii", "Alesso", "Hardwell", "Nicky Romero"]),
+    "p-groove": ("garage club", ["Fisher", "Chris Lake", "John Summit", "Dom Dolla"]),
+    "p-slowburn": ("slow tide", ["Bonobo", "Tycho", "Ólafur Arnalds", "Rival Consoles"]),
 }
 
 
@@ -42,7 +42,7 @@ def seeded_fake() -> FakeSpotify:
         shared.append(make_track(f"tr{n:04d}", f"Shared Song {i + 1}", [TARGETS["p-groove"][1][i % 4]]))
     fake.no_cover.add("p-shared")  # one playlist without a cover: the UI shows a fallback
     fake.people["mati"] = "Mati"
-    fake.add_playlist("p-shared", "x Mati", shared, added_by=[fake.user_id, "mati"], days_apart=True)
+    fake.add_playlist("p-shared", "x Nico", shared, added_by=[fake.user_id, "mati"], days_apart=True)
     for i in range(8):
         n += 1
         fake.add_saved(make_track(f"tr{n:04d}", f"Liked Song {i + 1}", [list(TARGETS.values())[i % 3][1][0]]))

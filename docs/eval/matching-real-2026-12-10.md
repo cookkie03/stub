@@ -15,60 +15,60 @@ Command: `python backend/scripts/eval_matching.py --db /app/data/curator.db --ca
 
 | Target | n | top-1 | top-3 |
 |---|---|---|---|
-| (g)øld ãgē øf (t)ræp | 120 | 54% | 82% |
-| 2026 is the new 2016 | 100 | 57% | 82% |
-| 2026 ~ new music | 120 | 73% | 80% |
-| 50 | 113 | 60% | 86% |
-| GUE scaletta '25 | 81 | 91% | 98% |
-| Kid Yugi Discografia | 51 | 86% | 100% |
-| La mia playlist n. 44 | 35 | 46% | 69% |
-| MAFIA SLIME 2 TOUR | 92 | 95% | 100% |
-| Marracash Scaletta Live Milano 2022 | 36 | 75% | 100% |
-| Playlist | 120 | 36% | 64% |
-| Sfera Ebbasta Discografia | 120 | 80% | 94% |
-| TRAVIS SCOTT  | 32 | 75% | 94% |
-| This is my Avicii | 65 | 97% | 100% |
-| Travis Scott | 71 | 72% | 99% |
-| da cantare | 120 | 48% | 78% |
-| dj musica house | 50 | 44% | 54% |
-| electric 2010s night | 50 | 58% | 74% |
-| electric big room wednesday night | 120 | 62% | 72% |
-| er chill | 87 | 57% | 84% |
-| giovedì mattina rave remix | 51 | 45% | 65% |
-| golden hour | 120 | 63% | 91% |
-| grøōvę člüb | 120 | 62% | 88% |
-| gõôd vībəś | 120 | 34% | 63% |
-| international hits | 120 | 63% | 86% |
-| lãtįn | 89 | 81% | 89% |
-| martedì mattina fresh dance | 50 | 40% | 54% |
-| mercoledì pomeriggio electro house beat | 50 | 46% | 66% |
-| mercoledì pomeriggio remix beat (2) | 50 | 24% | 38% |
-| mõvę ÿøûr bõdÿ | 60 | 53% | 80% |
-| mākę mɜ fēəl (maīnstågë) | 240 | 63% | 93% |
-| mākę mɜ fēəl 2.0 | 120 | 68% | 92% |
-| məmēmørïęs | 120 | 38% | 64% |
-| pier concerto tuesday morning | 50 | 38% | 74% |
-| pəw pøw āh āh | 41 | 54% | 83% |
-| quest'è strana | 120 | 31% | 62% |
-| stręət ürbãn | 120 | 41% | 65% |
-| stūrdy | 40 | 75% | 85% |
-| sædnęsš | 120 | 39% | 65% |
-| thasup Discografia | 120 | 85% | 92% |
-| thrøwbãck :) | 120 | 54% | 75% |
-| tōø müch | 120 | 28% | 67% |
-| vam'a bailar | 120 | 55% | 78% |
-| wõrkøūt | 74 | 46% | 77% |
-| x Mati | 46 | 89% | 91% |
-| äntīīdølø | 50 | 50% | 72% |
-| çhīllîn | 120 | 44% | 74% |
-| ünā j iñ çømpâgñįā | 120 | 63% | 84% |
-| črâzy rågē | 62 | 55% | 84% |
-| ē træp bïtçh | 88 | 89% | 95% |
-| īntərtræptīønäl | 120 | 75% | 93% |
-| ōld | 99 | 77% | 93% |
-| ślºw bürn | 120 | 64% | 92% |
-| šblãø | 76 | 46% | 87% |
-| əxøtīç | 72 | 65% | 86% |
+| Playlist 001 | 120 | 54% | 82% |
+| Playlist 002 | 100 | 57% | 82% |
+| Playlist 003 | 120 | 73% | 80% |
+| Playlist 004 | 113 | 60% | 86% |
+| Playlist 049 | 81 | 91% | 98% |
+| Playlist 056 | 51 | 86% | 100% |
+| Playlist 058 | 35 | 46% | 69% |
+| Playlist 068 | 92 | 95% | 100% |
+| Playlist 069 | 36 | 75% | 100% |
+| Playlist 089 | 120 | 36% | 64% |
+| Playlist 107 | 120 | 80% | 94% |
+| Playlist 126 | 32 | 75% | 94% |
+| This is my mix | 65 | 97% | 100% |
+| Playlist 125 | 71 | 72% | 99% |
+| Playlist 028 | 120 | 48% | 78% |
+| Playlist 035 | 50 | 44% | 54% |
+| Playlist 039 | 50 | 58% | 74% |
+| Playlist 040 | 120 | 62% | 72% |
+| Playlist 042 | 87 | 57% | 84% |
+| Playlist 046 | 51 | 45% | 65% |
+| gold coast | 120 | 63% | 91% |
+| Playlist 048 | 120 | 62% | 88% |
+| Playlist 050 | 120 | 34% | 63% |
+| Playlist 055 | 120 | 63% | 86% |
+| Playlist 065 | 89 | 81% | 89% |
+| Playlist 070 | 50 | 40% | 54% |
+| Playlist 074 | 50 | 46% | 66% |
+| Playlist 075 | 50 | 24% | 38% |
+| Playlist 080 | 60 | 53% | 80% |
+| Playlist 081 | 240 | 63% | 93% |
+| Playlist 082 | 120 | 68% | 92% |
+| Playlist 083 | 120 | 38% | 64% |
+| Playlist 087 | 50 | 38% | 74% |
+| Playlist 096 | 41 | 54% | 83% |
+| Playlist 097 | 120 | 31% | 62% |
+| Playlist 109 | 120 | 41% | 65% |
+| Playlist 110 | 40 | 75% | 85% |
+| Playlist 112 | 120 | 39% | 65% |
+| Playlist 114 | 120 | 85% | 92% |
+| Playlist 116 | 120 | 54% | 75% |
+| Playlist 127 | 120 | 28% | 67% |
+| Playlist 128 | 120 | 55% | 78% |
+| Playlist 130 | 74 | 46% | 77% |
+| x Nico | 46 | 89% | 91% |
+| Playlist 132 | 50 | 50% | 72% |
+| Playlist 133 | 120 | 44% | 74% |
+| Playlist 134 | 120 | 63% | 84% |
+| Playlist 135 | 62 | 55% | 84% |
+| Playlist 136 | 88 | 89% | 95% |
+| Playlist 137 | 120 | 75% | 93% |
+| Playlist 138 | 99 | 77% | 93% |
+| Playlist 139 | 120 | 64% | 92% |
+| Playlist 141 | 76 | 46% | 87% |
+| Playlist 142 | 72 | 65% | 86% |
 
 ## Ablation (component at weight 0)
 

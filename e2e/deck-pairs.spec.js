@@ -32,7 +32,7 @@ async function setUp(page, width) {
   expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
   // Earlier specs move playlists between roles: these need the three seeded Targets.
   const { playlists } = await (await page.request.get('/api/playlists')).json()
-  for (const p of playlists.filter(p => ['mākę mɜ fēəl', 'groove club', 'slow burn'].includes(p.name) && p.role !== 'target')) {
+  for (const p of playlists.filter(p => ['mīdnįght røōm', 'garage club', 'slow tide'].includes(p.name) && p.role !== 'target')) {
     expect((await page.request.patch(`/api/playlists/${p.id}`, { headers: CSRF, data: { role: 'target' } })).ok()).toBeTruthy()
   }
   expect((await page.request.put('/api/preferences/choices', { headers: CSRF, data: { choices: 3 } })).ok()).toBeTruthy()
