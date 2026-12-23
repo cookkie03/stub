@@ -1,25 +1,55 @@
-"""Pipeline 1, push side (D016/D017): approved proposals are the outbox.
+"""Pipeline 1, push side (D016/D017, D053): approved proposals are the outbox.
 
-Before writing, the target (and the source) are read again from Spotify:
-- a track already in the target is skipped (ALREADY_IN_TARGET);
+Before writing, every source and Target involved is read again from Spotify:
+- a track already in the Target is skipped (ALREADY_IN_TARGET);
 - a track no longer in its source is skipped (REMOVED_FROM_SOURCE);
-- a target or source we may not modify is skipped (NOT_OWNED);
-- a target whose snapshot moved since the last read is re-read (SNAPSHOT_CHANGED).
+- a Target we may not modify is skipped (NOT_OWNED);
+- a Target whose snapshot moved since the last read is re-read (SNAPSHOT_CHANGED).
 Additions go in batches of 100 and each batch is committed locally as soon as
-Spotify confirms it, so a 429 halfway resumes without duplicates. Removal from the
-source happens only when the Intake has ``remove_after_move`` and is ours.
+Spotify confirms it, so a 429 halfway resumes without duplicates.
+
+A track leaves its source only after every addition, because the same source can
+feed several Targets. The removal is written down as ``queued`` together with the
+addition that asks for it, so an apply cut short finishes it the next time.
 """
 from __future__ import annotations
 
 import json
 import sqlite3
 from collections import defaultdict
+from dataclasses import dataclass
 
 from . import prefs
 from .db import Database, now
 from .spotify_client import SpotifyClient, SpotifyError
 
 BATCH = 100
+LIBRARY_BATCH = 40  # /me/library takes its ids in the URL
+
+
+@dataclass
+class Plan:
+    approved: list[sqlite3.Row]
+    unfinished: list[sqlite3.Row]     # removals an earlier apply wrote down and did not get to
+    playlists: dict[int, sqlite3.Row]
+    leaving: set[tuple[str, int]]     # (track, source) pairs the approved proposals take out of their source
+
+
+def plan(db: sqlite3.Connection, user_id: str) -> Plan:
+    """What an apply would do now. The preview and the apply read the same plan, so they cannot disagree."""
+    approved = db.execute("""SELECT * FROM proposals WHERE spotify_user_id=? AND status='approved'
+                             ORDER BY target_playlist_id, id""", (user_id,)).fetchall()
+    unfinished = db.execute("SELECT * FROM proposals WHERE spotify_user_id=? AND removal='queued' ORDER BY id", (user_id,)).fetchall()
+    playlists = {r["id"]: r for r in db.execute("SELECT * FROM playlists WHERE spotify_user_id=?", (user_id,))}
+    overrides: dict[tuple[str, int], list] = defaultdict(list)
+    for row in approved:
+        overrides[_place(row)].append(row["keep_in_source"])
+    leaving = {place for place, keeps in overrides.items() if prefs.leaves(keeps, playlists[place[1]])}
+    return Plan(approved, unfinished, playlists, leaving)
+
+
+def _place(row: sqlite3.Row) -> tuple[str, int]:
+    return row["track_id"], row["source_playlist_id"]
 
 
 def _log(db: sqlite3.Connection, user_id: str, proposal_id: int | None, playlist_id: int | None, track_id: str | None,
@@ -31,8 +61,10 @@ def _log(db: sqlite3.Connection, user_id: str, proposal_id: int | None, playlist
     )
 
 
-def _skip(db: sqlite3.Connection, user_id: str, row: sqlite3.Row, kind: str, playlist_id: int, **detail) -> None:
-    db.execute("UPDATE proposals SET status='skipped', apply_note=?, updated_at=? WHERE id=?", (kind, now(), row["id"]))
+def _skip(db: sqlite3.Connection, user_id: str, row: sqlite3.Row, kind: str, playlist_id: int,
+          leaving: set[tuple[str, int]] = frozenset(), **detail) -> None:
+    db.execute("UPDATE proposals SET status='skipped', apply_note=?, updated_at=?, removal=? WHERE id=?",
+               (kind, now(), "queued" if _place(row) in leaving else None, row["id"]))
     _log(db, user_id, row["id"], playlist_id, row["track_id"], kind, "SKIPPED", **detail)
 
 
@@ -40,19 +72,17 @@ def remote_track_ids(client: SpotifyClient, playlist: sqlite3.Row) -> list[str]:
     return [(e.get("item") or e.get("track") or {}).get("id") for e in client.pages(f"/playlists/{playlist['spotify_id']}/items")]
 
 
-def _in_source(client: SpotifyClient, source: sqlite3.Row, track_ids: list[str], cache: dict) -> set[str]:
+def _in_source(client: SpotifyClient, source: sqlite3.Row, track_ids: list[str]) -> set[str]:
     if source["kind"] == "liked":
         present: set[str] = set()
-        for start in range(0, len(track_ids), 40):
-            chunk = track_ids[start:start + 40]
+        for start in range(0, len(track_ids), LIBRARY_BATCH):
+            chunk = track_ids[start:start + LIBRARY_BATCH]
             uris = ",".join(f"spotify:track:{t}" for t in chunk)
             flags = client.get(f"/me/library/contains?uris={uris}")
             flags = flags if isinstance(flags, list) else flags.get("items", flags.get("result", []))
             present |= {t for t, ok in zip(chunk, flags, strict=False) if ok}
         return present
-    if source["id"] not in cache:
-        cache[source["id"]] = set(remote_track_ids(client, source))
-    return cache[source["id"]]
+    return set(remote_track_ids(client, source))
 
 
 def _can_modify(playlist: sqlite3.Row) -> bool:
@@ -60,42 +90,33 @@ def _can_modify(playlist: sqlite3.Row) -> bool:
 
 
 def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> dict:
-    summary = {"applied": 0, "skipped": 0, "removed_from_source": 0, "conflicts": 0, "targets": 0}
+    summary = {"applied": 0, "skipped": 0, "removed_from_source": 0, "conflicts": 0, "targets": 0, "removals_waiting": 0}
     with database.session() as db:
-        rows = db.execute(
-            """SELECT p.*, t.spotify_id AS target_spotify_id FROM proposals p
-               JOIN playlists t ON t.id = p.target_playlist_id
-               WHERE p.spotify_user_id=? AND p.status='approved' ORDER BY p.target_playlist_id, p.id""",
-            (user_id,),
-        ).fetchall()
-        playlists = {r["id"]: r for r in db.execute("SELECT * FROM playlists WHERE spotify_user_id=?", (user_id,))}
+        todo = plan(db, user_id)
+    playlists, leaving = todo.playlists, todo.leaving
     by_target: dict[int, list[sqlite3.Row]] = defaultdict(list)
-    for row in rows:
+    for row in todo.approved:
         by_target[row["target_playlist_id"]].append(row)
-    source_cache: dict[int, set[str]] = {}
-    for target_id, candidates in by_target.items():
+    summary["targets"] = len(by_target)
+    for target_id in list(by_target):
         target = playlists[target_id]
-        summary["targets"] += 1
         if not _can_modify(target) or target["kind"] != "playlist":
             with database.session() as db:
-                for row in candidates:
+                for row in by_target[target_id]:
                     _skip(db, user_id, row, "NOT_OWNED", target_id, target=target["name"])
-            summary["skipped"] += len(candidates)
-            continue
-        # Validate sources first (one read per source playlist, batched contains for Liked Songs).
+            summary["skipped"] += len(by_target.pop(target_id))
+    present = _read_sources(client, playlists, [r for rows in by_target.values() for r in rows] + todo.unfinished)
+    for target_id, candidates in by_target.items():
+        target = playlists[target_id]
         pending: list[sqlite3.Row] = []
-        by_source: dict[int, list[sqlite3.Row]] = defaultdict(list)
-        for row in candidates:
-            by_source[row["source_playlist_id"]].append(row)
-        for source_id, group in by_source.items():
-            present = _in_source(client, playlists[source_id], [r["track_id"] for r in group], source_cache)
-            with database.session() as db:
-                for row in group:
-                    if row["track_id"] in present:
-                        pending.append(row)
-                    else:
-                        _skip(db, user_id, row, "REMOVED_FROM_SOURCE", source_id, source=playlists[source_id]["name"])
-                        summary["skipped"] += 1
+        with database.session() as db:
+            for row in candidates:
+                if _place(row) in present:
+                    pending.append(row)
+                else:
+                    _skip(db, user_id, row, "REMOVED_FROM_SOURCE", row["source_playlist_id"],
+                          source=playlists[row["source_playlist_id"]]["name"])
+                    summary["skipped"] += 1
         expected_snapshot = target["snapshot_id"]
         current: set[str] | None = None
         added: set[str] = set()
@@ -110,72 +131,99 @@ def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> d
                     summary["conflicts"] += 1
                 current = set(remote_track_ids(client, target))
             to_add: list[sqlite3.Row] = []
-            twins: list[sqlite3.Row] = []  # the same track from another Inbox (D042): one add, every source moves
-            already: list[sqlite3.Row] = []
+            twins: list[sqlite3.Row] = []  # the same track approved from another Inbox: one addition lands both
             with database.session() as db:
                 for row in batch:
                     if row["track_id"] in added or row["track_id"] in {r["track_id"] for r in to_add}:
                         twins.append(row)
-                    elif row["track_id"] in current:
-                        _skip(db, user_id, row, "ALREADY_IN_TARGET", target_id, target=target["name"])
+                    elif row["track_id"] in current:  # already there is still a move: the Inbox lets go of it
+                        _skip(db, user_id, row, "ALREADY_IN_TARGET", target_id, leaving, target=target["name"])
                         summary["skipped"] += 1
-                        already.append(row)
                     else:
                         to_add.append(row)
-            # Already in the Target is still a move: the Inbox lets go of it.
-            summary["removed_from_source"] += _remove_from_sources(database, client, user_id, playlists, already)
-            if not to_add:
-                expected_snapshot = remote_snapshot
-                _mark_applied(database, twins)
-                summary["removed_from_source"] += _remove_from_sources(database, client, user_id, playlists, twins)
-                continue
-            result = client.request("POST", f"/playlists/{target['spotify_id']}/items",
-                                    {"uris": [f"spotify:track:{r['track_id']}" for r in to_add]})
-            expected_snapshot = result.get("snapshot_id") or remote_snapshot
-            current |= {r["track_id"] for r in to_add}
-            added |= {r["track_id"] for r in to_add}
-            _mark_applied(database, to_add + twins)
-            summary["applied"] += len(to_add)
-            summary["removed_from_source"] += _remove_from_sources(database, client, user_id, playlists, to_add + twins)
+            expected_snapshot = remote_snapshot
+            if to_add:
+                result = client.request("POST", f"/playlists/{target['spotify_id']}/items",
+                                        {"uris": [f"spotify:track:{r['track_id']}" for r in to_add]})
+                expected_snapshot = result.get("snapshot_id") or remote_snapshot
+                current |= {r["track_id"] for r in to_add}
+                added |= {r["track_id"] for r in to_add}
+                summary["applied"] += len(to_add)
+            _mark_applied(database, to_add + twins, leaving)
+    _remove_from_sources(database, client, user_id, playlists, present, summary)
     return summary
 
 
-def _mark_applied(database: Database, rows: list[sqlite3.Row]) -> None:
+def _read_sources(client: SpotifyClient, playlists: dict, rows: list[sqlite3.Row]) -> set[tuple[str, int]]:
+    """The (track, source) pairs that are still there on Spotify: one read per playlist, batched checks for Liked Songs."""
+    wanted: dict[int, set[str]] = defaultdict(set)
+    for row in rows:
+        wanted[row["source_playlist_id"]].add(row["track_id"])
+    present: set[tuple[str, int]] = set()
+    for source_id, track_ids in wanted.items():
+        present |= {(t, source_id) for t in track_ids & _in_source(client, playlists[source_id], sorted(track_ids))}
+    return present
+
+
+def _mark_applied(database: Database, rows: list[sqlite3.Row], leaving: set[tuple[str, int]]) -> None:
     if not rows:
         return
     with database.session() as db:
         stamp = now()
-        db.executemany("UPDATE proposals SET status='applied', applied_at=?, updated_at=?, apply_note=NULL WHERE id=?",
-                       [(stamp, stamp, r["id"]) for r in rows])
+        db.executemany("UPDATE proposals SET status='applied', applied_at=?, updated_at=?, apply_note=NULL, removal=? WHERE id=?",
+                       [(stamp, stamp, "queued" if _place(r) in leaving else None, r["id"]) for r in rows])
 
 
 def _remove_from_sources(database: Database, client: SpotifyClient, user_id: str, playlists: dict,
-                         applied: list[sqlite3.Row]) -> int:
-    removed = 0
-    by_source: dict[int, list[sqlite3.Row]] = defaultdict(list)
-    for row in applied:
-        source = playlists[row["source_playlist_id"]]
-        if prefs.moves(row["keep_in_source"], source) or (row["keep_in_source"] == 0 and not prefs.editable_source(source)):
-            by_source[row["source_playlist_id"]].append(row)
-    for source_id, group in by_source.items():
+                         present: set[tuple[str, int]], summary: dict) -> None:
+    with database.session() as db:
+        rows = db.execute("SELECT * FROM proposals WHERE spotify_user_id=? AND removal='queued' ORDER BY id", (user_id,)).fetchall()
+    by_source: dict[int, dict[str, list[sqlite3.Row]]] = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        by_source[row["source_playlist_id"]][row["track_id"]].append(row)
+    for source_id, tracks in by_source.items():
         source = playlists[source_id]
-        uris = [f"spotify:track:{r['track_id']}" for r in group]
-        try:
-            if source["kind"] == "liked":
-                for start in range(0, len(uris), 40):
-                    client.request("DELETE", f"/me/library?uris={','.join(uris[start:start + 40])}")
-            elif _can_modify(source) and source["is_owned"]:
-                client.request("DELETE", f"/playlists/{source['spotify_id']}/items", {"items": [{"uri": u} for u in uris]})
-            else:
-                with database.session() as db:
-                    for row in group:
-                        _log(db, user_id, row["id"], source_id, row["track_id"], "NOT_OWNED", "SKIPPED", action="remove")
-                continue
-        except SpotifyError as error:
-            with database.session() as db:
-                for row in group:
-                    _log(db, user_id, row["id"], source_id, row["track_id"], "REMOTE_ERROR", "SKIPPED",
-                         action="remove", status=error.status)
+        gone = [r for t, group in tracks.items() if (t, source_id) not in present for r in group]
+        _settle_removals(database, user_id, gone, "skipped", "REMOVED_FROM_SOURCE")
+        if not prefs.editable_source(source):
+            _settle_removals(database, user_id, [r for g in tracks.values() for r in g if r not in gone], "skipped", "NOT_OWNED")
             continue
-        removed += len(group)
-    return removed
+        ids = [t for t in tracks if (t, source_id) in present]
+        size = LIBRARY_BATCH if source["kind"] == "liked" else BATCH
+        for start in range(0, len(ids), size):
+            chunk = ids[start:start + size]
+            uris = [f"spotify:track:{t}" for t in chunk]
+            group = [r for t in chunk for r in tracks[t]]
+            try:
+                if source["kind"] == "liked":
+                    client.request("DELETE", f"/me/library?uris={','.join(uris)}")
+                else:
+                    client.request("DELETE", f"/playlists/{source['spotify_id']}/items", {"items": [{"uri": u} for u in uris]})
+            except SpotifyError as error:
+                final = error.upstream in (400, 403, 404)  # asking again would get the same answer
+                _settle_removals(database, user_id, group, "skipped" if final else "queued", "REMOTE_ERROR", status=error.status)
+                summary["conflicts"] += 1
+                if not final:
+                    summary["removals_waiting"] += len(ids) - start
+                    break
+                continue
+            _settle_removals(database, user_id, group, "done")
+            summary["removed_from_source"] += len(chunk)
+
+
+def _settle_removals(database: Database, user_id: str, rows: list[sqlite3.Row], state: str, conflict: str | None = None,
+                     **detail) -> None:
+    if not rows:
+        return
+    with database.session() as db:
+        stamp = now()
+        db.executemany("UPDATE proposals SET removal=?, updated_at=? WHERE id=?", [(state, stamp, r["id"]) for r in rows])
+        for row in rows if conflict else []:
+            _log(db, user_id, row["id"], row["source_playlist_id"], row["track_id"], conflict,
+                 "RETRY" if state == "queued" else "SKIPPED", action="remove", **detail)
+        if conflict in (None, "REMOVED_FROM_SOURCE"):
+            # Spotify confirmed the track is out of this source, so nothing is left to choose from there. The mirror
+            # says so now instead of at the next sync, which re-reads the playlist anyway: its snapshot changed.
+            places = list({(r["source_playlist_id"], r["track_id"]) for r in rows})
+            db.executemany("DELETE FROM playlist_items WHERE playlist_id=? AND track_id=?", places)
+            db.executemany("DELETE FROM proposals WHERE source_playlist_id=? AND track_id=? AND status='pending'", places)

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import sqlite3
 
+import pytest
+
 from backend.app.db import Database, migrations
 from backend.app.legacy_schema import LEGACY_SCHEMA
 
@@ -74,3 +76,59 @@ def test_partial_prototype_without_proposal_columns(tmp_path):
     db.commit()
     db.close()
     assert Database(path).initialize() == migrations()[-1][0]
+
+
+def build_v10(path):
+    """A database as production had it before D053: decisions shared by every Inbox, one Target per proposal."""
+    db = sqlite3.connect(path)
+    for number, file in migrations():
+        if number <= 10 and number != 2:
+            db.executescript(file.read_text())
+    db.execute("PRAGMA user_version = 10")
+    stamp = "2026-01-01T00:00:00+00:00"
+    db.execute("INSERT INTO spotify_users VALUES ('u', 'U', NULL, NULL, 'at', 'rt', ?, '', ?, ?)", (stamp, stamp, stamp))
+    for pid, role in ((1, "target"), (2, "target"), (3, "intake"), (4, "intake")):
+        db.execute("""INSERT INTO playlists(id, spotify_user_id, spotify_id, name, role, created_at, updated_at)
+                      VALUES (?, 'u', ?, ?, ?, ?, ?)""", (pid, f"p{pid}", f"P{pid}", role, stamp, stamp))
+    rows = [(10, "twice", 3, 1, "rejected", None), (11, "twice", 4, 1, "rejected", None), (12, "waiting", 3, 2, "pending", 1),
+            (13, "done", 3, 1, "applied", 0), (14, "ready", 4, 2, "approved", None), (15, "gone", 3, 1, "skipped", None),
+            (16, "nowhere", 3, None, "pending", None)]
+    for track in {r[1] for r in rows} | {"orphan"}:
+        db.execute("INSERT INTO tracks(id, title, artists, created_at, updated_at) VALUES (?, ?, 'A', ?, ?)", (track, track, stamp, stamp))
+    for pid, track, source, target, status, keep in rows:
+        db.execute("""INSERT INTO proposals(id, spotify_user_id, track_id, source_playlist_id, target_playlist_id, confidence, match_reasons,
+                        alternatives, status, created_at, updated_at, decided_at, applied_at, apply_note, keep_in_source)
+                      VALUES (?, 'u', ?, ?, ?, 70, '["r"]', '[{"playlist_id": 2, "confidence": 3}]', ?, ?, ?, ?, ?, ?, ?)""",
+                   (pid, track, source, target, status, stamp, stamp, None if status == "pending" else stamp,
+                    stamp if status == "applied" else None, "ALREADY_IN_TARGET" if status == "skipped" else None, keep))
+    for track, target, decision in (("twice", 1, "rejected"), ("done", 1, "approved"), ("ready", 2, "approved"),
+                                    ("gone", 1, "approved"), ("orphan", 2, "rejected")):
+        db.execute("INSERT INTO decisions(spotify_user_id, track_id, target_playlist_id, decision, decided_at) VALUES ('u', ?, ?, ?, ?)",
+                   (track, target, decision, stamp))
+    db.commit()
+    db.close()
+
+
+OLD_COLUMNS = """id, spotify_user_id, track_id, source_playlist_id, target_playlist_id, confidence, match_reasons, alternatives,
+                 status, created_at, updated_at, decided_at, applied_at, apply_note, keep_in_source"""
+
+
+def test_pair_migration_keeps_every_proposal_and_decision(tmp_path):
+    path = tmp_path / "curator.db"
+    build_v10(path)
+    with sqlite3.connect(path) as db:
+        before = db.execute(f"SELECT {OLD_COLUMNS} FROM proposals ORDER BY id").fetchall()
+    database = Database(path)
+    assert database.initialize() == migrations()[-1][0]
+    with database.session() as db:
+        assert [tuple(r) for r in db.execute(f"SELECT {OLD_COLUMNS} FROM proposals ORDER BY id")] == before
+        decisions = {(r[0], r[1], r[2], r[3]) for r in db.execute("SELECT track_id, source_playlist_id, target_playlist_id, decision FROM decisions")}
+        assert decisions == {("twice", 3, 1, "rejected"), ("twice", 4, 1, "rejected"), ("done", 3, 1, "approved"),
+                             ("ready", 4, 2, "approved"), ("gone", 3, 1, "approved"), ("orphan", None, 2, "rejected")}
+        # the same track and source may now go to a second Target, but the same triple only once
+        insert = """INSERT INTO proposals(spotify_user_id, track_id, source_playlist_id, target_playlist_id, created_at, updated_at)
+                    VALUES ('u', 'waiting', 3, ?, 'x', 'x')"""
+        db.execute(insert, (1,))
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(insert, (2,))
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
