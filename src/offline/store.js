@@ -63,5 +63,8 @@ export async function savedAnswer(path) {
   return hit && hit.shape === SHAPE && Date.now() - Date.parse(hit.at) < MAX_AGE ? { ...hit.data, saved_at: hit.at } : null
 }
 
-export const forgetAnswers = () => tx(['answers'], 'readwrite', answers => { answers.clear() })
+/** Drop the copies. `session`, who is logged in, was read a moment ago when it is given. */
+export const forgetAnswers = session => tx(['answers'], 'readwrite', async answers => {
+  for (const path of await done(answers.getAllKeys())) if (path !== session) answers.delete(path)
+})
 export const wipe = () => { closed = true; return tx(['answers', 'outbox'], 'readwrite', (answers, outbox) => { answers.clear(); outbox.clear() }) }

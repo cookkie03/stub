@@ -577,3 +577,42 @@ last sync tell what happened.
 **Left out**: resources and prompts (the tools and the server's instructions cover the same ground, and clients support them
 unevenly), and accounts, the Spotify app, the vocabulary and audio sources, which are not curation.
 No migration.
+
+## D061 — Deck decisions wait on the device; everything that writes to Spotify needs the connection
+
+**Context**: the app opened offline but could show nothing, and a decision made without a connection was put back (#13, F03).
+"The network never blocks the next card" was true only online. The server is on a private network, so a phone with signal
+can still be unable to reach it.
+
+**Decision**: SQLite on the server stays the only authority. The browser keeps two things in IndexedDB, with no library:
+- **Answers**: the last reply of the GETs that draw the Deck, Library and Settings. Network first; the copy is used when the
+  server cannot be reached or stays silent for 5 seconds, and the page says how old it is.
+- **Outbox**: every Deck decision is written there before it is sent and removed when the server has answered, online too.
+  So one path is tested all the time, and closing the app in the middle of a request loses nothing.
+
+**Each request has an id, kept in the decision history.** If the answer is lost, the same request is sent again and the
+server returns the answer it already gave instead of deciding twice or refusing its own decision. The id lives in
+`decision_events.detail`: no migration.
+
+**A waiting decision follows only its own device.** Revisions (D054) refuse a decision made on an old view. Several waiting
+decisions on one track move each other's revision, so the answer says from which revision to which (`moved`), and only a
+decision that stood on exactly the first one is carried over. If someone else touched the card, it is refused.
+
+**A refusal is never silent.** The newer decision stays. The refused one is kept on the device, with the reason, until the
+user has read it. Only a clear "no" counts as a refusal: no connection, an expired login or a server error keep it waiting.
+
+**Never queued**: Apply, Doubles, sync, and every setting. Coming back online sends decisions, and a decision writes nothing
+to Spotify. The Apply summary is always read live and says if something on the device is not in it.
+
+**The service worker only knows files.** Each build has its own cache, filled completely before it takes over. Opening the
+app asks the server first, for 3 seconds. An open app looks for a new version when it returns to the foreground and offers to
+reload. API answers, and so audio, never go through it.
+
+**Rejected**: Background Sync (Chromium only, and it would put a second sender in the worker; the open app does the same on
+every browser); answers in the worker's cache (no way to merge waiting decisions into them, and harder to clear); a sync
+library or a full copy of the database (one user, one kind of write); queueing settings or feedback (rare, and nothing is
+lost by asking again).
+
+**Limits**: decisions are sent when the app is open. Logging out needs the connection, clears both stores, and asks first if
+decisions would be lost.
+No migration.
