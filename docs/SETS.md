@@ -102,9 +102,13 @@ Two questions are kept apart: does a track suit the brief, and does it follow th
    tracks fit, the bar says how many and which limit removes the most.
 2. **Fit**: the similarity the matching engine already computes for a Target (CLAP centroid and nearest members, tags,
    genres). With several Targets a track needs to suit one of them, not their average, which may be a sound nobody chose.
-3. **The sentence**, if there is one, becomes a CLAP text embedding and adds to the fit. Known tags, genres and artists in
-   it are shown as chips that can be removed, so the user sees what was understood. It ranks, it never filters. It is
-   weak on some moods: on this library CLAP and the mood model agree on "aggressive" and "chill" (0.65 to 0.69) but not on
+3. **Tags** (proposed after the user's first review, replacing the free sentence). The brief offers every tag Stub knows:
+   genres, moods, feel, context. Each can be wanted or excluded. Typed text first looks for existing tags, then offers a
+   new one made of those words. A new tag is a CLAP text embedding compared with the stored track embeddings, so no audio
+   is analyzed again. Before it is saved, the user sees the best matching tracks and can discard it. It is stored in
+   `tag_vocabulary`, but its scores are ranks within the library, kept apart from the zero-shot tags: adding it to their
+   per-category softmax would shift the tags already given. A new tag ranks and never filters, because CLAP is weak on
+   some moods: on this library it agrees with the mood model on "aggressive" and "chill" (0.65 to 0.69) but not on
    "uplifting" against "happy" (-0.09).
 4. **Reserve**: 1.5 times the tracks needed go on to the ordering step.
 
@@ -276,13 +280,22 @@ from tracks already in the library, and never at the expense of the Deck. Findin
 ## 11. Implementation order
 
 1. Engine, `count` and build endpoints, tests. 2. Brief, set, editing and versions, with drafts only. 3. Creation, report
-and resume. 4. Listening test. 5. The sentence, ratings, and updates of an edited playlist.
+and resume. 4. Listening test. 5. Ratings, and updates of an edited playlist.
+
+Existing tags are part of steps 1 and 2. New tags come right after step 2, once the text model has been timed.
+
+### First review by the user (2026-12-23)
+
+- Agreed: the name "Sets", Settings as an icon on the phone, tracks from the whole library by default, the listening test
+  (creating its playlists still needs a separate yes).
+- The aim is themed playlists first. The order is a best effort, and the result of Spotify's Mix is accepted as it is.
+- Open: tags instead of a free sentence, as described in section 4. The prototype still shows the sentence.
 
 ## 12. Not known yet
 
 - Whether Mix survives a later change through the API (section 1).
-- How long the text model takes to read a sentence. It runs in a short-lived process with a 764 MB checkpoint. It must be
-  measured first; if slow, the sentence is read while the rest of the brief is filled in.
+- How long the text model takes to read a new tag. It runs in a short-lived process with a 764 MB checkpoint. It must be
+  measured first; if slow, the tag is read while the rest of the brief is filled in.
 - Listening to a join itself. Stub's preview plays 30 seconds from the most energetic part, not the end of one track and
   the start of the next. The prototype offers one listen button per track, and only Spotify plays the real thing.
 - In the prototype, listening is silent, earlier sets are fixed examples and ratings are not kept.
