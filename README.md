@@ -41,6 +41,8 @@ Captured from the real app running against a fake Spotify library (`node scripts
   can't be edited, so those are copied). Move or copy can be set globally in Settings, per Inbox, and per card on
   the deck (K) or in the Apply sheet. A track sitting in several Inboxes has its own cards for each. A conflict log records anything
   that changed meanwhile.
+- **Doubles**: find tracks that sit in more than one playlist, or twice in the same one, choose which copies stay,
+  review the removal and put copies back if you change your mind.
 - **Library**: search every track, sort by one criterion and then another (BPM, then key), and combine
   filters: artist, album, genre, mood and other tags, tempo, length, Camelot key, playlist and role,
   curation and analysis state. Options come from your library, with a count each; the detail sheet shows figures, playlists and
