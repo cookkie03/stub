@@ -72,9 +72,10 @@ test('F01: in the Library Enter opens what has the focus: the filters, or the ro
   await page.getByRole('button', { name: /^Filters/ }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible()
-  await expect(page.locator('.detail')).toHaveCount(0)
+  await expect(page.locator('.detail h2', { hasNotText: 'Sort and filter' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Filters' })).toBeHidden()
+  await expect(page.getByRole('button', { name: /^Filters/ })).toBeFocused()
 
   await expect(page.locator('.trow[tabindex="0"]')).toHaveCount(1)
   await page.locator('.trow[tabindex="0"]').focus()

@@ -33,8 +33,8 @@ function useFacet(facet, params, find = '') {
   return { ...state, retry: () => setAttempt(n => n + 1) }
 }
 
-function Group({ label, children }) {
-  return <div className="fgroup" role="group" aria-label={label}><span className="flabel">{label}</span>{children}</div>
+function Group({ label, hideLabel, children }) {
+  return <div className="fgroup" role="group" aria-label={label}>{hideLabel ? null : <span className="flabel">{label}</span>}{children}</div>
 }
 
 function Range({ label, unit, name, min, max, onChange }) {
@@ -51,10 +51,10 @@ function Range({ label, unit, name, min, max, onChange }) {
 }
 
 /** A short, fixed set of values, all in sight. Those with no track left step back but keep their place. */
-function Toggles({ label, facet, params, options, selected, onToggle, className = 'ftogs' }) {
+function Toggles({ label, hideLabel, facet, params, options, selected, onToggle, className = 'ftogs' }) {
   const { options: found } = useFacet(facet, params)
   const counts = found && Object.fromEntries(found.map(o => [o.value, o.count]))
-  return <Group label={label}>
+  return <Group label={label} hideLabel={hideLabel}>
     <div className={className}>
       {options.map(([value, text]) => {
         const on = selected.includes(value), n = counts ? counts[value] || 0 : null
@@ -66,7 +66,7 @@ function Toggles({ label, facet, params, options, selected, onToggle, className 
 }
 
 /** An open-ended set (artists, albums, tags…): folded to one row, searchable once open. */
-function Picker({ label, plural, facet, params, selected, onToggle, nameOf, exclude }) {
+function Picker({ label, plural, facet, params, selected, onToggle, nameOf, exclude, children }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const chosen = summary(selected, nameOf)
@@ -77,7 +77,7 @@ function Picker({ label, plural, facet, params, selected, onToggle, nameOf, excl
       <IconChevron size={18} />
     </button>
     <div id={id} hidden={!open}>
-      {open ? <PickerList {...{ plural, facet, params, selected, onToggle, nameOf, exclude }} /> : null}
+      {open ? children || <PickerList {...{ plural, facet, params, selected, onToggle, nameOf, exclude }} /> : null}
     </div>
   </div>
 }
@@ -136,15 +136,17 @@ export default function LibraryFilters({ f, set, params, targets, hues, playlist
       <div className="fgroup lib-sort"><span className="flabel" aria-hidden="true">Sort by</span><SortControl list={sortState} sorts={SORTS} /></div>
       <div className="fgroup lib-sort"><span className="flabel" aria-hidden="true">Then by</span><SortControl label="Then by" list={thenState} sorts={{ '': { label: 'Nothing else' }, ...otherSorts }} /></div>
     </div>
-    <Range label="Tempo" unit="BPM" name="BPM" min={f.bpmMin} max={f.bpmMax} onChange={(end, v) => set(`bpm${end}`, v)} />
-    <Toggles label="Camelot keys" className="fkeys" options={KEYS.map(k => [k, k])} {...list('camelot')} />
     <div className="pickers">
       <Picker label="Genre" plural="genres" {...list('genre')} />
       <Picker label="Mood" plural="moods" {...list('mood')} />
       <Picker label="Other tags" plural="tags" {...list('tag')} />
       <Picker label="Artist" plural="artists" {...list('artist')} />
       <Picker label="Album" plural="albums" {...list('album')} />
+      <Picker label="Camelot keys" selected={f.camelot}>
+        <div className="picker-body"><Toggles label="Camelot keys" hideLabel className="fkeys" options={KEYS.map(k => [k, k])} {...list('camelot')} /></div>
+      </Picker>
     </div>
+    <Range label="Tempo" unit="BPM" name="BPM" min={f.bpmMin} max={f.bpmMax} onChange={(end, v) => set(`bpm${end}`, v)} />
     <Group label="Playlist role">
       <div className="seg">
         {ROLES.map(([v, l]) => <button type="button" key={v} className={f.role === v ? 'on' : ''} aria-pressed={f.role === v} onClick={() => set('role', v)}>{l}</button>)}

@@ -222,7 +222,7 @@ class Engine:
                 knn = float(np.sort(sims)[-KNN:].mean())
                 cen = float(centroid @ track.embedding) if centroid is not None else knn
                 comp["clap"] = max(0.0, 0.5 * knn + 0.5 * cen)
-                reasons.append(f"Sounds like “{profile.name}” (CLAP {comp['clap']:.2f})")
+                reasons.append(f"Sounds like “{profile.name}”")
         if profile.artists:
             hits = [(aid, name) for aid, name in track.artists if profile.artists.get(aid)]
             comp["artist"] = artist_score(profile, hits) if hits else 0.0
