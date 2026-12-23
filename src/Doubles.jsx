@@ -44,7 +44,7 @@ export default function Doubles({ notify, syncVersion }) {
   const shelfRef = useRef(null)
 
   const query = useMemo(() => {
-    const q = new URLSearchParams({ view, copies: filters.copies })
+    const q = new URLSearchParams(/** @type {any} */ ({ view, copies: filters.copies }))
     if (filters.match.length < 3) q.set('match', filters.match.join(','))
     return q.toString()
   }, [view, filters])
@@ -192,7 +192,7 @@ export default function Doubles({ notify, syncVersion }) {
           return <button key={id} type="button" className={`choice plain ${on ? 'on' : ''}`} aria-pressed={on} disabled={on && filters.match.length === 1}
             onClick={() => setFilters(f => ({ ...f, match: on ? f.match.filter(m => m !== id) : [...f.match, id] }))}>{label}</button> })}</div>
         <h3>Copies</h3>
-        <div className="seg" role="group" aria-label="Copies">{[[2, 'Two or more'], [3, 'Three or more']].map(([n, label]) => <button key={n} type="button" className={filters.copies === n ? 'on' : ''}
+        <div className="seg" role="group" aria-label="Copies">{/** @type {[number, string][]} */ ([[2, 'Two or more'], [3, 'Three or more']]).map(([n, label]) => <button key={n} type="button" className={filters.copies === n ? 'on' : ''}
           aria-pressed={filters.copies === n} onClick={() => setFilters(f => ({ ...f, copies: n }))}>{label}</button>)}</div>
         <div className="sheet-foot"><button type="button" className="cta" onClick={() => close()}>Show {plural(data?.totals.groups || 0, 'track')}</button>
           <button type="button" className="cta ghost" onClick={reset}>Reset</button></div></div>}
@@ -277,6 +277,7 @@ function onKeys(e, shown, tear, keepAll) {
 }
 
 function ScopeSheet({ scope, tint, total, onSet, onClose }) {
+  /** @type {[string, (p: any) => boolean][]} */
   const parts = [['Targets', p => p.role === 'target'], ['Inboxes', p => p.role === 'intake'], ['Archive', p => p.role === 'archive']]
   return <div className="sheet-body"><h2>Where to look</h2><p className="muted">Protected playlists are compared too, but nothing ever leaves them.</p>
     {parts.map(([label, of]) => { const list = scope.filter(of)

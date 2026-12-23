@@ -34,6 +34,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run build
       - run: pip install -r backend/requirements-dev.txt
       - run: npx playwright install --with-deps chromium

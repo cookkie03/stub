@@ -99,7 +99,11 @@ export function SortControl({ list, sorts, label = 'Sort by' }) {
   </div>
 }
 
-/** The control. `list` is a useListView result, or any object with the same fields for server-side lists. */
+/**
+ * The control. `list` is a useListView result, or any object with the same fields for server-side lists.
+ * @param {{ list: any, sorts: any, filters?: any, placeholder?: string, compact?: boolean, fold?: boolean, count?: number, total?: number,
+ *   label?: string }} props
+ */
 export function ListTools({ list, sorts, filters = {}, placeholder = 'Filter', compact = false, fold = false, count, total, label }) {
   // `fold`: the filters wait behind one button, which says how many are on.
   const [open, setOpen] = useState(false)

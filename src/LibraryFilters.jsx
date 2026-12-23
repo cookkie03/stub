@@ -33,6 +33,7 @@ function useFacet(facet, params, find = '') {
   return { ...state, retry: () => setAttempt(n => n + 1) }
 }
 
+/** @param {{ label: string, hideLabel?: boolean, children: any }} props */
 function Group({ label, hideLabel, children }) {
   return <div className="fgroup" role="group" aria-label={label}>{hideLabel ? null : <span className="flabel">{label}</span>}{children}</div>
 }
@@ -50,7 +51,11 @@ function Range({ label, unit, name, min, max, onChange }) {
   </Group>
 }
 
-/** A short, fixed set of values, all in sight. Those with no track left step back but keep their place. */
+/**
+ * A short, fixed set of values, all in sight. Those with no track left step back but keep their place.
+ * @param {{ label: string, hideLabel?: boolean, facet: string, params: string, options: [string, string][], selected: string[],
+ *   onToggle: (value: string) => void, className?: string }} props
+ */
 function Toggles({ label, hideLabel, facet, params, options, selected, onToggle, className = 'ftogs' }) {
   const { options: found } = useFacet(facet, params)
   const counts = found && Object.fromEntries(found.map(o => [o.value, o.count]))
@@ -65,7 +70,11 @@ function Toggles({ label, hideLabel, facet, params, options, selected, onToggle,
   </Group>
 }
 
-/** An open-ended set (artists, albums, tags…): folded to one row, searchable once open. */
+/**
+ * An open-ended set (artists, albums, tags…): folded to one row, searchable once open. `children` take the place of its list.
+ * @param {{ label: string, selected: string[], plural?: string, facet?: string, params?: string, onToggle?: (value: string) => void,
+ *   nameOf?: (value: string) => string, exclude?: Set<string>, children?: any }} props
+ */
 function Picker({ label, plural, facet, params, selected, onToggle, nameOf, exclude, children }) {
   const [open, setOpen] = useState(false)
   const id = useId()
@@ -144,7 +153,7 @@ export default function LibraryFilters({ f, set, params, targets, hues, playlist
       <Picker label="Decade" plural="decades" {...list('decade')} />
       <Picker label="Album" plural="albums" {...list('album')} />
       <Picker label="Camelot keys" selected={f.camelot}>
-        <div className="picker-body"><Toggles label="Camelot keys" hideLabel className="fkeys" options={KEYS.map(k => [k, k])} {...list('camelot')} /></div>
+        <div className="picker-body"><Toggles label="Camelot keys" hideLabel className="fkeys" options={KEYS.map(k => /** @type {[string, string]} */ ([k, k]))} {...list('camelot')} /></div>
       </Picker>
     </div>
     <Range label="Tempo" unit="BPM" name="BPM" min={f.bpmMin} max={f.bpmMax} onChange={(end, v) => set(`bpm${end}`, v)} />

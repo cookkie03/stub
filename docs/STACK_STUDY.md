@@ -1,6 +1,7 @@
 # One stack or two? A study for issue #23
 
-Written on 2026-12-23 against `main` at `29d7441`. The decision it proposes is D059 in [`DECISIONS.md`](DECISIONS.md).
+Written on 2026-12-23 against `main` at `29d7441`. The decision it proposes, D059 in
+[`DECISIONS.md`](DECISIONS.md), was accepted on 2026-12-23.
 
 **Recommendation: keep Python and React, and make the contract between them typed.** Do not migrate the backend.
 
@@ -180,7 +181,7 @@ No durations are given: this repository has no data to base them on.
 Work in progress strengthens the case for Python. The MCP server in PR #39 is written in Python inside the app and reuses its
 state types, so agents are a second consumer of the same domain code.
 
-## 5. Roadmap, if D059 is accepted
+## 5. Roadmap
 
 Each phase is its own pull request, changes no behaviour, and can be reverted alone. None touches the database, the audio
 worker or the image's runtimes.

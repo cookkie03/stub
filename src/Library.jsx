@@ -73,6 +73,7 @@ function Row({ t, i, on, wide, states, sort, hues, byId, onOpen, onFocus, style 
   </div>
 }
 
+/** @param {{ value: any, unit?: string, label: string }} props */
 function Figure({ value, unit, label }) {
   return <div className="fig"><b className="num">{value}{unit ? <small>{unit}</small> : null}</b><span>{label}</span></div>
 }
