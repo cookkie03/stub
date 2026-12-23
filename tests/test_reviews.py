@@ -1,6 +1,8 @@
 """D056: reviewing tracks that already sit in a Target."""
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from backend.app import proposals, reviews
@@ -164,3 +166,43 @@ def test_a_question_ends_with_the_membership_and_regeneration_leaves_it_alone(ta
 
 def test_an_intake_card_cannot_be_confirmed(targets):
     assert targets.patch(targets.cards()[0], status="confirmed").status_code == 422
+
+
+# ----- the profile without a member, and copies of a recording (D051) ---------
+
+def test_without_equals_a_profile_built_without_the_track():
+    from backend.app.matching import build_profile
+    from tests.test_matching import two_targets
+    tracks, (groove, _) = two_targets()
+    members = [tracks[m] for m in groove.members]
+    for i, t in enumerate(members):
+        t.year = 2000 + i
+    override = {"bpm_min": 100, "bpm_max": 130, "tags": {"house": 0.9}}
+    left, built = reviews.without(build_profile(1, "g", members, override), members[0]), build_profile(1, "g", members[1:], override)
+    assert left.members == built.members and left.bpm_band == built.bpm_band and left.artists == built.artists
+    assert sorted(left.tempos) == pytest.approx(sorted(built.tempos)) and sorted(left.years) == sorted(built.years)
+    assert left.tags == pytest.approx(built.tags) and left.centroid == pytest.approx(built.centroid)
+    alone = reviews.without(build_profile(1, "g", members[:1], override), members[0])
+    assert not len(alone.tempos) and not len(alone.years) and alone.tags == {"house": 0.9} and alone.bpm_band == (100, 115, 130)
+
+
+def test_a_copy_under_another_id_does_not_vouch_for_the_track_or_make_a_better_place():
+    from backend.app.matching import Engine, build_profile
+    from tests.test_matching import two_targets
+    tracks, (groove, slow) = two_targets()
+    tracks["new"].isrc = tracks["h0"].isrc = "SAME"
+    members = [[tracks[m] for m in p.members] for p in (groove, slow)]
+    engine = Engine(tracks, [build_profile(1, "g", members[0]), build_profile(2, "s", [*members[1], tracks["new"]])])
+    assert reviews.advise(engine, "new", {2})[2].kind == "move"       # groove would fit better...
+    assert reviews.advise(engine, "new", {1, 2})[2].kind == "home"    # ...but already has the recording
+    here = reviews.advise(engine, "h0", {1, 2})[1].here
+    assert here.components["artist_lead"] == pytest.approx(math.log2(5))  # four others by the artist, not five
+
+
+def test_what_the_user_said_of_the_fit_guides_the_review():
+    from backend.app.matching import Engine
+    from tests.test_matching import two_targets
+    tracks, profiles = two_targets()
+    ask = lambda track, home, said, margin: reviews.advise(Engine(tracks, profiles, said=said), track, {home}, margin, 0)[home].kind  # noqa: E731
+    assert ask("h0", 1, {}, 0) == "home" and ask("h0", 1, {("h0", 1): "no"}, 99) == "move"
+    assert ask("h0", 2, {}, 0) == "move" and ask("h0", 2, {("h0", 2): "yes"}, 0) == "home"

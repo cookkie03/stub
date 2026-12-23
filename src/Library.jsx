@@ -8,6 +8,8 @@ import LibraryFilters from './LibraryFilters.jsx'
 import { activeFilters, EMPTY, filterParams, sane, SORTS, STATES } from './libraryQuery.js'
 import { SortArrow, usePersisted, useSortState } from './ListTools.jsx'
 import TrackAudioSource from './TrackAudioSource.jsx'
+import TrackClassification from './TrackClassification.jsx'
+import TrackFeedback from './TrackFeedback.jsx'
 import { useMedia } from './useMedia.js'
 
 // The Library: every track, searched, filtered and sorted on the server, virtualised.
@@ -115,6 +117,7 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
   const live = snippet.status !== 'off' && snippet.status !== 'unavailable'
   const hasSnippet = !!t.ytdlp_video_id && snippet.status !== 'unavailable'
   const targets = data.playlists.filter(p => p.role === 'target' && hues[p.id])
+  const tagNames = [...new Set(data.tags.filter(tag => tag.model_source !== 'essentia').map(tag => tag.tag_name))]
   const others = data.playlists.filter(p => !(p.role === 'target' && hues[p.id]))
   return <div className="detail-body">
     <div className="d-head">
@@ -141,8 +144,6 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
       <Figure value={t.camelot_key || '—'} label={t.musical_key ? `${t.musical_key} ${t.scale}` : 'Key'} />
       <Figure value={fmt.lufs(t.loudness_lufs)} unit="LUFS" label="Integrated loudness" />
       <Figure value={fmt.lufs(t.loudness_range_lra)} unit="LU" label="Loudness range" />
-      <Figure value={fmt.pct(t.danceability == null ? null : t.danceability * 100)} label="Danceability" />
-      <Figure value={fmt.pct(t.instrumentalness == null ? null : t.instrumentalness * 100)} label="Instrumental" />
     </div>
     <p className={`state ${t.analysis_status || 'none'}`} role="status">{STATES[t.analysis_status || 'none']}
       {t.analysis_error ? ` · ${t.analysis_error}` : ''}
@@ -156,10 +157,8 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
       {!data.playlists.length && <span className="faint">In no playlist</span>}
     </div>
 
-    <h3>Tags</h3>
-    <div className="chips">{data.tags.length ? data.tags.map(g => <span key={g.tag_name + g.model_source} className="chip"
-      title={`${g.category} · ${g.model_source}`}>{g.tag_name}<span className="num">{Math.round(g.confidence * 100)}</span></span>)
-      : <span className="faint">None yet</span>}</div>
+    <TrackClassification id={t.id} analyzedAt={t.analyzed_at} />
+    <TrackFeedback key={t.id} id={t.id} tags={tagNames} notify={notify} />
 
     <h3>Sounds like</h3>
     <div className="similar">{data.similar.length ? data.similar.map(s => <button type="button" key={s.id} onClick={() => onOpen(s.id)}>

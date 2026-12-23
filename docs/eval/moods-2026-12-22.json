@@ -1,0 +1,248 @@
+{
+  "tracks": 18019,
+  "genres": {
+    "Electronic": 8602,
+    "Hip Hop": 7098,
+    "Latin": 741,
+    "Pop": 660,
+    "Rock": 508,
+    "Funk / Soul": 174
+  },
+  "distribution": {
+    "happy": {
+      "p5": 0.048,
+      "p25": 0.183,
+      "p50": 0.327,
+      "p75": 0.495,
+      "p95": 0.751,
+      "tagged": 0.139,
+      "genre_eta2": 0.152
+    },
+    "sad": {
+      "p5": 0.022,
+      "p25": 0.054,
+      "p50": 0.102,
+      "p75": 0.195,
+      "p95": 0.515,
+      "tagged": 0.03,
+      "genre_eta2": 0.157
+    },
+    "relaxed": {
+      "p5": 0.089,
+      "p25": 0.223,
+      "p50": 0.383,
+      "p75": 0.595,
+      "p95": 0.963,
+      "tagged": 0.246,
+      "genre_eta2": 0.041
+    },
+    "aggressive": {
+      "p5": 0.008,
+      "p25": 0.048,
+      "p50": 0.165,
+      "p75": 0.37,
+      "p95": 0.688,
+      "tagged": 0.089,
+      "genre_eta2": 0.068
+    },
+    "party": {
+      "p5": 0.037,
+      "p25": 0.686,
+      "p50": 0.878,
+      "p75": 0.96,
+      "p95": 0.993,
+      "tagged": 0.793,
+      "genre_eta2": 0.082
+    },
+    "danceability": {
+      "p5": 0.637,
+      "p25": 0.946,
+      "p50": 0.99,
+      "p75": 0.998,
+      "p95": 1.0,
+      "tagged": null,
+      "genre_eta2": 0.442
+    },
+    "instrumentalness": {
+      "p5": 0.001,
+      "p25": 0.012,
+      "p50": 0.098,
+      "p75": 0.462,
+      "p95": 0.958,
+      "tagged": null,
+      "genre_eta2": 0.333
+    }
+  },
+  "agreement": {
+    "aggressive": {
+      "against": "aggressive",
+      "all": 0.65,
+      "Electronic": 0.69,
+      "Hip Hop": 0.58,
+      "Latin": 0.38,
+      "Pop": 0.47
+    },
+    "melancholic": {
+      "against": "sad",
+      "all": 0.64,
+      "Electronic": 0.75,
+      "Hip Hop": 0.57,
+      "Latin": 0.55,
+      "Pop": 0.7
+    },
+    "chill": {
+      "against": "relaxed",
+      "all": 0.69,
+      "Electronic": 0.69,
+      "Hip Hop": 0.64,
+      "Latin": 0.59,
+      "Pop": 0.71
+    },
+    "uplifting": {
+      "against": "happy",
+      "all": -0.09,
+      "Electronic": -0.01,
+      "Hip Hop": 0.08,
+      "Latin": 0.15,
+      "Pop": -0.09
+    },
+    "euphoric": {
+      "against": "party",
+      "all": 0.29,
+      "Electronic": 0.26,
+      "Hip Hop": 0.1,
+      "Latin": -0.03,
+      "Pop": 0.25
+    },
+    "dark": {
+      "against": "-happy",
+      "all": 0.54,
+      "Electronic": 0.5,
+      "Hip Hop": 0.36,
+      "Latin": 0.34,
+      "Pop": 0.55
+    },
+    "instrumental": {
+      "against": "instrumentalness",
+      "all": 0.7,
+      "Electronic": 0.69,
+      "Hip Hop": 0.19,
+      "Latin": 0.18,
+      "Pop": 0.42
+    },
+    "vocal-heavy": {
+      "against": "-instrumentalness",
+      "all": -0.02,
+      "Electronic": 0.07,
+      "Hip Hop": 0.4,
+      "Latin": -0.07,
+      "Pop": 0.04
+    },
+    "groove": {
+      "against": "danceability",
+      "all": 0.58,
+      "Electronic": 0.62,
+      "Hip Hop": 0.25,
+      "Latin": 0.36,
+      "Pop": 0.69
+    }
+  },
+  "effnet_correlations": {
+    "happy/sad": -0.14,
+    "happy/relaxed": -0.34,
+    "happy/aggressive": -0.02,
+    "happy/party": 0.34,
+    "sad/relaxed": 0.84,
+    "sad/aggressive": -0.7,
+    "sad/party": -0.81,
+    "relaxed/aggressive": -0.74,
+    "relaxed/party": -0.75,
+    "aggressive/party": 0.54
+  },
+  "opposites_both_tagged": {
+    "happy+sad": 0.0012,
+    "relaxed+aggressive": 0.0,
+    "sad+party": 0.0
+  },
+  "clap_mood_correlations": {
+    "euphoric/uplifting": 0.71,
+    "dark/melancholic": 0.66,
+    "chill/dreamy": 0.83,
+    "aggressive/chill": -0.39,
+    "uplifting/melancholic": 0.51
+  },
+  "clap_genre_eta2": {
+    "euphoric": 0.317,
+    "dark": 0.201,
+    "melancholic": 0.033,
+    "uplifting": 0.286,
+    "hypnotic": 0.444,
+    "dreamy": 0.091,
+    "aggressive": 0.101,
+    "chill": 0.022
+  },
+  "clap_tag_rate": {
+    "era": 0.895,
+    "genre": 1.0,
+    "mood": 1.0,
+    "sensation": 0.998,
+    "technical": 0.926
+  },
+  "era_tag": {
+    "golden-era-edm": {
+      "years": "2012-2016",
+      "n": 11349,
+      "released_in_years": 0.146,
+      "base_rate": 0.102,
+      "not_electronic": 0.478
+    },
+    "modern-mainstage": {
+      "years": "2020-",
+      "n": 4773,
+      "released_in_years": 0.876,
+      "base_rate": 0.701,
+      "not_electronic": 0.573
+    }
+  },
+  "retest": {
+    "pairs": 205,
+    "happy": {
+      "spearman": 0.83,
+      "mean_abs_diff": 0.054
+    },
+    "sad": {
+      "spearman": 0.89,
+      "mean_abs_diff": 0.027
+    },
+    "relaxed": {
+      "spearman": 0.89,
+      "mean_abs_diff": 0.046
+    },
+    "aggressive": {
+      "spearman": 0.93,
+      "mean_abs_diff": 0.037
+    },
+    "party": {
+      "spearman": 0.85,
+      "mean_abs_diff": 0.057
+    },
+    "danceability": {
+      "spearman": 0.88,
+      "mean_abs_diff": 0.031
+    },
+    "instrumentalness": {
+      "spearman": 0.86,
+      "mean_abs_diff": 0.038
+    },
+    "clap": {
+      "euphoric": 0.81,
+      "dark": 0.66,
+      "melancholic": 0.81,
+      "uplifting": 0.81,
+      "hypnotic": 0.88,
+      "dreamy": 0.82,
+      "aggressive": 0.64,
+      "chill": 0.83
+    }
+  }
+}

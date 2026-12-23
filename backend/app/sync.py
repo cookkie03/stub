@@ -21,7 +21,7 @@ import uuid
 from collections.abc import Callable
 from urllib.parse import quote
 
-from . import prefs
+from . import catalog, prefs
 from .db import Database, now
 from .spotify_client import SpotifyClient, SpotifyError
 
@@ -54,19 +54,21 @@ def upsert_track(db: sqlite3.Connection, track: dict | None) -> tuple[str | None
     stamp = now()
     db.execute(
         """INSERT INTO tracks(id, isrc, title, artists, artists_json, album_name, album_artwork_url, release_date,
-             duration_ms, explicit, popularity, spotify_uri, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             duration_ms, explicit, popularity, spotify_uri, created_at, updated_at, album_id, album_type)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET isrc=COALESCE(excluded.isrc, tracks.isrc), title=excluded.title,
              artists=excluded.artists, artists_json=excluded.artists_json, album_name=excluded.album_name,
              album_artwork_url=excluded.album_artwork_url, release_date=excluded.release_date,
              duration_ms=excluded.duration_ms, explicit=excluded.explicit,
              popularity=COALESCE(excluded.popularity, tracks.popularity), spotify_uri=excluded.spotify_uri,
+             album_id=COALESCE(excluded.album_id, tracks.album_id), album_type=COALESCE(excluded.album_type, tracks.album_type),
              updated_at=excluded.updated_at""",
         (track["id"], (track.get("external_ids") or {}).get("isrc"), track.get("name") or "Senza titolo",
          ", ".join(a["name"] for a in artists), json.dumps(artists, ensure_ascii=False), album.get("name"), image,
          album.get("release_date"), track.get("duration_ms"), int(bool(track.get("explicit"))), track.get("popularity"),
-         track.get("uri"), stamp, stamp),
+         track.get("uri"), stamp, stamp, album.get("id"), album.get("album_type")),
     )
+    catalog.derive(db, track["id"])
     return track["id"], not existed
 
 

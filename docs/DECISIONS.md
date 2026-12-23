@@ -148,6 +148,7 @@ decision is changed, the new one wins. Operating plan: `docs/PRODUCTION_PLAN.md`
 - **Decision**: a 429 with a `Retry-After` above the client's retry threshold (60 s) pauses that account's sync until it expires. During the pause no request goes out and no failed run is logged; the manual sync answers 429 with the resume time. The state lives in memory: after a restart, at most one attempt before the pause kicks in again.
 
 ## D033 — Confidence calibrated on the user's library
+*Superseded by D051.*
 - **Conflict**: confidence was the softmax share of the best Target. The score averages only the signals available, so a track with just a shared artist scored 1.0. Against other Targets at zero, the share reached 100%. On the first real sync 5% of proposals were at 99–100% with 21% accuracy, while proposals at 7% were right 89% of the time (ECE 0.506).
 - **Decision**: the best Target's confidence is a calibrated probability. A logistic regression on softmax share, score, margin over the runner-up, evidence coverage (share of the weights that have data) and score × coverage, fitted with leave-one-out on the user's Targets (`eval_matching.py --db … --calibrate`, 120 tracks per Target). The model is separate per evidence type (artist only: 59% accuracy; with audio: 12%) and the features are clamped to the p1–p99 range seen in training, so an unusual margin doesn't extrapolate to 100%. The alternatives share the rest in proportion to their score, capped at the best one's confidence. Out-of-sample ECE 0.041, maximum confidence 94%. It needs recalibrating as audio analysis advances, because coverage changes. Without a model in `matching_weights.json` it falls back to the softmax share.
 
@@ -299,7 +300,86 @@ mobile sheets scroll independently of the track list. The filter heading takes f
 included, about 500 ms with 500 artists chosen, 110–310 ms per facet. An extra tag index saved roughly 100 ms on the tag facets
 only, so there is no migration.
 
+## D049 — The ranking is measured per Target, against the Targets that are wrong
+
+**Context**: the gate of D023/D035 counts a hit when the first Target is any of the ones a track belongs to. The real library
+now has a Target holding 84% of the sampled recordings, so always answering that one scores 84% top-1, above the engine (71%).
+Held-out tracks also leaked through twins: the same ISRC under another Spotify id stayed in the profiles.
+**Decision**: rankings are compared with macro hit@1, hit@3 and MRR (`backend/scripts/matching_pairs.py`): each right Target is
+ranked against the wrong ones only, and the result is averaged per Target first. A held-out recording is hidden with all its
+twins. Differences come with a bootstrap interval over recordings. The old top-1/top-3 stay in the reports for continuity and
+as the synthetic regression gate. Reports on real data label Targets `T01`, `T02`…, never by name.
+**Consequence**: the engine's baseline is macro hit@1 56.8%, hit@3 79.1%, MRR 0.697 (`docs/eval/matching-and-mood-2026-12-22.md`).
+There are no human mood labels: `backend/scripts/mood_annotation.py` collects them, outside the repository.
+
+## D050 — Numbers are indicators, words are tags, artists and dates are metadata
+
+**Context**: everything known about a track was flattened into one tag list. A tempo was a tag (`126bpm`), danceability was shown
+as a percentage, genres lost the parent the model gives, and every tag carried a number that looked like a probability although
+its meaning changes with the source. Artists were matched by name, and only the album's release date was stored
+(`docs/eval/classification-2026-12-23.md`).
+**Decision**:
+- *Indicators* are numbers with a scale, a unit, a kind (measured or estimated) and a model, described in `taxonomy.INDICATORS`.
+- *Tags* have one category, an optional parent and aliases (`tags`, `tag_aliases`). A track can have any number of them. Users can
+  move, nest and merge tags; the worker never overwrites that. The preset taxonomy is versioned in code (`taxonomy.VERSION`).
+- `confidence` is how sure a source is, **not** how strongly a track has the quality, and is not comparable across sources. No
+  intensity score is introduced: nothing validates one until there are human labels (#7). The UI shows tags without a number and
+  estimates from 0 to 1, never as a percentage. The raw CLAP similarity is now stored, so a score can be studied later.
+- *Artists* are identified by Spotify id. The first is `primary`, one the title credits as a guest is `featured`, the rest are
+  `contributor`. They are derived on every sync, without audio, and are not tags of the sound.
+- *Dates*: the original value and its precision are kept. `recording_year` is the ISRC year when that is earlier than the release,
+  otherwise the release year; the source is stored and unknown stays unknown. A decade is computed, never stored. The `era` tag
+  category means a sound that recalls a period, which is a different thing.
+**Consequence**: migration `016` derives everything from stored data; no track needs a new analysis. Matching does not change
+here: artist roles and years are weighed in #4. MusicBrainz and Discogs could give a first release date; that is left out until
+#4 shows a signal that deserves a rate-limited external lookup.
+
+## D051 — Affinity orders, confidence informs, probability admits
+
+**Context**: one hand-set weighted mean did every job. The softmax made Targets compete for 100 points and gave alternatives the
+leftovers, so a track could not fit two Targets; genre and tempo lowered the ranking; a first approval of an artist could lower a
+score (D049).
+**Decision** (measured in `docs/eval/calibration-2026-12-23.md`):
+- Eight signals per pair: nearest members and centre of the sound, lead artist, guests, the artist's share of the Target, tags, tempo
+  and year. Tempo and year ask whether the value is more typical of the Target than of the library. Key and genre vector are out,
+  so a `camelot` profile override no longer affects the ranking.
+- A listwise logistic model fitted on held-out membership turns them into an `affinity`, which only orders.
+- `confidence` is calibrated for each pair on its own and replaces the "best Target is right" value of D033. `probability` adds the
+  Target's size and decides admission through `Engine.admitted`.
+- An approval adds up to 0.3 logits and can never subtract. The value is set by hand: nine decisions cannot fit it.
+- Weights, curves and the date they were fitted live in `matching_weights.json`, written by `backend/scripts/fit_matching.py --write`.
+**Consequence**: hit@1 per Target goes from 0.568 to 0.630, MRR from 0.698 to 0.745. The numbers on proposals change meaning:
+alternatives can score as high as the first choice, and nothing reads above 83. Pending proposals are recomputed at the next regeneration.
+**In the Deck** (changes D053): the first choice is always offered, so no track is silently left out. The other cards need a
+`probability` of at least 0.20, so **a track can get fewer cards than the number in Settings**, which is now a maximum. On a copy of the real library, with a
+maximum of 3, 66% of the track and Inbox pairs get 3 cards, 33% get 2 and 1% get one.
+**In reviews** (changes D056): the margin is on `affinity` and both thresholds were measured again (`docs/eval/membership-review.md`). A
+track's other Spotify ids are left out of the profiles too, and a Target that already holds the recording is never a better place.
+Supersedes the scoring of D023 and the calibration of D033.
+
+## D052 — Feedback is a separate, append-only record, and a judgement on a pair is followed, not weighed
+
+**Context**: only Deck decisions existed. They cannot say "I like it, but not here", "wrong tag" or "not sure" (#17).
+**Decision** (design and case matrix in `docs/FEEDBACK.md`, measures in `docs/eval/feedback-2026-12-23.md`):
+- Seven kinds with three scopes: the track (`liking`, `familiarity`), one of its tags (`tag`, `quality`) and the track in one Target (`fit`,
+  `reason`). A `note` goes with the track or the pair. Nothing is inferred from a skip, a rejection or silence.
+- `feedback_events` only grows. The current state is the last event of each subject; withdrawing one returns it to *not rated*.
+  Statements hold for the recording (ISRC), so the album and single versions share them and a remix does not.
+- "It fits" puts the Target first at 100 and counts the track as a member of its profile. "It does not" puts it last at 0 and keeps
+  the track out of the profile. "Not sure" takes one logit away. A wrong tag stops counting, a right one counts in full.
+- Taste never changes the fit. `preference` and `variety` are separate outputs of `/matches`, for features that want them.
+- Reasons, qualities and notes are collected and shown but do not rank: no data yet says how much they should weigh.
+- Proposals pick feedback up at the next sync, not at every tap. A switch in Settings ranks without it and deletes nothing.
+**Not done**: letting refused tracks count against others that sound like them. In the simulation it added at most 0.005 to hit@1 on the
+real library, for two more constants set by hand.
+**Consequence**: a single answer changes its own pair for sure and other tracks hardly ever. Migration `017`.
+**In the Deck**: the reject slip has an optional "Why?" with the reasons, "I don't like it" and "Not sure it doesn't fit". A rejection
+alone is still not feedback, and undoing it leaves what was said, which can be taken back in the Library.
+**In reviews** (D056): a member said not to fit is asked about whatever the margin, and one said to fit is left alone.
+
 ## D053 — A proposal is one track, one source and one Target, decided on its own (changes D042)
+
+> **Changed by D051**: N is a maximum, second and later choices must be likely enough, and percentages are no longer shared out.
 
 **Context**: a track got a single proposal per Inbox and D042 spread one decision over all of them. A song that belongs
 in two Targets could not be approved for both, and a rejection in one Inbox silently settled the others (#22).
@@ -378,8 +458,8 @@ decisions. No second copy can drift from them:
 | `confirmed` | The user was asked and kept it | No, it is stable |
 
 **The advice.** `reviews.advise` scores each track with the track itself left out of every profile:
-- *at home*: nothing fits better by at least 0.10 of score, or the better Target already has it too. Nothing is asked.
-- *move*: a Target it is not in fits better by that margin, with confidence of 60 or more.
+- *at home*: nothing fits better by at least 2 points of affinity, or the better Target already has it too. Nothing is asked.
+- *move*: a Target it is not in fits better by that margin, with confidence of 30 or more.
 - *doubt*: the margin is there, the confidence is not. The advice is to keep it, and the user can say so for good.
 
 **The decisions.**
