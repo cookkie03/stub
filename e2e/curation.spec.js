@@ -324,14 +324,14 @@ test('playlist covers (#10): beside names in Settings, the Target sheet and the 
   const row = name => page.locator('.pls .pl').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) })
 
   // A playlist with a cover shows it; one Spotify sent without an image, a broken one and Liked Songs show the fallback.
-  await expect(row('groove club').locator('.cover img')).toHaveAttribute('src', /img\.example\/pl-.*\.jpg$/)
-  await expect(row('x Mati').locator('.cover.empty svg')).toBeVisible()
+  await expect(row('garage club').locator('.cover img')).toHaveAttribute('src', /img\.example\/pl-.*\.jpg$/)
+  await expect(row('x Nico').locator('.cover.empty svg')).toBeVisible()
   await expect(row('Daily Mix 1').locator('.cover.empty svg')).toBeVisible()
   await expect(row('Liked Songs').locator('.cover.empty svg')).toBeVisible()
   // The box is the same size with or without an image: no layout shift, and it never squeezes the name.
   const sizes = await page.locator('.pls .pl .cover').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().width)))
   expect(new Set(sizes)).toEqual(new Set([48]))
-  await expect(row('groove club').locator('.cover')).toHaveAttribute('aria-hidden', 'true')  // the name is the label
+  await expect(row('garage club').locator('.cover')).toHaveAttribute('aria-hidden', 'true')  // the name is the label
 
   // The Target sheet on the deck and the Library's playlist filters carry covers too.
   await page.goto('/#board')
@@ -440,7 +440,7 @@ test('sorting and filters on library and settings lists, persisted across reload
   const credit = row => row.locator('.origin-select option:checked')
   await expect(credit(mixRow)).toHaveText('Made for Luca · Spotify')
   await expect(mixRow.getByRole('button', { name: 'Inbox', pressed: true })).toBeVisible()
-  await expect(credit(roles.locator('.pl', { hasText: 'x Mati' }))).toHaveText('Luca, Mati')
+  await expect(credit(roles.locator('.pl', { hasText: 'x Nico' }))).toHaveText('Luca, Mati')
   await roles.getByRole('button', { name: 'Filters' }).click()
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Several authors' }).click()
   await expect(roles.locator('.pls .pl')).toHaveCount(1)

@@ -12,21 +12,21 @@ from backend.app.legacy_schema import LEGACY_SCHEMA
 def build_legacy(path):
     db = sqlite3.connect(path)
     db.executescript(LEGACY_SCHEMA)
-    db.execute("INSERT INTO playlists(name, enabled, detail, created_at) VALUES ('groove club', 1, 'x', '2026-01-01')")
+    db.execute("INSERT INTO playlists(name, enabled, detail, created_at) VALUES ('garage club', 1, 'x', '2026-01-01')")
     db.execute("INSERT INTO spotify_users VALUES ('u1', 'Luca', 'mail@example.com', NULL, 'at', 'rt', '2026-01-01T00:00:00+00:00', 's', '2026-01-01')")
     for i in range(5):
         db.execute("INSERT INTO spotify_tracks VALUES ('u1', ?, ?, 'Artist', 'Alb', NULL, ?, 200000, '2026-01-01', 'sync1')",
                    (f"t{i}", f"Track {i}", f"spotify:track:t{i}"))
-    db.execute("INSERT INTO spotify_playlists VALUES ('u1', 'pl1', 'groove club', 'Luca', 'snap1', 3, 'sync1')")
+    db.execute("INSERT INTO spotify_playlists VALUES ('u1', 'pl1', 'garage club', 'Luca', 'snap1', 3, 'sync1')")
     for i in range(3):
         db.execute("INSERT INTO spotify_playlist_items VALUES ('u1', 'pl1', ?, ?, '2026-01-01', 'sync1')", (i, f"t{i}"))
     db.execute("INSERT INTO sync_runs VALUES ('sync1', 'u1', '2026-01-01', '2026-01-01', 'completed', 5, 1, 3, NULL)")
     db.execute("INSERT INTO proposals(title, artist, source, tags, destination, confidence, created_at) VALUES ('Seed', 'A', 'x', 'a', NULL, 50, '2026')")
     db.execute("""INSERT INTO proposals(title, artist, source, tags, destination, confidence, status, reason, created_at, applied_at, spotify_user_id, spotify_track_id)
-                  VALUES ('Track 3', 'Artist', 'Libreria Spotify', 'da classificare', 'groove club', 0, 'approved', 'spotify-sync', '2026', '2026-02', 'u1', 't3')""")
+                  VALUES ('Track 3', 'Artist', 'Libreria Spotify', 'da classificare', 'garage club', 0, 'approved', 'spotify-sync', '2026', '2026-02', 'u1', 't3')""")
     db.execute("""INSERT INTO proposals(title, artist, source, tags, destination, confidence, status, reason, created_at, spotify_user_id, spotify_track_id)
                   VALUES ('Track 4', 'Artist', 'Libreria Spotify', 'da classificare', NULL, 0, 'pending', 'spotify-sync', '2026', 'u1', 't4')""")
-    db.execute("INSERT INTO audio_assets VALUES (1, 'demo.wav', '/app/data/audio/x.wav', 8, 'groove club', 78, '2026')")
+    db.execute("INSERT INTO audio_assets VALUES (1, 'demo.wav', '/app/data/audio/x.wav', 8, 'garage club', 78, '2026')")
     db.commit()
     db.close()
 

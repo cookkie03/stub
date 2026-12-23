@@ -131,7 +131,7 @@ A library isn't put in order by looking at a flat list of tracks; it's put in or
 ### Asymmetric Playlist Classification
 The system makes every playlist's role explicit:
 - **TARGET playlists ("keepers / destinations")**:
-  - The official, curated playlists of the personal library (e.g. *mākę mɜ fēəl*, *mainstage 2.0*, *groove club*, *slow burn*, *golden hour*).
+  - The official, curated playlists of the personal library (e.g. *mīdnįght røōm*, *main room 2.0*, *garage club*, *slow tide*, *gold coast*).
   - Each has a semantic profile and a taxonomy of expected tags (with weights and confidence thresholds).
   - `GET /api/targets/{id}/profile` gives its spread: indicators as percentiles, tag and artist shares, decades (D050).
   - A track is judged against each Target on its own: `affinity` orders, `confidence` is shown, `probability` admits (D051). `GET /api/tracks/{id}/matches` explains all three.

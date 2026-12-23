@@ -193,11 +193,11 @@ def test_long_retry_after_pauses_sync_without_calling_spotify(logged_in, fake, d
 
 def test_made_for_you_copy_is_recognised_and_never_an_auto_target(logged_in, fake, database):
     fake.add_playlist("dm", "Daily Mix 1", tracks("dm", 49))  # saved copy: owned, every item added the same day
-    fake.add_playlist("hand", "This is my Avicii", tracks("av", 40), days_apart=True)
+    fake.add_playlist("hand", "This is my mix", tracks("av", 40), days_apart=True)
     fake.add_playlist("rr", "Release Radar", tracks("r", 5), owner_id="spotify")
     logged_in.post("/api/sync")
     assert (playlist(database, "Daily Mix 1")["origin"], playlist(database, "Daily Mix 1")["role"]) == ("spotify", "intake")
-    assert (playlist(database, "This is my Avicii")["origin"], playlist(database, "This is my Avicii")["role"]) == ("mine", "target")
+    assert (playlist(database, "This is my mix")["origin"], playlist(database, "This is my mix")["role"]) == ("mine", "target")
     assert playlist(database, "Release Radar")["origin"] == "spotify"
     shown = {p["name"]: p for p in logged_in.get("/api/playlists").json()["playlists"]}
     assert shown["Daily Mix 1"]["origin"] == "spotify" and shown["Daily Mix 1"]["origin_source"] == "auto"

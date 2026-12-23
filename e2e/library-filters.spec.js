@@ -92,13 +92,13 @@ test('options that lead nowhere are off, and curation and playlists filter', asy
   await sheet.getByRole('button', { name: /^Other playlists/ }).click()
   const { total } = await list(page, { curation: 'none' })
   await expect(sheet.locator('.cta')).toHaveText(`Show ${total} tracks`)
-  await sheet.getByRole('button', { name: /^mākę mɜ fēəl/ }).click()
+  await sheet.getByRole('button', { name: /^mīdnįght røōm/ }).click()
   await expect(sheet.locator('.cta')).toHaveText(/^Show 3\d tracks$/)
   await sheet.getByLabel('Minimum BPM').fill('300')
   await expect(sheet.locator('.cta')).toHaveText('Show 0 tracks')
   await sheet.getByRole('button', { name: /^Camelot keys/ }).click()
   await expect(sheet.getByRole('button', { name: '8A', exact: true })).toBeDisabled()
-  await expect(sheet.getByRole('button', { name: /^mākę mɜ fēəl/ })).toBeEnabled()  // a chosen one can always be undone
+  await expect(sheet.getByRole('button', { name: /^mīdnįght røōm/ })).toBeEnabled()  // a chosen one can always be undone
   await sheet.locator('.cta').click()
   await expect(page.getByRole('heading', { name: 'No tracks' })).toBeVisible()
   await page.getByRole('button', { name: 'Clear filters' }).click()
