@@ -11,7 +11,7 @@ const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom
 const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
 // Built from the id Spotify itself returned, never from a name; Liked Songs has a fixed address.
 const spotifyUrl = p => (p.kind === 'liked' ? 'https://open.spotify.com/collection/tracks' : /^[A-Za-z0-9_-]+$/.test(p.spotify_id || '') ? `https://open.spotify.com/playlist/${p.spotify_id}` : null)
-const SETTINGS_TABS = [['playlists', 'Playlists'], ['tags', 'Tags'], ['jobs', 'Jobs'], ['account', 'Account']]
+const SETTINGS_TABS = [['playlists', 'Playlists'], ['deck', 'Deck'], ['tags', 'Tags'], ['jobs', 'Jobs'], ['account', 'Account']]
 const plName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 const ORIGINS = ['mine', 'spotify', 'others']
 const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
@@ -291,6 +291,33 @@ function Playlists({ notify, onChange, syncVersion }) {
   </>
 }
 
+/* What the Deck offers (D053). Only undecided cards come and go: a decision survives any change here. */
+function DeckSettings({ notify }) {
+  const [prefs, setPrefs] = useState(null)
+  useEffect(() => { api('/api/preferences').then(setPrefs).catch(err => notify(err.message, 'error')) }, [notify])
+  if (!prefs) return <div className="skeleton" style={{ height: 80 }} />
+  async function pick(choices) {
+    if (choices === prefs.choices_per_track) return
+    const before = prefs
+    setPrefs({ ...prefs, choices_per_track: choices })
+    try {
+      await api('/api/preferences/choices', { method: 'PUT', body: { choices } })
+      notify('Saved: the deck updates in the background')
+    } catch (err) { setPrefs(before); notify(err.message, 'error') }
+  }
+  return <div className="deck-prefs">
+    <div className="pref">
+      <span className="ad-label" id="choices-label">Targets proposed for each track</span>
+      <div className="seg" role="group" aria-labelledby="choices-label">
+        {Array.from({ length: prefs.max_choices }, (_, i) => i + 1).map(n => <button type="button" key={n} className={prefs.choices_per_track === n ? 'on' : ''}
+          aria-pressed={prefs.choices_per_track === n} onClick={() => pick(n)}>{n}</button>)}
+      </div>
+      <p className="muted">Each one is its own card, decided on its own. The deck shows every track’s first choice before any second one.
+        Changing this never touches what you have already decided.</p>
+    </div>
+  </div>
+}
+
 function Vocabulary({ notify }) {
   const [tags, setTags] = useState(null)
   const [name, setName] = useState('')
@@ -436,6 +463,11 @@ export default function Settings({ notify, session, onChange, syncVersion }) {
       <h2>Playlists and roles</h2>
       <p className="lede">Inboxes get sorted, Targets receive the tracks. Spotify lets Stub take tracks out of your own playlists and Liked Songs only; from the rest it copies.</p>
       <Playlists notify={notify} onChange={onChange} syncVersion={syncVersion} />
+    </section> : null}
+    {tab === 'deck' ? <section id="spanel-deck" role="tabpanel" aria-labelledby="stab-deck">
+      <h2>Deck</h2>
+      <p className="lede">How many Targets Stub suggests for a track.</p>
+      <DeckSettings notify={notify} />
     </section> : null}
     {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
       <h2>Tag vocabulary</h2>

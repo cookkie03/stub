@@ -118,8 +118,8 @@ test('deck: keys and gestures decide, postpone, pick a Target and undo', async (
   await expect.poll(() => remaining(page)).toBe(total - 1)
   await page.keyboard.press('ArrowLeft')
   await expect.poll(() => remaining(page)).toBe(total - 2)
-  await page.keyboard.press('2')
-  await expect.poll(() => remaining(page)).toBe(total - 3)
+  await page.keyboard.press('2')  // the Target's own card, when it was waiting, is settled with it (D053)
+  await expect.poll(() => remaining(page)).toBeLessThan(total - 2)
   await page.keyboard.press('u')
   await expect(page.locator('.toast')).toContainText('Undone')
   await expect.poll(() => remaining(page)).toBe(total - 2)
@@ -130,14 +130,15 @@ test('deck: keys and gestures decide, postpone, pick a Target and undo', async (
   await expect(sheet.locator('.wrist').first()).toBeVisible()
   await sheet.locator('.wrist').nth(2).click()
   await expect(sheet).toBeHidden()
-  await expect.poll(() => remaining(page)).toBe(total - 3)
+  await expect.poll(() => remaining(page)).toBeLessThan(total - 2)
+  const left = await remaining(page)
 
   // A real drag to the right approves; a short drag snaps back.
   const before = await title(page).textContent()
   await swipe(page, 40)
   await expect(title(page)).toHaveText(before)
   await swipe(page, 260)
-  await expect.poll(() => remaining(page)).toBe(total - 4)
+  await expect.poll(() => remaining(page)).toBe(left - 1)
   await expect(page.locator('.stubs-n')).toHaveText('3')
 })
 
@@ -293,7 +294,7 @@ test('settings subtabs: every category is visible on open, one panel at a time, 
   await page.goto('/__e2e/login')
   await page.goto('/#settings')
   const tabs = page.getByRole('tablist', { name: 'Settings sections' })
-  for (const name of ['Playlists', 'Tags', 'Jobs', 'Account']) {
+  for (const name of ['Playlists', 'Deck', 'Tags', 'Jobs', 'Account']) {
     const t = tabs.getByRole('tab', { name })
     await expect(t).toBeVisible()
     await expect(t).toBeInViewport({ ratio: 1 })  // no scrolling needed to discover it

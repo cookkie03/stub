@@ -12,15 +12,21 @@ import { useSnippet } from './useSnippet.js'
 // right approve · left reject · up pick a Target · down later. Keys: ← → ↑ ↓, Enter, X, 1–9, U, A, Space, I.
 
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th']
+const TAKEN = { approved: 'Already approved', applied: 'Already there' }
+const REFILL_AT = 40  // the server sends 200 cards at a time: ask for more before the pile runs out
+const samePlace = (a, b) => a.track_id === b.track_id && a.source_playlist_id === b.source_playlist_id
 const intakeName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 
 export default function Deck({ notify, onApplied, onSync, syncing }) {
   const [playlists, setPlaylists] = useState(null)
   const [targets, setTargets] = useState([])
   const [items, setItems] = useState(null)
+  const [total, setTotal] = useState(0)          // every card waiting, loaded or not
   const [source, setSource] = useState('')
   const [history, setHistory] = useState([])
   const [groups, setGroups] = useState({})       // target id -> approved, not yet applied
+  const [unfinished, setUnfinished] = useState(0) // removals a past apply could not complete
   const [sheet, setSheet] = useState(null)       // 'targets' | 'details' | 'counter'
   const [leaving, setLeaving] = useState([])
   const [enterFrom, setEnterFrom] = useState(null)
@@ -33,14 +39,23 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     const [pl, tg, pv] = await Promise.all([api('/api/playlists'), api('/api/targets'), api('/api/proposals/apply/preview')])
     setPlaylists(pl.playlists)
     setTargets(tg.targets)
-    setGroups(Object.fromEntries((pv.groups || []).map(g => [g.target_id, g.tracks])))
+    setGroups(Object.fromEntries((pv.groups || []).map(g => [g.target_id, g.approvals])))
+    setUnfinished(pv.unfinished_removals || 0)
   }, [])
-  const loadQueue = useCallback(async () => {
-    const p = new URLSearchParams({ status: 'pending', sort: 'confidence', dir: 'desc' })
+  const order = useRef('deck')          // 'deck' | 'shuffle': what the queue is refilled with
+  const gone = useRef(new Set())        // cards decided here: an answer already on its way must not bring them back
+  const queue = useCallback(extra => {
+    const p = new URLSearchParams({ status: 'pending', ...extra })
     if (source) p.set('source', source)
-    const data = await api(`/api/proposals?${p}`)
-    setItems(data.proposals)
+    return api(`/api/proposals?${p}`)
   }, [source])
+  const loadQueue = useCallback(async () => {
+    order.current = 'deck'
+    const data = await queue({ sort: 'deck' })
+    gone.current.clear()
+    setItems(data.proposals)
+    setTotal(data.total)
+  }, [queue])
   useEffect(() => { loadMeta().catch(err => notify(err.message, 'error')) }, [loadMeta, notify])
   useEffect(() => { loadQueue().catch(err => notify(err.message, 'error')) }, [loadQueue, notify])
 
@@ -54,7 +69,11 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
 
   const bandFor = useCallback(item => {
     const t = byId[item?.target_playlist_id]
-    return t ? { ...hues[t.id], name: t.name, fit: item.confidence } : { ...NO_HUE, name: null }
+    if (!t) return { ...NO_HUE, name: null }
+    // A second or third choice says so, and names what the same track has already been approved into.
+    const into = (item.siblings || []).filter(s => s.status in TAKEN).map(s => byId[s.target_playlist_id]?.name).filter(Boolean)
+    const note = item.choice > 1 ? [`${ORDINAL[item.choice]} choice`, into.length ? `also for ${into.join(', ')}` : ''].filter(Boolean).join(' · ') : null
+    return { ...hues[t.id], name: t.name, fit: item.confidence, note }
   }, [byId, hues])
   const fitFor = useMemo(() => {
     const map = {}
@@ -64,10 +83,12 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     return map
   }, [current])
   const alternatives = useMemo(() => (current?.alternatives || [])
-    .filter(a => a.playlist_id !== current.target_playlist_id && byId[a.playlist_id])
+    .filter(a => a.playlist_id !== current.target_playlist_id && byId[a.playlist_id]
+      && !current.siblings?.some(s => s.target_playlist_id === a.playlist_id && s.status !== 'pending'))
     .sort((a, b) => b.confidence - a.confidence).slice(0, 2)
     .map(a => ({ id: a.playlist_id, name: byId[a.playlist_id].name, fit: a.confidence, ...hues[a.playlist_id] })), [current, byId, hues])
-
+  const taken = useMemo(() => Object.fromEntries((current?.siblings || []).filter(s => s.status in TAKEN)
+    .map(s => [s.target_playlist_id, TAKEN[s.status]])), [current])
 
   // Optimistic writes, sent in order. A refused write puts the card back where it was.
   const writes = useRef(Promise.resolve())
@@ -78,16 +99,26 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     return writes.current
   }, [notify])
 
-  // Move or copy, for this track only (D042). Optimistic; every Inbox it sits in follows.
+  // The queue is refilled in the background, once the decisions made so far have landed.
+  const refilling = useRef(null)
+  const loaded = items?.length
+  useEffect(() => {
+    if (loaded === undefined || loaded >= REFILL_AT || total <= loaded || refilling.current === queue) return
+    refilling.current = queue
+    writes.current.then(() => queue({ sort: order.current })).then(data => {
+      if (refilling.current !== queue) return  // another source was picked meanwhile
+      const waiting = data.proposals.filter(p => !gone.current.has(p.id))
+      setItems(list => { const have = new Set(list.map(p => p.id)); return [...list, ...waiting.filter(p => !have.has(p.id))] })
+      if (data.total <= data.proposals.length) setTotal(waiting.length)
+    }).catch(err => notify(err.message, 'error')).finally(() => { if (refilling.current === queue) refilling.current = null })
+  }, [loaded, total, queue, notify])
+
+  // Move or copy, for this card only (D053). Optimistic.
   const toggleKeep = useCallback(() => {
-    if (!current) return
-    const moves = (current.sources || []).some(s => s.editable && s.moves)
-    const keep = moves
-    const patch = list => list.map(p => p.id !== current.id ? p : { ...p, keep_in_source: keep,
-      sources: p.sources.map(s => ({ ...s, keep_in_source: keep, moves: s.editable && !keep })) })
-    const before = current
-    setItems(patch)
-    send(current.id, { keep_in_source: keep }, () => setItems(list => list.map(p => p.id === before.id ? before : p)))
+    if (!current?.source?.editable) return
+    const before = current, keep = current.source.moves
+    setItems(list => list.map(p => p.id !== before.id ? p : { ...p, keep_in_source: keep, source: { ...p.source, keep_in_source: keep, moves: !keep } }))
+    send(before.id, { keep_in_source: keep }, () => setItems(list => list.map(p => p.id === before.id ? before : p)))
   }, [current, send])
 
   const fly = useCallback((item, dir, velocity, band) => {
@@ -97,27 +128,52 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     setLeaving(l => [...l, { id, item, dir, band, land, velocity: velocity || { x: 0, y: 0 }, from: { x: x.get(), y: y.get() } }])
   }, [x, y])
 
+  // What a decision does to the queue on screen, and how to take it back. Only the decided card leaves: the same track's
+  // other choices stay. Picking another Target also settles that Target's own card, if it was waiting.
+  const settle = useCallback(e => {
+    gone.current.add(e.item.id)
+    if (e.other) gone.current.add(e.other.id)
+    setItems(list => list.filter(p => p.id !== e.item.id && p.id !== e.other?.id).map(p => !samePlace(p, e.item) ? p
+      : { ...p, siblings: p.siblings.map(s => ({ ...s, status: e.after[s.target_playlist_id] || s.status })) }))
+    setTotal(n => Math.max(0, n - e.cards))
+    if (e.status === 'approved') setGroups(g => ({ ...g, [e.target]: (g[e.target] || 0) + 1 }))
+  }, [])
+  const restore = useCallback(e => {
+    gone.current.delete(e.item.id)
+    if (e.other) gone.current.delete(e.other.id)
+    setItems(list => {
+      const back = list.filter(p => p.id !== e.item.id).map(p => !samePlace(p, e.item) ? p
+        : { ...p, siblings: p.siblings.map(s => ({ ...s, status: e.before[s.target_playlist_id] || s.status })) })
+      if (e.other) back.splice(Math.min(e.otherAt, back.length), 0, e.other)
+      return [e.item, ...back]
+    })
+    setTotal(n => n + e.cards)
+    if (e.status === 'approved') setGroups(g => ({ ...g, [e.target]: Math.max(0, (g[e.target] || 1) - 1) }))
+  }, [])
+
   const decide = useCallback((status, targetId, velocity) => {
     if (!current) return
-    const target = targetId ?? current.target_playlist_id
-    if (status === 'approved' && !target) { setSheet('targets'); return }
     const item = current
-    const body = { status }
-    if (status === 'approved' && target !== item.target_playlist_id) body.target_playlist_id = target
-    const dir = status === 'approved' ? 'right' : 'left'
-    const entry = { kind: 'decision', item, prevTarget: item.target_playlist_id, status, target, dir }
+    const target = targetId ?? item.target_playlist_id
+    if (status === 'approved' && !target) { setSheet('targets'); return }
+    const redirected = status === 'approved' && target !== item.target_playlist_id
+    if (redirected && taken[target]) { notify(`${taken[target]}: ${byId[target].name}`); return }
+    const isOther = p => redirected && samePlace(p, item) && p.target_playlist_id === target
+    const was = redirected ? item.siblings?.find(s => s.target_playlist_id === target)?.status : null
+    const entry = { kind: 'decision', item, status, target, dir: status === 'approved' ? 'right' : 'left', cards: was === 'pending' ? 2 : 1,
+      before: { [item.target_playlist_id]: 'pending', ...(was ? { [target]: was } : {}) },
+      after: { [item.target_playlist_id]: redirected ? 'replaced' : status, ...(redirected ? { [target]: status } : {}) },
+      other: items.find(isOther), otherAt: Math.max(0, items.findIndex(isOther) - 1) }
     navigator.vibrate?.(status === 'approved' ? 10 : 6)  // a tick on Android; iOS has no web haptics
-    fly(item, dir, velocity, status === 'approved' ? { ...hues[target], name: byId[target]?.name, fit: fitFor[target] } : bandFor(item))
+    fly(item, entry.dir, velocity, redirected ? { ...hues[target], name: byId[target]?.name, fit: fitFor[target] } : bandFor(item))
     setHistory(h => [...h.slice(-49), entry])
-    setItems(list => list.filter(p => p.id !== item.id))
     setEnterFrom(null)
-    if (status === 'approved') setGroups(g => ({ ...g, [target]: (g[target] || 0) + 1 }))
-    send(item.id, body, () => {
+    settle(entry)
+    send(item.id, redirected ? { status, target_playlist_id: target } : { status }, () => {
       setHistory(h => h.filter(e => e !== entry))
-      setItems(list => [item, ...list.filter(p => p.id !== item.id)])
-      if (status === 'approved') setGroups(g => ({ ...g, [target]: Math.max(0, (g[target] || 1) - 1) }))
+      restore(entry)
     })
-  }, [current, fly, hues, byId, fitFor, bandFor, send])
+  }, [current, items, taken, fly, hues, byId, fitFor, bandFor, send, settle, restore, notify])
 
   const later = useCallback(velocity => {
     if (!current || items.length < 2) { notify('This is the last card in the deck'); return }
@@ -137,17 +193,13 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       setItems(list => [last.item, ...list.filter(p => p.id !== last.item.id)])
       return
     }
-    setItems(list => [last.item, ...list])
-    if (last.status === 'approved') setGroups(g => ({ ...g, [last.target]: Math.max(0, (g[last.target] || 1) - 1) }))
+    restore(last)
     notify(`Undone · ${last.item.title}`)
-    const body = { status: 'pending' }
-    if (last.prevTarget) body.target_playlist_id = last.prevTarget
-    send(last.item.id, body, () => {
-      setItems(list => list.filter(p => p.id !== last.item.id))
+    send(last.item.id, { status: 'pending' }, () => {
+      settle(last)
       setHistory(h => [...h, last])
-      if (last.status === 'approved') setGroups(g => ({ ...g, [last.target]: (g[last.target] || 0) + 1 }))
     })
-  }, [history, notify, send])
+  }, [history, notify, send, settle, restore])
 
   const onCommit = useCallback((dir, velocity) => {
     if (dir === 'right') decide('approved', undefined, velocity)
@@ -173,16 +225,16 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     try {
       await writes.current  // decisions still on their way to the server would otherwise come back as pending
       const recent = items.slice(0, 15).map(i => i.track_id)
-      const p = new URLSearchParams({ status: 'pending', sort: 'shuffle', recent: recent.join(',') })
-      if (source) p.set('source', source)
-      const data = await api(`/api/proposals?${p}`)
+      const data = await queue({ sort: 'shuffle', recent: recent.join(',') })
       if (data.proposals.length < 2) { notify(data.proposals.length ? 'Only one card is left to sort' : 'Nothing left to sort'); return }
       const fresh = data.proposals.filter(c => !recent.includes(c.track_id)).length
+      order.current = 'shuffle'
       setItems(data.proposals)
+      setTotal(data.total)
       setEnterFrom(null)
       notify(fresh ? `Shuffled: ${fresh} other ${fresh === 1 ? 'card comes' : 'cards come'} first` : 'Nothing else to show: same cards, new order')
     } catch (err) { notify(err.message, 'error') } finally { setShuffling(false) }
-  }, [shuffling, items, source, notify])
+  }, [shuffling, items, queue, notify])
 
   const openCounter = useCallback(() => { writes.current.then(() => setSheet('counter')) }, [])
 
@@ -199,20 +251,22 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       else if (k === 'ArrowDown') { if (current) hit(() => later()) }
       else if (k === 'u' || k === 'U') hit(undo)
       else if (k === 's' || k === 'S') hit(shuffle)
-      else if ((k === 'a' || k === 'A') && approved) hit(openCounter)
+      else if ((k === 'a' || k === 'A') && (approved || unfinished)) hit(openCounter)
       else if (k === ' ') { if (current) hit(onListen) }
       else if (k === 'i' || k === 'I') { if (current) hit(() => setSheet('details')) }
       else if (k === 'k' || k === 'K') { if (current) hit(toggleKeep) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheet, keyed, current, decide, later, undo, shuffle, approved, openCounter, onListen, toggleKeep])
+  }, [sheet, keyed, current, decide, later, undo, shuffle, approved, unfinished, openCounter, onListen, toggleKeep])
 
   const finishApply = useCallback(summary => {
     setGroups({})
     setHistory([])
+    // The apply may have closed other cards: tracks that left their Inbox have nothing left to decide there.
+    Promise.all([loadMeta(), loadQueue()]).catch(err => notify(err.message, 'error'))
     notify(`Applied ${summary.applied} proposals${summary.conflicts ? ` · ${summary.conflicts} conflicts` : ''}`, summary.conflicts ? 'error' : 'info')
-  }, [notify])
+  }, [notify, loadMeta, loadQueue])
 
   if (!playlists || !items) return <div className="deck" aria-busy="true"><DeckSkeleton /></div>
 
@@ -223,8 +277,8 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       <label className="source">
         <span className="sr-only">Source</span>
         <select value={source} onChange={e => setSource(e.target.value)}>
-          <option value="">All Inboxes{source === '' ? ` · ${items.length}` : ''}</option>
-          {intakes.map(p => <option key={p.id} value={p.id}>{intakeName(p)} · {String(p.id) === String(source) ? items.length : p.pending || 0}</option>)}
+          <option value="">All Inboxes{source === '' ? ` · ${total}` : ''}</option>
+          {intakes.map(p => <option key={p.id} value={p.id}>{intakeName(p)} · {String(p.id) === String(source) ? total : p.pending_cards || 0}</option>)}
         </select>
         <IconChevron size={18} />
       </label>
@@ -232,8 +286,8 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
         aria-label="Shuffle the deck (S)" title="Shuffle: draw a new set of cards to sort">
         <IconShuffle size={20} /><span>Shuffle</span>
       </button>
-      <button type="button" className="stubs" onClick={openCounter} disabled={!approved}
-        aria-label={approved ? `${approved} approved tracks: open the summary to apply them on Spotify` : 'No approved tracks'}>
+      <button type="button" className="stubs" onClick={openCounter} disabled={!approved && !unfinished}
+        aria-label={approved || unfinished ? `${approved} approved: open the summary to apply them on Spotify` : 'Nothing approved'}>
         <span className="stubs-n num">{approved}</span>
         <span ref={pileRef} className={`pile pile-${Math.min(approved, 3)}`} aria-hidden="true">
           <span className="stub back2" /><span className="stub back1" />
@@ -274,11 +328,11 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>K</kbd> move/copy</span><span><kbd>U</kbd> undo</span><span><kbd>S</kbd> shuffle</span></p>
 
     <Sheet open={sheet === 'targets'} onClose={() => setSheet(null)} label="Pick a Target">
-      {close => <TargetList targets={targets} keyed={keyed} hues={hues} fitFor={fitFor} groups={groups}
+      {close => <TargetList targets={targets} keyed={keyed} hues={hues} fitFor={fitFor} groups={groups} taken={taken}
         onPick={id => { close(); decide('approved', id) }} />}
     </Sheet>
     <Sheet open={sheet === 'details'} onClose={() => setSheet(null)} label="Track details">
-      {current && <Details item={current} band={bandFor(current)} />}
+      {current && <Details item={current} band={bandFor(current)} hasMore={(current.siblings || []).length > 0} />}
     </Sheet>
     <Sheet open={sheet === 'counter'} onClose={() => setSheet(null)} label="Apply on Spotify" className="counter-sheet">
       {close => <Counter hues={hues} notify={notify} onApplied={finishApply} onClose={() => close()}
@@ -287,7 +341,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   </div>
 }
 
-function TargetList({ targets, keyed, hues, fitFor, groups, onPick }) {
+function TargetList({ targets, keyed, hues, fitFor, groups, taken, onPick }) {
   const ranked = [...targets].sort((a, b) => (fitFor[b.id] ?? -1) - (fitFor[a.id] ?? -1) || a.name.localeCompare(b.name, 'en'))
   return <div className="sheet-body">
     <h2>Where does it go?</h2>
@@ -297,11 +351,11 @@ function TargetList({ targets, keyed, hues, fitFor, groups, onPick }) {
         const key = keyed.indexOf(t) + 1
         const fit = fitFor[t.id]
         return <li key={t.id}><button type="button" className="wrist" style={{ '--hue': hues[t.id].bg, '--hue-ink': hues[t.id].ink }}
-          onClick={() => onPick(t.id)}>
+          disabled={Boolean(taken[t.id])} onClick={() => onPick(t.id)}>
           <span className="wrist-cover"><PlaylistCover url={t.image_url} size={44} /></span>
           <span className="wrist-name">{t.name}</span>
-          <span className="wrist-meta num">{t.tracks} tracks{t.bpm_band ? ` · ${t.bpm_band[0]}–${t.bpm_band[1]} bpm` : ''}{groups[t.id] ? ` · +${groups[t.id]}` : ''}</span>
-          <span className="wrist-fit num">{fit === undefined ? '' : fmt.pct(fit)}</span>
+          <span className="wrist-meta num">{taken[t.id] ? `${taken[t.id]} · ` : ''}{t.tracks} tracks{t.bpm_band ? ` · ${t.bpm_band[0]}–${t.bpm_band[1]} bpm` : ''}{groups[t.id] ? ` · +${groups[t.id]}` : ''}</span>
+          <span className="wrist-fit num">{fmt.fit(fit)}</span>
           {key > 0 && key < 10 ? <kbd className="wrist-key">{key}</kbd> : null}
         </button></li>
       })}
@@ -309,7 +363,7 @@ function TargetList({ targets, keyed, hues, fitFor, groups, onPick }) {
   </div>
 }
 
-function Details({ item, band }) {
+function Details({ item, band, hasMore }) {
   return <div className="sheet-body details">
     <h2>{item.title}</h2>
     <p className="muted">{item.artists}{item.album_name ? ` · ${item.album_name}` : ''}</p>
@@ -319,12 +373,15 @@ function Details({ item, band }) {
       <div><dt>LUFS</dt><dd>{fmt.lufs(item.loudness_lufs)}</dd></div>
       <div><dt>Length</dt><dd>{fmt.duration(item.duration_ms)}</dd></div>
     </dl>
-    {band.name ? <p className="why">Proposed: <b>{band.name}</b> at <b className="num">{fmt.pct(band.fit)}</b></p> : null}
+    {band.name ? <p className="why">Proposed: <b>{band.name}</b>{fmt.fit(band.fit) ? <> at <b className="num">{fmt.fit(band.fit)}</b></> : null}{item.choice > 1 ? `, ${ORDINAL[item.choice]} choice` : ''}</p> : null}
+    {hasMore ? <p className="muted">Each Target is its own card, decided on its own. The percentage is shared out among all Targets, so a second or third choice stays low even when it fits nearly as well.</p> : null}
     {item.match_reasons?.length ? <ul className="reasons">{item.match_reasons.map(r => <li key={r}>{r}</li>)}</ul> : null}
     {item.tags?.length ? <div className="tags">{item.tags.map(t => <span key={t.tag} className="chip">{t.tag}</span>)}</div>
       : <p className="faint">{item.analysis_status === 'analyzed' ? 'No tags' : `Audio analysis: ${item.analysis_status || 'waiting'}`}</p>}
   </div>
 }
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
   const [preview, setPreview] = useState(null)
@@ -339,19 +396,12 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
       onApplied(summary)
     } catch (err) { notify(`Apply failed: ${err.message}`, 'error') } finally { setBusy(false) }
   }
-  // Move or copy, per track, right before writing (D042).
+  // Move or copy, per card, right before writing (D053). Two cards of one track share an Inbox, so the server settles it.
   const flip = async item => {
-    const keep = item.sources.some(s => s.editable && s.moves)
-    const apply = list => list.map(s => ({ ...s, keep_in_source: keep, moves: s.editable && !keep }))
-    const update = fn => setPreview(p => ({ ...p, groups: p.groups.map(g => {
-      const items = g.items.map(i => i.proposal_id === item.proposal_id ? fn(i) : i)
-      return { ...g, items, removals: items.filter(i => i.sources.some(s => s.moves)).length }
-    }) }))
-    update(i => ({ ...i, sources: apply(i.sources) }))
-    try { await api(`/api/proposals/${item.proposal_id}`, { method: 'PATCH', body: { keep_in_source: keep } }) } catch (err) {
-      update(() => item)
-      notify(err.message, 'error')
-    }
+    try {
+      await api(`/api/proposals/${item.proposal_id}`, { method: 'PATCH', body: { keep_in_source: item.source.moves } })
+      setPreview(await api('/api/proposals/apply/preview'))
+    } catch (err) { notify(err.message, 'error') }
   }
   if (result) {
     return <div className="sheet-body">
@@ -363,6 +413,7 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
         <div><dt>Removed from source</dt><dd>{result.removed_from_source}</dd></div>
         <div><dt>Conflicts</dt><dd>{result.conflicts}</dd></div>
       </dl>
+      {result.removals_waiting ? <p className="apply-note">{plural(result.removals_waiting, 'removal')} did not go through. Nothing is lost: open this sheet again to finish.</p> : null}
       <button type="button" className="cta" onClick={() => { onClose(); onDone() }}>Close</button>
     </div>
   }
@@ -370,25 +421,29 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
     <h2>Cloakroom</h2>
     <p className="muted">Source and destination are re-read before writing: tracks already there are skipped, remote changes end up as conflicts.</p>
     {!preview ? <div className="skeleton" style={{ height: 120 }} />
-      : preview.total === 0 ? <p>No approved tracks.</p>
+      : preview.total === 0 ? (preview.unfinished_removals ? null : <p>Nothing approved yet.</p>)
         : <ul className="claim-list">
-          {[...preview.groups].sort((a, b) => b.tracks - a.tracks).map(g => <li key={g.target_id} className="claim"
+          {[...preview.groups].sort((a, b) => b.approvals - a.approvals).map(g => <li key={g.target_id} className="claim"
             style={{ '--hue': (hues[g.target_id] || NO_HUE).bg, '--hue-ink': (hues[g.target_id] || NO_HUE).ink }}>
             <span className="claim-name">{g.target}</span>
             <span className="claim-n num">+{g.tracks}</span>
-            {g.removals ? <span className="claim-sub num">{g.removals === g.tracks ? 'All leave their Inbox' : `${g.removals} leave their Inbox, ${g.tracks - g.removals} stay`}</span>
+            {g.removals ? <span className="claim-sub num">{g.removals === g.approvals ? 'All leave their Inbox' : `${g.removals} leave their Inbox, ${g.approvals - g.removals} stay`}</span>
               : <span className="claim-sub">All stay in their Inbox too</span>}
             <details className="claim-items">
               <summary>{g.tracks === 1 ? '1 track' : `${g.tracks} tracks`}<IconChevron size={14} /></summary>
               <ul>{g.items.map(i => <li key={i.proposal_id}>
                 <span className="ci-text"><b>{i.title}</b><span>{i.artists}</span></span>
-                <FromInbox sources={i.sources} onToggle={() => flip(i)} />
+                <FromInbox source={i.source} onToggle={() => flip(i)} />
               </li>)}</ul>
             </details>
           </li>)}
         </ul>}
-    <button type="button" className="cta" onClick={run} disabled={busy || !preview?.total}>
-      {busy ? 'Writing to Spotify…' : `Apply ${preview?.total || ''} on Spotify`}</button>
+    {preview?.closing.choices ? <p className="apply-note">{plural(preview.closing.choices, 'more choice')} for {plural(preview.closing.tracks, 'track')} will leave the deck,
+      because the {preview.closing.tracks === 1 ? 'track leaves its' : 'tracks leave their'} Inbox. Keep {preview.closing.tracks === 1 ? 'it' : 'them'} there to decide later.</p> : null}
+    {preview?.unfinished_removals ? <p className="apply-note">{plural(preview.unfinished_removals, 'track')} from an earlier apply reached the Target but
+      did not leave the Inbox. This apply finishes that.</p> : null}
+    <button type="button" className="cta" onClick={run} disabled={busy || !(preview?.total || preview?.unfinished_removals)}>
+      {busy ? 'Writing to Spotify…' : preview?.total || !preview?.unfinished_removals ? `Apply ${preview?.total || ''} on Spotify` : 'Finish on Spotify'}</button>
     <button type="button" className="cta ghost" onClick={() => { onClose(); reload() }}>Not now</button>
   </div>
 }
@@ -396,7 +451,7 @@ function Counter({ hues, notify, onApplied, onClose, onDone, reload }) {
 function DeckEmpty({ approved, onApply, onSync, syncing, canUndo, onUndo }) {
   return <div className="deck-empty">
     <h2>{approved ? 'Deck done' : 'Nothing to sort'}</h2>
-    <p>{approved ? `${approved} tracks are waiting at the cloakroom: apply them on Spotify whenever you like.` : 'Sync runs on its own every 30 minutes. You can also run it now.'}</p>
+    <p>{approved ? `${approved} approved, waiting at the cloakroom: apply them on Spotify whenever you like.` : 'Sync runs on its own every 30 minutes. You can also run it now.'}</p>
     {approved ? <button type="button" className="cta" onClick={onApply}>Apply {approved} on Spotify</button>
       : <button type="button" className="cta" onClick={onSync} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>}
     {canUndo ? <button type="button" className="cta ghost" onClick={onUndo}><IconRewind size={18} /> Undo last</button> : null}
