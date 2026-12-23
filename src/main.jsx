@@ -4,12 +4,13 @@ import { createRoot } from 'react-dom/client'
 import { api, fmt } from './api.js'
 import Deck from './deck/Deck.jsx'
 import { IconSync } from './icons.jsx'
+import Doubles from './Doubles.jsx'
 import Library from './Library.jsx'
 import ReleaseBanner from './ReleaseBanner.jsx'
 import Settings, { Connect } from './Settings.jsx'
 import './styles.css'
 
-const TABS = [['board', 'Deck'], ['library', 'Library'], ['settings', 'Settings']]
+const TABS = [['board', 'Deck'], ['library', 'Library'], ['doubles', 'Doubles'], ['settings', 'Settings']]
 
 function useHashRoute() {
   const read = () => (window.location.hash.replace('#', '') || 'board')
@@ -117,6 +118,7 @@ function App() {
       {session === null && !error ? <div className="empty"><div className="skeleton" style={{ width: 280, height: 18 }} /></div>
         : !connected && session ? <Connect session={session} onConnected={() => window.location.reload()} notify={notify} />
           : route === 'library' ? <Library notify={notify} syncVersion={syncVersion} />
+            : route === 'doubles' ? <Doubles notify={notify} syncVersion={syncVersion} />
             : route === 'settings' ? <Settings notify={notify} session={session} syncVersion={syncVersion} onChange={() => setRevision(r => r + 1)} />
               : <Deck key={revision} notify={notify} onApplied={() => setRevision(r => r + 1)} onSync={runSync} syncing={syncing} />}
     </main>

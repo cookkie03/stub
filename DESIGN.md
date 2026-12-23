@@ -383,6 +383,9 @@ The approved count as a 28px Numeral beside a pile of ink stubs (36×46px, top p
 ### Wrist Row and Claim Ticket (signature)
 In the Target sheet each Target is a 64px solid band of its hue with 16px corners: name condensed at 20px, a meta line at 12.5px, fit % as a 24px Numeral, and a white keycap on desktop. On the counter sheet the same hues become claim tickets (12px corners, left-edge notch) showing each Target's count before a single CTA that writes to Spotify.
 
+### Doubles
+Every copy of a track is a ticket in its Target's hue, and the stub at its end is the switch: "Stays", or torn off, tilted 4° and ink, "Leaves". Never red: a copy leaving is not an error. Locked stubs say why (Last copy, Protected, Read-only). Sets of playlists are rows of wristbands; from 1000px they sit beside their tracks.
+
 ### Library
 - **Track row:** a 12px-rounded row: 48px artwork (40px desktop, 6px corners), the title at 15px/700 over the artist in Muted, then the Target wristband slivers (6×14px, 3px corners, 3px apart, one per Target the track already wears), then BPM and key as tabular numerals with a small Muted unit. A track not yet analyzed shows its state in place of the figures. From 1000px the row spreads into columns (BPM, key, LUFS in Muted, a Muted tag line, state), and an analyzed track's state is a Faint dash. Only Failed and Not found turn red. Hover (fine pointer) and press fill with Raise; the keyboard cursor is a 2px inset ink ring.
 - **Figures grid (`.figs`):** the detail's measurements as a ruled three-column table: a 1.5px ink rule on top, 1px Line between cells, each value a 26px numeral with an 11px Muted unit and a 14px Muted label under it.

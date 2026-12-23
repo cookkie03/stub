@@ -295,3 +295,18 @@ mobile sheets scroll independently of the track list. The filter heading takes f
 **Measured** on a synthetic library of 20,000 tracks and 140,000 tags: 150–230 ms for a page in any order, deep pages
 included, about 500 ms with 500 artists chosen, 110–310 ms per facet. An extra tag index saved roughly 100 ms on the tag facets
 only, so there is no migration.
+
+## D057 — Doubles are a separate tab, and Stub never picks the copy
+
+**Context**: tracks repeat inside playlists, mostly under different Spotify IDs, and are shared across Targets, often on
+purpose (#14). Spotify documents removal by track only: every copy of it in the playlist goes.
+**Decision**: a Doubles tab, designed in `docs/DOUBLES.md`.
+- Finding doubles is local and computed on request; results are grouped by the set of playlists that share tracks, so one
+  rule settles many. It looks in Targets only until told otherwise, and any playlist can be protected.
+- A double is the same Spotify ID, or the same ISRC with matching artist, version words, length and explicit flag. Weaker
+  matches are suggestions no rule touches; other versions, remasters included, are not doubles.
+- Every copy stays until the user takes it out, and one always stays in a playlist they own.
+- One of several identical copies is kept by removing them all and adding it back, so its date added changes.
+- A run needs the plan that was reviewed, checks Spotify again before the first write, logs every item, pauses instead of
+  guessing after an outage, and can be put back. It never overlaps a sync or a Deck apply.
+- `proposals` and `decisions` are not written: removing a double says nothing about taste.

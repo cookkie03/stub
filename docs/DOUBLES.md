@@ -1,6 +1,6 @@
 # Doubles: removing duplicate tracks from playlists
 
-Design for issue #14. **Status: waiting for approval, nothing is implemented.** "Doubles" is the working name of the tab.
+Design for issue #14, approved on 2026-12-22 and implemented (D057).
 
 Prototype: open `docs/ui/prototypes/doubles/index.html` in a browser (invented data, no server needed).
 
@@ -164,72 +164,25 @@ Not in the prototype: the sync button, real audio, sheet dragging, error and off
 ## 7. Data model
 
 Groups are computed, not stored: they change with every sync and take milliseconds. Only choices and runs are saved.
-One new migration (next free number at the time), new tables only:
+The tables are in `backend/app/migrations/011_doubles.sql`, described in `SCHEMA.md`: `double_scope` (where to look),
+`double_choices` (copies marked to leave), `double_kept` ("keep them all", with the playlists it was decided for),
+`double_runs` and `double_run_items` (the audit log, and the source for putting copies back).
+`sync_conflicts_log` is not used: it belongs to proposals, and its rows have no run to undo.
 
-```sql
-CREATE TABLE double_scope (            -- where to look; no row = the default for the playlist's role
-    playlist_id  INTEGER PRIMARY KEY REFERENCES playlists(id) ON DELETE CASCADE,
-    mode         TEXT NOT NULL CHECK (mode IN ('skip', 'protect', 'change'))
-);
-
-CREATE TABLE double_choices (          -- what the user decided, one row per copy marked to leave
-    spotify_user_id  TEXT NOT NULL REFERENCES spotify_users(spotify_id) ON DELETE CASCADE,
-    playlist_id      INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
-    track_id         TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    occurrence       INTEGER NOT NULL DEFAULT 0,   -- nth copy of this ID in the playlist, not a Spotify position
-    group_key        TEXT NOT NULL,
-    created_at       TEXT NOT NULL,
-    PRIMARY KEY (spotify_user_id, playlist_id, track_id, occurrence)
-);
-
-CREATE TABLE double_kept (             -- "keep them all"
-    spotify_user_id  TEXT NOT NULL REFERENCES spotify_users(spotify_id) ON DELETE CASCADE,
-    group_key        TEXT NOT NULL,                -- hash of the sorted track IDs, stable across syncs
-    playlist_ids     TEXT NOT NULL,                -- sorted JSON; a new playlist reopens the question
-    created_at       TEXT NOT NULL,
-    PRIMARY KEY (spotify_user_id, group_key)
-);
-
-CREATE TABLE double_runs (
-    id               TEXT PRIMARY KEY,
-    spotify_user_id  TEXT NOT NULL REFERENCES spotify_users(spotify_id) ON DELETE CASCADE,
-    kind             TEXT NOT NULL CHECK (kind IN ('remove', 'restore')),
-    restores         TEXT REFERENCES double_runs(id),
-    status           TEXT NOT NULL CHECK (status IN ('running', 'paused', 'completed', 'failed')),
-    created_at       TEXT NOT NULL,
-    completed_at     TEXT
-);
-
-CREATE TABLE double_run_items (        -- the audit log and the source for putting copies back
-    id               INTEGER PRIMARY KEY,
-    run_id           TEXT NOT NULL REFERENCES double_runs(id) ON DELETE CASCADE,
-    playlist_id      INTEGER NOT NULL,             -- no foreign keys: the log outlives playlists and tracks
-    track_id         TEXT NOT NULL,
-    remote_position  INTEGER,                      -- read from Spotify just before writing
-    added_at         TEXT,
-    added_by         TEXT,
-    action           TEXT NOT NULL CHECK (action IN ('remove', 'readd')),
-    keeper           TEXT NOT NULL,                -- JSON: the copies this removal relies on
-    status           TEXT NOT NULL CHECK (status IN ('planned', 'sent', 'done', 'skipped', 'failed')),
-    reason           TEXT,
-    updated_at       TEXT NOT NULL
-);
-```
-
-`sync_conflicts_log` stays as it is: it belongs to proposals, and its rows have no run to undo.
-
-### API (new router `api/doubles.py`, logic in `doubles.py`)
+### API (`api/doubles.py`; finding and choosing in `doubles.py`, writing in `doubles_apply.py`)
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/doubles/sets?mode=&match=&copies=` | Sets with counts and progress |
-| `GET /api/doubles/sets/{key}?cursor=` | Tracks of a set, paged |
+| `GET /api/doubles/sets?view=&match=&copies=` | Sets with counts, the scope, what is pending, any unfinished run |
+| `GET /api/doubles/sets/{key}` | Tracks of a set, same filters |
 | `PUT /api/doubles/scope` | Skip, protect or change, per playlist |
-| `PUT /api/doubles/choices` | Choices for one group, or a rule for a set. The server refuses to drop the last copy |
+| `PUT /api/doubles/choices` | The copies that leave one group. The server refuses to drop the last copy |
+| `PUT /api/doubles/rule` | One rule for the tracks of a set that the filters show; never touches look-alikes |
+| `PUT /api/doubles/kept`, `PUT /api/doubles/stay` | Keep every copy for good; take a track out of the plan from the review |
 | `GET /api/doubles/preview` | The full plan and a `plan_hash` |
 | `POST /api/doubles/runs` | Starts a run. Needs the `plan_hash` that was previewed, else 409 |
-| `GET /api/doubles/runs`, `GET /api/doubles/runs/{id}` | History, progress and report |
-| `POST /api/doubles/runs/{id}/restore` | Puts copies back |
+| `GET /api/doubles/runs`, `GET /api/doubles/runs/{id}` | History and report |
+| `POST /api/doubles/runs/{id}/resume`, `.../restore` | Finish a paused run; put its copies back |
 
 ## 8. Applying safely
 
@@ -252,10 +205,10 @@ rewrite rows halfway through.
 
 4. **Write, one playlist at a time.** Mark items `sent` with position, date and adder, commit, then send the removal
    with the snapshot just read, in batches of 100 (40 for Liked Songs). Mark them `done` and store the new snapshot.
-5. **Identical copies.** Read all real positions and record the kept one. Remove the URI, then add it back once per kept
-   copy, in ascending order, at the position it has after the removal. The re-add is recorded **before** the removal,
-   so a crash between the two calls is finished at the next start, before anything else.
-6. **Report**, then sync the changed playlists.
+5. **Identical copies.** Read all real positions, remove the URI, then add it back once per kept copy, in ascending
+   order, at the position it has in the final list. The re-add is recorded **before** the removal, so a crash or an
+   outage between the two leaves a paused run; resuming compares the log with Spotify and adds only what is missing.
+6. **Report.** The local lists are updated in the same step, and the next sync reads the changed playlists again.
 
 **Order across playlists.** All keepers are checked before the first removal, and a keeper is by definition a copy the
 plan does not remove. Stopping at any point therefore leaves at least one copy of every track. The one exception is the
@@ -264,8 +217,8 @@ moment between the two calls for identical copies, which step 5 covers.
 **Repeating is harmless.** Removing an absent URI changes nothing. Items left in `sent` are compared with Spotify
 before anything is sent again; a re-add happens only if the copy is really missing.
 
-**Limits and errors.** After a rate limit the run becomes `paused` and shows when it can resume; what is done stays
-done. On `QUOTA_EXCEEDED` it does not retry on its own. A 403 fails that playlist and the others continue.
+**Limits and errors.** After a rate limit or an outage the run becomes `paused`; what is done stays done, nothing retries
+on its own, and no other run can start before it is resumed. A 403 or 404 fails that playlist and the others continue.
 
 **A remaining gap.** Between the check and the removal, someone could delete the kept copy in the Spotify app. It is
 less than a second, Spotify offers no transaction across playlists, and the log allows putting the track back.
@@ -278,54 +231,19 @@ less than a second, Spotify offers no transaction across playlists, and the log 
 - It cannot restore the date added or who added it. In Liked Songs the track returns to the top. The review says so
   before confirming.
 
-## 9. Test plan
+## 9. Tests
 
-**Matching** (`tests/test_doubles_match.py`): each level and each failed check; missing ISRC; accents, punctuation,
-"feat."; live, radio edit, remaster and two different remixes stay apart; "Original Mix" equals no label; deluxe album
-equals standard; looks-alike links do not chain.
+- `tests/test_doubles.py`: matching levels and failed checks, choices and rules, and every row of the table in section 8,
+  plus rate limits, outages before and after the removal, lost replies, batches, locks and restore, against the fake.
+- `e2e/doubles.spec.js`: rule, exception, review, removal with a kept copy that disappears, put back, the same track
+  twice by keyboard, protection, 320 px, a failed load.
 
-**Choices** (`tests/test_doubles_api.py`): last copy refused by the server; only a read-only copy left is refused;
-protected playlists never enter a plan; a set rule skips looks-alike tracks; "keep them all" survives a sync and
-reopens when a playlist joins; default scope; Deck hold; a stale `plan_hash` gets 409; preview writes nothing.
+On a synthetic library of 17,000 tracks and 35,000 entries, all of them in Targets, the list of sets takes about half a
+second. Choices show at once and save in the background.
 
-**Runs** (`tests/test_doubles_apply.py`, against the fake): the fake first needs snapshots on removal, a snapshot limit
-of 20 changes, a `position` when adding, and a local file in a playlist.
+## 10. Not done yet
 
-| Case | Expected |
-|---|---|
-| Copies with different IDs in one playlist | Only the chosen one leaves, the order is unchanged |
-| Two and three identical copies, keep a middle one | One left, in the right place |
-| Local file before the double | Real position used, not the stored one |
-| Kept copy removed remotely after the review | Skipped, nothing removed |
-| Track added remotely during the run | Still there afterwards |
-| 429 in the second batch | Paused, resumed, no repeated write |
-| Crash between removal and re-add | Finished at the next start, exactly one copy |
-| 403 on one of three playlists | The other two complete |
-| 101 removals; 41 in Liked Songs | Two requests each |
-| Run and Deck apply together | The second gets 409 |
-| Restore, twice | Back in place, second time no change |
-
-**Interface** (`e2e/doubles.spec.js`, 390 and 1440 px): choose a set, apply a rule, make an exception, review, confirm,
-report, put back; no write request before the confirm button; protected and read-only stubs disabled; choices survive a
-reload; keyboard only; reduced motion; 44 px targets; no sideways scroll at 320 px; error, offline and empty states.
-
-**Scale**: 35,000 entries and 6,000 groups. Target: sets in under 300 ms.
-
-## 10. Proposed decision record (D057, added to `DECISIONS.md` on approval)
-
-> **D057: Doubles are a separate tab, and Stub never picks the copy.** Finding doubles is local and computed on
-> request; results are grouped by the set of playlists that share tracks. A double is the same Spotify ID, or the same
-> ISRC with matching artist, version words, length and explicit flag; weaker matches are suggestions and other versions
-> are not doubles. At least one copy always stays in a playlist the user owns. Removal is by URI with a fresh snapshot;
-> one of several identical copies is kept by removing all and re-adding it, because the documented API cannot target one
-> occurrence. Every run is previewed, confirmed, logged and can be put back.
-
-## 11. Choices for the user
-
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | Name of the tab | **Doubles**: short enough to leave room for issue #15. Alternative: Duplicates |
-| 2 | Where to look at first | **Targets only**; Inboxes, Liked Songs and archives on request |
-| 3 | Remasters | **Another version**, not a double. Alternative: show them under Looks alike |
-| 4 | Two identical copies in one playlist | **Allow it**, with the date reset disclosed. Alternative: list them and leave them to the Spotify app |
-| 5 | Try `positions` on a throwaway playlist first | **Yes, once, in phase 2**: if it works, dates are preserved |
+- **`positions` has not been tried on Spotify.** Until it is, keeping one of two identical copies resets its date added.
+- A look-alike is only offered between tracks that are not already certain doubles of something else.
+- Local files are ignored without a mention, because the sync does not record them. When a playlist holds one, a copy
+  put back may land a few places off, since the stored position skips local files.

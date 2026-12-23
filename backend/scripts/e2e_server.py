@@ -108,6 +108,24 @@ def build(port: int):
         fake.remote_add(row["spotify_id"], track)
         return {"ok": True}
 
+    @e2e.post("/__e2e/doubles/{action}", include_in_schema=False)
+    def e2e_doubles(action: str):
+        """Two more playlists that share tracks, one with the same track twice; 'clear' takes them away again."""
+        from tests.fakes.spotify import make_track
+
+        if action == "clear":
+            for pid in ("p-warm", "p-late"):
+                fake.playlists.pop(pid, None)
+        elif action == "lose":  # someone removes a track from the playlist that was going to keep it
+            fake.remote_remove("p-warm", "tr0002")
+        else:
+            known = [e["track"] for e in fake.playlists["p-inbox"].items[:1] + fake.playlists["p-mainstage"].items[:5]]
+            twins = [make_track("twin-a", "Paper Lanterns", ["Osei"], isrc="TWIN1", album="Corner Light", duration_ms=221_000),
+                     make_track("twin-b", "Paper Lanterns", ["Osei"], isrc="TWIN2", album="Corner Light (Deluxe)", duration_ms=222_000)]
+            fake.add_playlist("p-warm", "Warm-up", [*known, twins[0]])
+            fake.add_playlist("p-late", "Late set", [known[5], *known[:5], twins[1], known[5]])
+        return {"ok": True}
+
     @e2e.get("/__e2e/state", include_in_schema=False)
     def e2e_state():
         with app.state.db.session() as db:

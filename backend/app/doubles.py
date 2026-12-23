@@ -5,6 +5,7 @@ Nothing here writes to Spotify: that is ``doubles_apply``.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import re
@@ -32,6 +33,7 @@ def norm(text: str | None) -> str:
     return re.sub(r"[^\w]+", " ", text).strip()
 
 
+@functools.lru_cache(maxsize=60_000)
 def title_parts(title: str) -> tuple[str, tuple[str, ...]]:
     """(base title, version words). 'Song (Live at X)' and 'Song' share a base but differ in version.
     Remasters collapse to one word, a remix keeps its whole label so two different remixes never match."""
@@ -468,6 +470,7 @@ def plan(db: sqlite3.Connection, user_id: str) -> dict:
             ops[(pid, tid)] = {
                 "playlist_id": pid, "track_id": tid, "title": rows[tid]["title"], "artists": rows[tid]["artists"],
                 "group": g.key, "leave": sorted(c["occurrence"] for c in cs), "total": total, "readd": len(same),
+                "stays": sorted({f"#{c['position'] + 1} here" if c["playlist_id"] == pid else sc[c["playlist_id"]]["name"] for c in keepers}),
                 "keepers": [{"playlist_id": c["playlist_id"], "track_id": c["track_id"], "owned": sc[c["playlist_id"]]["owned"]} for c in outside],
                 "copies": [{"position": c["position"], "added_at": c["added_at"], "added_by": c["added_by"], "occurrence": c["occurrence"]} for c in cs],
             }
@@ -485,4 +488,4 @@ def plan(db: sqlite3.Connection, user_id: str) -> dict:
     return {"playlists": playlists, "copies": sum(len(o["leave"]) for p in playlists for o in p["removes"]),
             "readds": sum(o["readd"] for p in playlists for o in p["removes"]), "held": holds, "plan_hash": digest,
             "untouched": [{"id": i, "name": p["name"], "mode": p["mode"]} for i, p in sc.items()
-                          if p["mode"] == "protect" and any(c["playlist_id"] == i for g in groups for c in g.copies)]}
+                          if i not in by_playlist and p["mode"] != "skip" and any(c["playlist_id"] == i for g in groups if valid_leaves(g, sc) for c in g.copies)]}
