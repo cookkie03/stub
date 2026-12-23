@@ -36,9 +36,10 @@ for (const width of [390, 1280]) {
 
     await page.goto('/#settings')
     await page.reload()
-    await page.getByRole('tab', { name: 'Feedback' }).click()
-    const panel = page.getByRole('tabpanel', { name: 'Feedback' })
+    await page.getByRole('tab', { name: 'Deck' }).click()
+    const panel = page.getByRole('region', { name: 'Your feedback' })
     await expect(panel.locator('.log').first()).toContainText(name)
+    await panel.getByText('History').click()
     await expect(panel).toContainText('Took back liking')
     await panel.getByText('Use it to rank the Targets').click()
     await expect(panel.getByRole('checkbox')).not.toBeChecked()
@@ -50,5 +51,36 @@ for (const width of [390, 1280]) {
     for (const e of (await (await page.request.get('/api/feedback')).json()).recent.filter(e => e.value)) {
       await page.request.post(`/api/tracks/${e.track_id}/feedback`, { headers: CSRF, data: { kind: e.kind, subject: e.subject, playlist_id: e.playlist_id, value: null } })
     }
+  })
+}
+
+for (const width of [390, 1280]) {
+  test(`a rejection can say why, and says nothing unless asked, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.route('https://img.example/**', route => route.fulfill({ status: 204 }))
+    await page.route('**/api/tracks/*/snippet', route => route.fulfill({ status: 204 }))
+    await page.goto('/__e2e/login')
+    expect((await page.request.post('/api/sync', { headers: CSRF })).ok()).toBeTruthy()
+    expect((await page.request.post('/__e2e/analyze', { headers: CSRF })).ok()).toBeTruthy()
+    await page.goto('/#board')
+    await page.reload()
+    const events = async () => (await (await page.request.get('/api/feedback/export')).json()).events
+    const before = (await events()).length
+    await page.locator('.tb.reject').click()
+    const slip = page.locator('.slip')
+    await expect(slip).toBeVisible()
+    expect((await events()).length).toBe(before)
+    await slip.getByRole('button', { name: 'Why?' }).click()
+    const tempo = slip.getByRole('button', { name: 'Tempo' })
+    await tempo.click()
+    await expect(tempo).toHaveAttribute('aria-pressed', 'true')
+    const [last] = await events()
+    expect([last.kind, last.subject, last.value, last.origin]).toEqual(['reason', 'tempo', 'against', 'deck'])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/why-${width}.png` })
+    await tempo.click()
+    await expect(tempo).toHaveAttribute('aria-pressed', 'false')
+    await page.keyboard.press('u')
+    await expect(slip).toBeHidden()
   })
 }
