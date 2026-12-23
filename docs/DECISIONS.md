@@ -482,19 +482,6 @@ background without holding the write lock: 24 s for 7,200 synthetic memberships 
 found a few more misplaced tracks but roughly doubled the wrong moves, so profiles keep using every member.
 **Migration 014** adds `proposals.kind` and the view. No existing row changes.
 
-## D058 — Sets are built from the analyzed library, in a searched order (proposed, revises D001)
-**Status: proposed on 2026-12-23, not approved.** Issue #15. Full design in `docs/SETS.md`, measurements in `docs/eval/sequencing/`.
-
-- D001 kept the generator out until the library was in order. It is now, so D058 lifts that for sets made from tracks
-  already in the library. Discovering new music stays out of scope.
-- Choosing and ordering are one search. With the same tracks, a richer cost gave no smoother joins than BPM and key; it
-  followed the requested shape. Joins improved only when the search could trade tracks for others in reserve.
-- Tracks the user pins never move. Rebuilding makes a new version and keeps the old ones.
-- Stub creates a normal playlist after a confirmation (D004) and reads it back. Spotify's Web API has nothing for Mix,
-  transitions or Smart Reorder, so those stay manual.
-- A playlist edited on Spotify is never overwritten, and a set does not feed the matching engine.
-- The weights are provisional until a blind listening test.
-
 ## D057 — Doubles are a separate tab, and Stub never picks the copy
 
 **Context**: tracks repeat inside playlists, mostly under different Spotify IDs, and are shared across Targets, often on
@@ -512,6 +499,27 @@ purpose (#14). Spotify documents removal by track only: every copy of it in the 
 - The Deck and Doubles never take the last copy between them: a copy the Deck is about to remove (an approved move, or a
   rejection that also removes) does not count as the one that stays, and copies in a decision not yet applied wait.
   When a track leaves a playlist altogether, its undecided cards and reviews from there go too. Decisions stay.
+
+## D058 — Sets are built from the analyzed library, in a searched order (revises D001)
+**Status: accepted on 2026-12-23.** Issue #15. Full design in `docs/SETS.md`, measurements in `docs/eval/sequencing/`.
+
+- D001 kept the generator out until the library was in order. It is now, so D058 lifts that for sets made from tracks
+  already in the library. Discovering new music stays out of scope.
+- A brief starts from Targets, tags or a sentence, together or alone. Tags to include or leave out are limits, like the
+  Library filters. A sentence only ranks: CLAP is too uneven on moods to throw tracks away on its word.
+- A sentence is not a new tag in `tag_vocabulary`, where it would shift the tags already given. It is read once by the
+  text model, in the background, and then kept.
+- Choosing and ordering are one search. With the same tracks, a richer cost gave no smoother joins than BPM and key; it
+  followed the requested shape. Joins improved only when the search could trade tracks for others in reserve.
+- Tracks the user pins never move. Rebuilding makes a new version and keeps the old ones.
+- Stub creates a normal playlist after a confirmation (D004) and reads it back. The request that creates it is sent once:
+  if its answer is lost, the user says which playlist it was. Spotify's Web API has nothing for Mix, transitions or Smart
+  Reorder, so those stay manual.
+- A playlist already created is never written again, and a set does not feed the matching engine.
+- Creating needs the connection and is never queued (D061).
+- The weights are a starting point chosen by hand. The blind listening test needs its own go-ahead from the user.
+
+**Migration 018** adds five tables (`sets`, `set_versions`, `set_items`, `set_runs`, `set_join_ratings`). No existing row changes.
 
 ## D059 — Keep Python and React, and type the contract between them (proposed)
 

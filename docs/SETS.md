@@ -1,6 +1,7 @@
 # Sets: building a playlist in a deliberate order
 
-Design for issue #15. **Proposed on 2026-12-23, waiting for approval. Nothing is implemented.**
+Issue #15, decision D058. Approved and implemented on 2026-12-23. The weights are a starting point: the listening test in
+section 10 has not been done.
 
 Prototype: open `docs/ui/prototypes/sets/index.html` in a browser (invented data, no server needed).
 Experiment: `docs/eval/sequencing/` (script and aggregate results).
@@ -74,10 +75,10 @@ opposite of "relaxed". It is an estimate and is always labelled so.
 
 ## 3. The flow
 
-1. **Brief.** *Sounds like*: Targets as wristbands, and an optional sentence. *Shape*: Warm up, Full night, Peak time,
+1. **Brief.** *Sounds like*: Targets as wristbands, tags to include or leave out, and an optional sentence. *Shape*: Warm up, Full night, Peak time,
    Wind down, No shape. *Joins*: Seamless, Balanced, Adventurous. *Length*. *Limits* (a sheet): BPM range, tracks per
    artist, whole library or only those playlists, artists to leave out. The bar at the bottom counts what fits and what
-   was left out because it is not analyzed.
+   was left out because it is not analyzed. If too few fit, it names the limit that removes the most.
 2. **Set.** The tracks are one strip of tickets, still attached along the perforation. Where a join is rough the strip is
    torn and says why ("Keys clash, 4A into 1A"). Above it, estimated intensity against the shape that was asked for.
 3. **Fix a join.** Put a track in between, replace the second one, or keep it: a jump can be on purpose.
@@ -102,15 +103,34 @@ Two questions are kept apart: does a track suit the brief, and does it follow th
    tracks fit, the bar says how many and which limit removes the most.
 2. **Fit**: the similarity the matching engine already computes for a Target (CLAP centroid and nearest members, tags,
    genres). With several Targets a track needs to suit one of them, not their average, which may be a sound nobody chose.
-3. **Tags** (proposed after the user's first review, replacing the free sentence). The brief offers every tag Stub knows:
-   genres, moods, feel, context. Each can be wanted or excluded. Typed text first looks for existing tags, then offers a
-   new one made of those words. A new tag is a CLAP text embedding compared with the stored track embeddings, so no audio
-   is analyzed again. Before it is saved, the user sees the best matching tracks and can discard it. It is stored in
-   `tag_vocabulary`, but its scores are ranks within the library, kept apart from the zero-shot tags: adding it to their
-   per-category softmax would shift the tags already given. A new tag ranks and never filters, because CLAP is weak on
-   some moods: on this library it agrees with the mood model on "aggressive" and "chill" (0.65 to 0.69) but not on
-   "uplifting" against "happy" (-0.09).
-4. **Reserve**: 1.5 times the tracks needed go on to the ordering step.
+3. **Reserve**: 1.5 times the tracks needed go on to the ordering step.
+
+### Targets, tags and the sentence
+
+A brief needs at least one of the three. They add up, and each does what it is good at.
+
+| | Limits which tracks may enter | Ranks them |
+|---|---|---|
+| Targets | Only with "Only those playlists" | Yes, by the best of those chosen |
+| Tags to include | Yes: one of the chosen genres, one of the chosen moods, one of the other tags | Yes |
+| Tags to leave out | Yes | No |
+| Sentence | **Never** | Yes |
+
+The fit is the mean of the parts in use. A tag the user corrected on a track counts as corrected (D052).
+
+- **Tags are the Library's own**, with the same rules as its filters, so a choice means the same in both places.
+- **The sentence is a CLAP text embedding** compared with the stored track embeddings. It does not filter because CLAP is
+  weak on some moods: on this library it agrees with the mood model on "aggressive" and "chill" (0.65 to 0.69) but not on
+  "uplifting" against "happy" (-0.09). The brief names the closest tracks, so the user can judge what was understood. The
+  model was trained on English captions, and the screen asks for English.
+- **It does not become a tag.** In `tag_vocabulary` it would enter a per-category softmax and shift the tags already
+  given. It is kept instead: the same sentence is instant the next time, and recent ones are offered again.
+
+**How long it takes.** Measured on the production host in a throwaway container with the production image and no network,
+with the machine under heavy load (18 on 12 cores): 44 s for the first sentence, 18 s for another, nothing for a repeated
+one. The model runs in a child process that goes away, and peaked at 1.5 GB (D029 noted about 1.1). A quiet machine is
+probably faster; that was not measured. So the sentence is read in the background, one at a time, only when the user
+leaves the field or asks. The screen says "20 to 45 s, once", counts the seconds, and offers to build without it.
 
 ## 5. Ordering them
 
@@ -140,13 +160,13 @@ with ranks inside the set, so a quiet library can still build up.
 ### The search
 
 Simulated annealing from a greedy start: reverse a stretch, move a block of one to three tracks, swap two, or trade one
-for a track in reserve. It keeps the best order seen and stops on a time budget. It uses only numpy.
+for a track in reserve. It keeps the best order seen. It uses only numpy.
 
 - **Pins hold by construction.** The search orders the free tracks and the pinned ones are put back in their places. A
   first version charged a penalty for moving a pin; in the prototype that left 5 rough joins where this leaves 1, because
   most moves were rejected.
-- The seed is stored, but a time budget makes results depend on the machine. The app will use a fixed number of steps, so
-  the same brief gives the same set.
+- The app uses a fixed number of steps and stores the seed, so a result does not depend on the machine. The experiment
+  below used a time budget.
 
 ### Missing signals
 
@@ -219,19 +239,23 @@ A creation holds the existing `apply:{user}` lock. Generating and editing never 
 5. **Limits and outages** pause the run, which can be resumed. A quota error is not retried automatically. A half-made
    playlist is kept and can be finished; Stub does not delete it by itself.
 
-**Changing it later.** The set remembers the last snapshot and order it wrote. On reopening, if Spotify's differ, the
-changes are listed first. The user brings them into the set or makes a new playlist. An update is written only against the
-version just read, as removals, additions and range moves, after its own confirmation.
+The items are always read, never inferred from a matching `snapshot_id`, which can lag behind (see `docs/DOUBLES.md`).
+
+If the connection between the phone and Stub drops during a creation, the set is read again before anything else can be
+pressed, so a second tap cannot make a second playlist.
+
+**Changing it later.** A created playlist is never written again. A change in Stub makes a new version, which can become
+another playlist. "See if it changed on Spotify" compares the items and says how many were added, removed or moved.
 
 ## 8. Data model and API
 
-Migration number to be taken at implementation time.
+Migration 018.
 
 | Table | Holds |
 |---|---|
 | `sets` | Name, description, status (draft, creating, paused, created), Spotify id, last snapshot |
 | `set_versions` | Set, number, brief as JSON, seed, engine version, cost, time. Never changed after a newer one exists |
-| `set_items` | Version, position, track, pinned, and how it got there (chosen, moved, swapped, added) |
+| `set_items` | Version, position, track, pinned, and how it got there (chosen, swapped, added) |
 | `set_runs` | Audit of each write: request, items done, snapshot, error, times |
 | `set_join_ratings` | Two tracks, the version, worked or not, the cost parts at that moment |
 
@@ -240,16 +264,20 @@ leaves the library.
 
 | Endpoint | Purpose |
 |---|---|
+| `GET /api/sets/options` | The tags that exist, with counts, and whether sentences can be read |
+| `POST /api/sets/sentence` | Start reading a sentence, or ask how far it is |
 | `POST /api/sets/count` | How many tracks fit a brief, and what the limits remove |
 | `POST /api/sets`, `GET /api/sets`, `GET /api/sets/{id}` | Build the first version; list; open with joins explained |
 | `POST /api/sets/{id}/versions` | Rebuild around the pins |
 | `PATCH /api/sets/{id}/versions/{n}` | Order, pins, swaps, exclusions. Guarded by a revision |
-| `GET /api/sets/{id}/versions/{n}/joins/{i}` | Parts of a join, tracks to put in between or instead |
-| `POST /api/sets/{id}/create`, `.../resume` | Write to Spotify; finish a paused run |
+| `GET /api/sets/{id}/versions/{n}/options` | Tracks to put instead of one, or between two |
+| `POST /api/sets/{id}/create`, `.../resume`, `.../abandon` | Write to Spotify; finish a paused run; stop and leave Spotify as it is |
+| `GET /api/sets/{id}/candidates` | After a lost answer: the new, empty playlists with that name |
 | `GET /api/sets/{id}/remote` | What changed on Spotify since |
 | `PUT /api/sets/{id}/ratings` | Which joins worked |
 
-Embeddings for 18,000 tracks take 37 MB in memory. They are loaded for a build and released. One build runs at a time.
+Embeddings for 18,000 tracks take 37 MB in memory. They are kept for 10 minutes after the last use. One build runs at a
+time. On a synthetic library of 18,000 tracks a build took 0.3 s for 25 tracks and 1.1 s for 150.
 
 ## 9. How D001 changes
 
@@ -277,25 +305,18 @@ from tracks already in the library, and never at the expense of the Deck. Findin
    not, the default becomes BPM and key with a shape, and the extra signals go.
 3. **Then the weights.** With about 150 rated joins, check which parts predict "worked" and adjust. Not before.
 
-## 11. Implementation order
+## 11. What the user settled (2026-12-23)
 
-1. Engine, `count` and build endpoints, tests. 2. Brief, set, editing and versions, with drafts only. 3. Creation, report
-and resume. 4. Listening test. 5. Ratings, and updates of an edited playlist.
+- The name "Sets", Settings as an icon, tracks from the whole library by default.
+- Themed playlists first. The order is a best effort, and the result of Spotify's Mix is accepted as it is.
+- Both tags and the free sentence.
+- The listening test, in principle. Creating its playlists still needs a separate yes.
 
-Existing tags are part of steps 1 and 2. New tags come right after step 2, once the text model has been timed.
+## 12. Not done, or not known
 
-### First review by the user (2026-12-23)
-
-- Agreed: the name "Sets", Settings as an icon on the phone, tracks from the whole library by default, the listening test
-  (creating its playlists still needs a separate yes).
-- The aim is themed playlists first. The order is a best effort, and the result of Spotify's Mix is accepted as it is.
-- Open: tags instead of a free sentence, as described in section 4. The prototype still shows the sentence.
-
-## 12. Not known yet
-
+- **The listening test.** Nothing shows yet that the joins sound good.
+- **Ratings change nothing yet.** They are stored for the day there are enough to check the weights against.
+- **Updating a created playlist**, or bringing changes made on Spotify back into a set.
 - Whether Mix survives a later change through the API (section 1).
-- How long the text model takes to read a new tag. It runs in a short-lived process with a 764 MB checkpoint. It must be
-  measured first; if slow, the tag is read while the rest of the brief is filled in.
 - Listening to a join itself. Stub's preview plays 30 seconds from the most energetic part, not the end of one track and
-  the start of the next. The prototype offers one listen button per track, and only Spotify plays the real thing.
-- In the prototype, listening is silent, earlier sets are fixed examples and ratings are not kept.
+  the start of the next. Only Spotify plays the real thing.

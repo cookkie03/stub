@@ -10,16 +10,18 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+import numpy as np  # noqa: E402
 import uvicorn  # noqa: E402
 from fastapi import APIRouter, Request  # noqa: E402
 from fastapi.responses import RedirectResponse  # noqa: E402
 
-from backend.app import auth, matching, spotify_client  # noqa: E402
+from backend.app import auth, matching, sets_text, spotify_client  # noqa: E402
 from backend.app.audio import snippet, streamer  # noqa: E402
 from backend.app.config import Settings  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
@@ -55,6 +57,20 @@ def build(port: int):
                 "duration": 300, "url": "https://media.example/audio", "acodec": "opus"}
 
     streamer._youtube_info = video_info
+
+    # The sentence of a set, without the text model: a moment of "reading", then any fixed direction.
+    said: dict[str, np.ndarray] = {}
+
+    def read_sentence(text: str) -> np.ndarray:
+        if text not in said:
+            time.sleep(1.5)
+            if "unreadable" in text:
+                raise RuntimeError("no memory for the text model")
+            vector = np.random.default_rng(len(text)).standard_normal(512).astype("<f4")
+            said[text] = vector / np.linalg.norm(vector)
+        return said[text]
+
+    sets_text.available, sets_text.read, sets_text.is_kept = lambda: True, read_sentence, lambda text: text in said
 
     @e2e.get("/__e2e/login", include_in_schema=False)
     def e2e_login(request: Request):
@@ -157,6 +173,28 @@ def build(port: int):
             fake.add_playlist("p-warm", "Warm-up", [*known, twins[0]])
             fake.add_playlist("p-late", "Late set", [known[5], *known[:5], twins[1], known[5]])
         return {"ok": True}
+
+    @e2e.post("/__e2e/sets/{action}", include_in_schema=False)
+    def e2e_sets(action: str):
+        """What can go wrong while a set becomes a playlist."""
+        if action == "lose-answer":  # the playlist is created, but Stub never hears about it
+            fake.lost.append("/me/playlists")
+        elif action == "break-filling":  # Spotify asks for a long pause once the playlist exists
+            fake.fail(429, path_contains="/items", method="POST", retry_after=900)
+        elif action == "heal":
+            fake.faults.clear()
+            fake.lost.clear()
+        else:
+            assert action == "clear"
+            for pid in [p for p in fake.playlists if not p.startswith("p-")]:
+                fake.playlists.pop(pid)
+        return {"ok": True}
+
+    @e2e.get("/__e2e/created", include_in_schema=False)
+    def e2e_created():
+        """The playlists made by the app itself, straight from the fake Spotify."""
+        return {"playlists": [{"id": p.id, "name": p.name, "public": p.public, "tracks": fake.playlist_track_ids(p.id)}
+                              for p in fake.playlists.values() if not p.id.startswith("p-")]}
 
     @e2e.get("/__e2e/state", include_in_schema=False)
     def e2e_state():

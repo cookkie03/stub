@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { IconX } from './icons.jsx'
 
 const RELEASE = {
-  id: '2026-12-23-doubles',
+  id: '2026-12-23-sets',
   date: '2026-12-23',
   label: 'Dec 23',
   notes: [
-    'The new Doubles tab finds tracks that sit in more than one playlist, or twice in the same one. You choose which copies stay.',
-    'Nothing leaves Spotify before you review it, and removed copies can be put back.',
+    'The new Sets tab builds a playlist from your analyzed library, in an order meant to mix well. Say what it should sound like with playlists, tags or a sentence.',
+    'Nothing reaches Spotify until you confirm. Settings is now the gear at the end of the bar.',
   ],
 }
 const DISMISSED_RELEASE = 'stub.release.dismissed'

@@ -22,6 +22,7 @@ class NewSet(BaseModel):
 
 class Sentence(BaseModel):
     text: str = Field(min_length=1, max_length=400)
+    start: bool = True   # False only asks how far it is, so that a failed reading is not repeated by whoever is waiting
 
 
 class Details(BaseModel):
@@ -118,9 +119,9 @@ def count(body: sets.Brief, request: Request) -> dict:
 
 @router.post("/sentence")
 def read_sentence(body: Sentence, request: Request) -> dict:
-    """Start reading a sentence, or say how far it is. Ask again until it is no longer "reading"."""
+    """Start reading a sentence. Ask again with ``start: false`` until it is no longer "reading"."""
     uid = active_user_id(request)
-    state = sets_text.start(body.text)
+    state = sets_text.start(body.text) if body.start else sets_text.status(body.text)
     with db_of(request).session() as db:
         return {"text": sets_text.clean(body.text), "status": state, "closest": sets.closest(db, uid, body.text) if state == "ready" else []}
 

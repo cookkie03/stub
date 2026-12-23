@@ -3,7 +3,7 @@ import { Logo } from './Logo.jsx'
 import { createRoot } from 'react-dom/client'
 import { api, fmt } from './api.js'
 import Deck from './deck/Deck.jsx'
-import { IconSync } from './icons.jsx'
+import { IconGear, IconSync } from './icons.jsx'
 import Doubles from './Doubles.jsx'
 import Library from './Library.jsx'
 import OfflineNotices from './offline/Notices.jsx'
@@ -11,10 +11,11 @@ import { on, useNet } from './offline/net.js'
 import { flush, openFor } from './offline/outbox.js'
 import { watchUpdates } from './offline/updates.js'
 import ReleaseBanner from './ReleaseBanner.jsx'
+import Sets from './Sets.jsx'
 import Settings, { Connect } from './Settings.jsx'
 import './styles.css'
 
-const TABS = [['board', 'Deck'], ['library', 'Library'], ['doubles', 'Doubles'], ['settings', 'Settings']]
+const TABS = [['board', 'Deck'], ['library', 'Library'], ['sets', 'Sets'], ['doubles', 'Doubles'], ['settings', 'Settings']]
 
 function useHashRoute() {
   const read = () => (window.location.hash.replace('#', '') || 'board')
@@ -130,7 +131,8 @@ function App() {
     {(connected || !session) && <header className="topbar">
       <div className="brand"><Logo /><span>Stub</span></div>
       {connected && <nav className="tabs" aria-label="Sections">
-        {TABS.map(([id, label]) => <a key={id} href={`#${id}`} className={route === id ? 'on' : ''} aria-current={route === id ? 'page' : undefined}>{label}</a>)}
+        {TABS.map(([id, label]) => <a key={id} href={`#${id}`} className={`${route === id ? 'on' : ''} ${id === 'settings' ? 'gear' : ''}`} aria-current={route === id ? 'page' : undefined}
+          aria-label={id === 'settings' ? label : undefined} title={id === 'settings' ? label : undefined}>{id === 'settings' ? <IconGear size={20} /> : label}</a>)}
       </nav>}
       {connected && <div className="status">
         <span className="status-text" title={last?.error || ''}>
@@ -152,6 +154,7 @@ function App() {
         : !connected && session ? <Connect session={session} onConnected={() => window.location.reload()} notify={notify} />
           : route === 'library' ? <Library notify={notify} syncVersion={syncVersion} />
             : route === 'doubles' ? <Doubles notify={notify} syncVersion={syncVersion} />
+            : route === 'sets' ? <Sets notify={notify} syncVersion={syncVersion} />
             : route === 'settings' ? <Settings notify={notify} session={session} syncVersion={syncVersion} onChange={() => setRevision(r => r + 1)} />
               : <Deck key={revision} notify={notify} onApplied={() => setRevision(r => r + 1)} onSync={runSync} syncing={syncing} overview={overview} />}
     </main>

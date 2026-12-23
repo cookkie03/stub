@@ -171,7 +171,7 @@ test('F16: before the first sync, and while listening, the empty deck says what 
 })
 
 test('F19, F20: one logo on Connect, a title and a heading per page', async ({ page }) => {
-  for (const [hash, name] of [['library', 'Library'], ['doubles', 'Doubles'], ['settings', 'Settings']]) {
+  for (const [hash, name] of [['library', 'Library'], ['sets', 'Sets'], ['doubles', 'Doubles'], ['settings', 'Settings']]) {
     await page.goto(`/#${hash}`)
     await expect(page.getByRole('heading', { level: 1, name, exact: true })).toHaveCount(1)
     await expect(page).toHaveTitle(`${name} · Stub`)

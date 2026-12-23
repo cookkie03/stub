@@ -220,6 +220,8 @@ def test_a_sentence_that_cannot_be_read_says_so(world, reader, monkeypatch):
     monkeypatch.setattr(sets_text, "read", broken)
     sets_text._run("x y")
     assert sets_text.status("x y") == "failed"
+    ask = {"text": "x y", "start": False}                          # waiting for the answer must not start it over
+    assert world.client.post("/api/sets/sentence", json=ask).json()["status"] == "failed"
     monkeypatch.setattr(sets_text, "available", lambda: False)
     monkeypatch.setattr(sets_text, "_state", {})
     assert world.client.post("/api/sets/sentence", json={"text": "x y"}).json()["status"] == "unavailable"

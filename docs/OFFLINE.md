@@ -14,6 +14,8 @@ phone has signal but cannot reach the server", for example outside the private n
 | Shuffle, history, reopening an old decision, "Why?" | No | They ask the server |
 | Library: list, filters, track detail | As last read | Only lists and tracks already opened; the last 60 answers are kept |
 | Settings | Read only, as last read | Playlists, Deck and Tags. Changes are refused and shown as not saved |
+| Sets: those already opened | As last read | The list, and each version seen |
+| Sets: building, editing, rating, creating the playlist | No, and never queued | The buttons are off and the bar says why |
 | Doubles | No | It plans removals on Spotify, so it always works on fresh data |
 | Apply, sync | No, and never queued | They say so. Coming back online never starts them |
 | Cover artwork | Sometimes | Only what the browser still has; a card without cover shows its placeholder |

@@ -256,7 +256,7 @@ A sunlit paper-and-ink base with a wheel of saturated wristband hues that carry 
 ### Tertiary
 - **Error Red**: errors only: the error toast, danger-button text, the failed sync dot. Error banners tint it (#FCECEA ground, #E7A39D border, #7A1610 text).
 - **Applied Green**: the "synced / applied" status dots: the idle sync dot and the dot of a finished job in the Settings ledger. Nothing else.
-- **Data Ink** (a cool blue-grey ink, `--data`): reserved for data values; it is deliberately not a wheel hue. No shipped surface uses it today: Library and Settings tag chips are neutral chips.
+- **Data Ink** (a cool blue-grey ink, `--data`): reserved for data values; it is deliberately not a wheel hue. Only the dashed line of the shape asked for, in Sets, uses it: Library and Settings tag chips are neutral chips.
 
 ### Neutral
 - **Tyvek**: the page ground, the sheet panel, the theme-color and PWA background; also the text on ink.
@@ -387,6 +387,15 @@ The approved count as a 28px Numeral beside a pile of ink stubs (36×46px, top p
 
 ### Wrist Row and Claim Ticket (signature)
 In the Target sheet each Target is a 64px solid band of its hue with 16px corners: name condensed at 20px, a meta line at 12.5px, fit % as a 24px Numeral, and a white keycap on desktop. On the counter sheet the same hues become claim tickets (12px corners, left-edge notch) showing each Target's count before a single CTA that writes to Spotify.
+
+### Sets
+- **Strip:** the set is one strip of white tickets, 64px each, still attached along a 2px dashed perforation, with 12px corners only at its ends. A rough join tears it: the strip ends, the reason stands in ink on the counter with "Fix", and a new strip starts. Never red: a jump can be on purpose.
+- **Ticket:** number, 44px artwork, title over artist, BPM over key as numerals, and a two-line grip. A pinned track wears its number in an ink disc. The whole ticket opens its sheet; only the grip drags, and arrow keys on it do the same.
+- **Graph:** estimated intensity as plain Line Strong bars, ink when pinned, with the requested shape as a dashed Data Ink line, and a legend under it. Always labelled "estimated".
+- **Shape cards:** five white cards with a small curve each, ink-filled when chosen.
+- **Dock:** the next step on a bar at the bottom, always in view: what fits or what is pinned on the left, one ink CTA on the right.
+- **Create and report:** one 640px column. The full order is shown before the only button that writes to Spotify.
+- From 1000px the brief (420px) and the set sit side by side; on the phone they are two steps.
 
 ### Doubles
 Every copy of a track is a ticket in its Target's hue, and the stub at its end is the switch: "Stays", or torn off, tilted 4° and ink, "Leaves". Never red: a copy leaving is not an error. Locked stubs say why (Last copy, Protected, Read-only). Sets of playlists are rows of wristbands; from 1000px they sit beside their tracks.

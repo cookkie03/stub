@@ -15,7 +15,8 @@ const NO_REPLY = 'Stub can’t be reached: check your connection.'
 
 // Answers kept on the device, for reading without a connection (D061). Everything else needs the server.
 const KEPT = [/^\/api\/(session|overview|playlists|targets|preferences|vocabulary|reviews)$/, /^\/api\/proposals\/apply\/preview$/,
-  /^\/api\/proposals\?(?!.*(sort=shuffle|limit=1(&|$)))/, /^\/api\/tracks(\?|\/[^/]+(\/classification)?$)/, /^\/api\/library\/facets\//]
+  /^\/api\/proposals\?(?!.*(sort=shuffle|limit=1(&|$)))/, /^\/api\/tracks(\?|\/[^/]+(\/classification)?$)/, /^\/api\/library\/facets\//,
+  /^\/api\/sets(\/(\d+(\?version=\d+)?|options))?$/]
 
 /** `live`: only what the server says now will do, as before writing to Spotify. A kept answer carries `saved_at`. */
 export function api(path, { live, ...options } = {}) {

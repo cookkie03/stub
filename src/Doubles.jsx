@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from './api.js'
 import { hueMap, NO_HUE } from './deck/hues.js'
 import Sheet from './deck/Sheet.jsx'
-import { prepareSnippet } from './deck/useSnippet.js'
 import DoublesReview, { Report, plural } from './DoublesReview.jsx'
 import { IconCheck, IconChevron, IconHeadphones, IconLeave, IconLock, IconSliders } from './icons.jsx'
+import { useListen } from './useListen.js'
 import { useMedia } from './useMedia.js'
 import './doubles.css'
 
@@ -297,26 +297,4 @@ function History({ busy, onRestore }) {
       : <ul className="ledger">{runs.map(r => <li key={r.id}><div><b>{plural(r.tally.done, 'copy', 'copies')} {r.kind === 'restore' ? 'put back' : 'removed'}</b>
         <p>{fmt.ago(r.created_at)}{r.tally.skipped ? `, ${r.tally.skipped} skipped` : ''}{r.status === 'completed' ? '' : `, ${r.status}`}</p></div>
         {r.can_restore && <button type="button" className="btn" disabled={busy} onClick={() => onRestore(r.id)}>Put back</button>}</li>)}</ul>}</div>
-}
-
-/** One 30 s snippet at a time, streamed like the Deck's and never stored. */
-function useListen(notify) {
-  const [playing, setPlaying] = useState(null)
-  const audio = useRef(null)
-  useEffect(() => () => { audio.current?.pause(); audio.current = null }, [])
-  const toggle = useCallback((id, trackId) => {
-    audio.current?.pause()
-    if (playing === id) { setPlaying(null); return }
-    prepareSnippet(trackId)
-    const a = new Audio(`/api/tracks/${encodeURIComponent(trackId)}/snippet`)
-    audio.current = a
-    a.onended = () => setPlaying(p => (p === id ? null : p))
-    setPlaying(id)
-    a.play().catch(() => {
-      if (audio.current !== a || a.paused === false) return
-      setPlaying(p => (p === id ? null : p))
-      if (a.error) notify('No snippet for this track yet', 'error')
-    })
-  }, [playing, notify])
-  return [playing, toggle]
 }

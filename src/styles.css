@@ -71,6 +71,7 @@ a { color: inherit; text-underline-offset: 3px; }
   color: var(--muted); font-weight: 600; transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 .tabs a.on { color: var(--bg); background: var(--text); }
+.tabs a.gear { justify-content: center; width: 44px; padding: 0; flex: none; }
 @media (hover: hover) and (pointer: fine) { .tabs a:not(.on):hover { color: var(--text); background: var(--raise); } }
 .status { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
 .sync {
@@ -177,4 +178,11 @@ kbd {
   .brand span, .status .long, .status > span + span { display: none; }
   .status { gap: 10px; white-space: nowrap; flex: none; }
   .tabs a { padding: 0 8px; }
+  .tabs a.gear { width: 40px; }
 }
+@media (max-width: 375px) {  /* the five sections and Sync fit without scrolling the bar */
+  .brand { display: none; }
+  .topbar { gap: 0; padding: 4px 6px; justify-content: space-between; }
+  .tabs { gap: 0; }
+}
+@media (max-width: 345px) { .tabs a { padding: 0 6px; font-size: 13px; } .tabs a.gear { width: 36px; } }
