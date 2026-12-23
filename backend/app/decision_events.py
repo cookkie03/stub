@@ -72,7 +72,7 @@ def _entry(db: sqlite3.Connection, r: sqlite3.Row) -> dict:
             "ignored": bool(r["ignored"]), "removal": r["removal"], "reject_scope": r["reject_scope"],
             "apply_note": r["apply_note"], "source": "Liked Songs" if r["source_kind"] == "liked" else r["source_name"],
             "target": r["target_name"], "source_playlist_id": r["source_playlist_id"], "target_playlist_id": r["target_playlist_id"],
-            "events": [{**dict(e), "detail": json.loads(e["detail"]), "by_user": e["origin"] in USER_ORIGINS} for e in trail]}
+            "events": [{**dict(e), "detail": {k: v for k, v in json.loads(e["detail"]).items() if k != "op"}, "by_user": e["origin"] in USER_ORIGINS} for e in trail]}
 
 
 def locked(status: str, removal: str | None) -> bool:

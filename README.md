@@ -102,6 +102,7 @@ and `scripts/verify-golive.sh` on the server. To refresh the README screenshots:
 - `docs/ARCHITECTURE.md`: topology, data flow and the three pipelines.
 - `docs/AUTH.md`: Spotify PKCE authentication, web and headless.
 - `docs/SCHEMA.md`: the SQLite schema.
+- `docs/OFFLINE.md`: what works without a connection, and how waiting decisions are sent.
 - `docs/MCP.md`: connecting Claude Code and other agents.
 - `docs/DECISIONS.md`: architecture decision record.
 - `docs/AUDIO_MODELS_STUDY.md`: the audio model study (Essentia, CLAP, MERT, PENN).

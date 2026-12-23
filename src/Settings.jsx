@@ -7,6 +7,9 @@ import { Logo } from './Logo.jsx'
 import { useMedia } from './useMedia.js'
 import { ListTools, useListView } from './ListTools.jsx'
 import { PlaylistCover } from './PlaylistCover.jsx'
+import { flush, look } from './offline/outbox.js'
+import { decisions } from './offline/overlay.js'
+import { wipe } from './offline/store.js'
 
 const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archive']]
 const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom']
@@ -512,7 +515,12 @@ function Jobs() {
 
 export default function Settings({ notify, session, onChange, syncVersion }) {
   async function logout() {
-    await api('/auth/logout', { method: 'POST' }).catch(() => null)
+    await flush()
+    const left = await look()
+    const n = decisions(left.waiting).length + left.refused.length
+    if (n && !window.confirm(`${n === 1 ? '1 decision was' : `${n} decisions were`} not saved yet. Log out and lose ${n === 1 ? 'it' : 'them'}?`)) return
+    try { await api('/auth/logout', { method: 'POST' }) } catch (err) { notify(`Still logged in. ${err.message}`, 'error'); return }
+    await wipe().catch(() => {})
     window.location.reload()
   }
   const [tab, setTab] = useState(() => {
