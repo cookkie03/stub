@@ -108,6 +108,8 @@
 .band-label svg { flex: none; }
 .band-label b { font-size: 24px; line-height: 1.05; font-weight: 800; font-stretch: 78%; letter-spacing: -0.01em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.band-text { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.band-text small { font-size: 12.5px; line-height: 1.2; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .band-fit { font-size: 26px; line-height: 1; }
 .void {
   position: absolute; right: 18px; top: 50%; translate: 0 -50%; rotate: -8deg; padding: 2px 10px;
@@ -198,7 +200,8 @@ dialog.sheet::backdrop { background: transparent; }
   align-items: center; column-gap: 12px; min-height: 64px; padding: 10px 16px; border: 0; border-radius: 16px;
   background: var(--hue); color: var(--hue-ink); text-align: left; transition: transform 140ms var(--ease-out);
 }
-.wrist:active { transform: scale(0.98); }
+.wrist:disabled { cursor: default; opacity: 0.55; }
+.wrist:active:not(:disabled) { transform: scale(0.98); }
 .wrist-name { grid-area: name; font-size: 20px; font-weight: 800; font-stretch: 80%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wrist-cover { grid-area: cover; display: grid; margin-right: 2px; }
 .wrist-cover .cover { background: rgba(255, 255, 255, 0.28); color: var(--hue-ink); box-shadow: none; }
@@ -237,6 +240,7 @@ dialog.sheet::backdrop { background: transparent; }
 .ci-text b { font-size: 14px; }
 .ci-text span { font-size: 12.5px; color: var(--muted); }
 .claim-items .from { flex: none; max-width: 62%; }
+.sheet-body > .apply-note { margin: 14px 0 0; font-size: 14px; font-weight: 600; }
 .tally { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
 .tally dt { font-size: 12px; color: var(--muted); font-stretch: 100%; font-weight: 600; }
 .tally dd { margin: 0; font-size: 28px; }
