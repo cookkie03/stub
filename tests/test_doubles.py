@@ -377,3 +377,14 @@ def test_doubles_never_touch_decisions_or_proposals(logged_in, fake, database):
 
 def test_module_exposes_the_documented_levels():
     assert set(doubles.WHY) == {"id", "recording", "looks_alike"}
+
+
+def test_one_rule_for_a_whole_set_skips_what_only_looks_alike(logged_in, fake):
+    ids = build(fake, logged_in, {"a": [song("s1"), song("s2", name="Two"), song("s3", name="Three", isrc="Q")],
+                                  "b": [song("s1"), song("s2", name="Two"), song("s3b", name="Three", isrc="R", duration_ms=201_000)]})
+    key = logged_in.get("/api/doubles/sets?view=across").json()["sets"][0]["key"]
+    done = logged_in.put("/api/doubles/rule", json={"view": "across", "set": key, "keep_in": ids["a"]}).json()
+    assert done["decided"] == 2
+    totals = logged_in.get("/api/doubles/sets?view=across").json()
+    assert totals["pending"] == {"copies": 2, "playlists": 1}
+    assert logged_in.put("/api/doubles/rule", json={"set": key}).status_code == 422
