@@ -1,4 +1,4 @@
-"""Library API: overview, playlists and roles, sync, proposals, apply, tracks browser, vocabulary."""
+"""Library API: overview, playlists and roles, sync, tracks browser, vocabulary."""
 from __future__ import annotations
 
 import json
@@ -8,8 +8,6 @@ import numpy as np
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from .. import apply as apply_mod
-from .. import prefs
 from .. import proposals as proposals_mod
 from .. import sync as sync_mod
 from ..db import now
@@ -27,16 +25,6 @@ class PlaylistPatch(BaseModel):
     origin: Literal["mine", "spotify", "others"] | None = None
 
 
-class ProposalPatch(BaseModel):
-    status: Literal["pending", "approved", "rejected"] | None = None
-    target_playlist_id: int | None = None
-    keep_in_source: bool | None = None  # explicit null clears the override (D042)
-
-
-class ApplyDefault(BaseModel):
-    move: bool
-
-
 class VocabularyItem(BaseModel):
     tag_name: str
     category: str = "custom"
@@ -44,7 +32,7 @@ class VocabularyItem(BaseModel):
     enabled: bool = True
 
 
-def _track_row(row) -> dict:
+def track_row(row) -> dict:
     data = dict(row)
     if isinstance(data.get("artists_json"), str):  # keep the display string in "artists"
         data["artist_list"] = json.loads(data.pop("artists_json") or "[]")
@@ -76,7 +64,8 @@ def playlists(request: Request) -> dict:
             """SELECT p.id, p.spotify_id, p.kind, p.name, p.owner_id, p.owner_name, p.is_owned, p.collaborative, p.role, p.role_source,
                       p.origin, p.origin_source, p.contributors, p.image_url,
                       p.remove_after_move, p.profile_override, p.item_total, p.removed_remotely_at,
-                      (SELECT COUNT(*) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending,
+                      (SELECT COUNT(DISTINCT q.track_id) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending,
+                      (SELECT COUNT(*) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending_cards,
                       (SELECT COUNT(*) FROM proposals q WHERE q.target_playlist_id=p.id AND q.status IN ('pending','approved')) AS incoming
                FROM playlists p WHERE p.spotify_user_id=? ORDER BY p.role, p.kind DESC, p.name COLLATE NOCASE""",
             (uid,)).fetchall()
@@ -145,200 +134,6 @@ def sync(request: Request) -> dict:
         lock.release()
 
 
-PROPOSAL_SELECT = """
-SELECT q.id, q.track_id, q.source_playlist_id, q.target_playlist_id, q.confidence, q.match_reasons, q.alternatives,
-       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note, q.keep_in_source,
-       t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
-       t.ytdlp_video_id IS NOT NULL AS has_snippet,
-       f.bpm, f.camelot_key, f.musical_key, f.scale, f.loudness_lufs, f.danceability, f.instrumentalness,
-       r.status AS analysis_status,
-       (SELECT json_group_array(json_object('tag', tag_name, 'confidence', confidence, 'category', category))
-          FROM (SELECT tag_name, category, MAX(confidence) confidence FROM track_tags g WHERE g.track_id = q.track_id
-                GROUP BY tag_name ORDER BY confidence DESC LIMIT 8)) AS tags_json
-FROM proposals q JOIN tracks t ON t.id = q.track_id
-LEFT JOIN track_audio_features f ON f.track_id = q.track_id
-LEFT JOIN audio_analysis_runs r ON r.track_id = q.track_id
-"""
-
-
-PROPOSAL_SORTS = {"confidence": ("q.confidence", "desc"), "title": ("t.title COLLATE NOCASE", "asc"),
-                  "artists": ("t.artists COLLATE NOCASE", "asc"), "bpm": ("f.bpm", "asc"), "camelot": ("f.camelot_key", "asc"),
-                  "added": ("q.created_at", "desc"),
-                  "target": ("(SELECT name FROM playlists WHERE id=q.target_playlist_id) COLLATE NOCASE", "asc")}
-
-
-@router.get("/proposals")
-def list_proposals(request: Request, status: str = "pending", source: int | None = None, q: str = "",
-                   target: int | None = None, min_confidence: int | None = Query(None, ge=0, le=100),
-                   sort: str = "confidence", dir: str | None = None, limit: int = Query(200, le=1000),
-                   recent: str = Query("", max_length=4000)) -> dict:
-    uid = active_user_id(request)
-    where, params = ["q.spotify_user_id=?"], [uid]
-    if status != "all":
-        where.append("q.status IN ({})".format(",".join("?" * len(status.split(",")))))
-        params += status.split(",")
-    if source is not None:
-        where.append("q.source_playlist_id=?")
-        params.append(source)
-    if q:
-        where.append("(t.title LIKE ? OR t.artists LIKE ? OR t.album_name LIKE ?)")
-        params += [f"%{q}%"] * 3
-    if target is not None:
-        where.append("q.target_playlist_id=?")
-        params.append(target)
-    if min_confidence is not None:
-        where.append("q.confidence >= ?")
-        params.append(min_confidence)
-    expr, default = PROPOSAL_SORTS.get(sort, PROPOSAL_SORTS["confidence"])
-    direction = "DESC" if (dir or default) == "desc" else "ASC"
-    if sort == "shuffle":
-        # Shuffle (#11): a weighted draw, not a plain shuffle. A strong match still tends to come up early,
-        # but the order differs every time, so the pool is explored rather than replayed.
-        expr, direction = "q.confidence * (0.4 + 0.6 * (abs(random()) / 9223372036854775807.0))", "DESC"
-    # Tracks the deck just showed go behind everything else (never dropped: a small pool must still be reachable).
-    shown = [t for t in recent.split(",") if t][:200]
-    lead = f"CASE WHEN q.track_id IN ({','.join('?' * len(shown))}) THEN 1 ELSE 0 END, " if shown else ""
-    clause = " WHERE " + " AND ".join(where)
-    sql = PROPOSAL_SELECT + clause + f" ORDER BY {lead}{expr} {direction} NULLS LAST, q.id LIMIT ?"
-    with db_of(request).session() as db:
-        total = db.execute("SELECT COUNT(DISTINCT q.track_id) FROM proposals q JOIN tracks t ON t.id = q.track_id" + clause,
-                           params).fetchone()[0]
-        rows = db.execute(sql, (*params, *shown, limit)).fetchall()
-        # One card per track (D042): a track waiting in several Inboxes shows once, naming them all.
-        seen: set[str] = set()
-        cards = []
-        for r in rows:
-            if r["track_id"] not in seen:
-                seen.add(r["track_id"])
-                cards.append(_track_row(r))
-        siblings = _sources(db, uid, [c["track_id"] for c in cards], [c["status"] for c in cards], preferred_source_id=source)
-    for card in cards:
-        card["sources"] = siblings.get(card["track_id"], [])
-    return {"total": total, "proposals": cards}
-
-
-def _sources(db, uid: str, track_ids: list[str], statuses: list[str], preferred_source_id: int | None = None) -> dict[str, list[dict]]:
-    """Every open proposal for these tracks, with whether applying it moves the track out of its Inbox."""
-    out: dict[str, list[dict]] = {}
-    if not track_ids:
-        return out
-    wanted = sorted(set(statuses) - {"applied"}) or ["pending"]
-    for start in range(0, len(track_ids), 500):
-        chunk = track_ids[start:start + 500]
-        rows = db.execute(
-            f"""SELECT q.id, q.track_id, q.keep_in_source, p.id AS playlist_id, p.name, p.kind, p.is_owned, p.remove_after_move
-                FROM proposals q JOIN playlists p ON p.id = q.source_playlist_id
-                WHERE q.spotify_user_id=? AND q.track_id IN ({",".join("?" * len(chunk))})
-                  AND q.status IN ({",".join("?" * len(wanted))})
-                ORDER BY CASE WHEN p.id=? THEN 0 ELSE 1 END, q.id""",
-            (uid, *chunk, *wanted, preferred_source_id if preferred_source_id is not None else -1)).fetchall()
-        for r in rows:
-            out.setdefault(r["track_id"], []).append({
-                "proposal_id": r["id"], "playlist_id": r["playlist_id"],
-                "name": "Liked Songs" if r["kind"] == "liked" else r["name"],
-                "editable": prefs.editable_source(r), "moves": prefs.moves(r["keep_in_source"], r),
-                "keep_in_source": None if r["keep_in_source"] is None else bool(r["keep_in_source"])})
-    return out
-
-
-@router.patch("/proposals/{proposal_id}")
-def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request) -> dict:
-    uid = active_user_id(request)
-    with db_of(request).session() as db:
-        row = db.execute("SELECT * FROM proposals WHERE id=? AND spotify_user_id=?", (proposal_id, uid)).fetchone()
-        if not row:
-            raise HTTPException(404, "Proposal not found")
-        if row["status"] == "applied":
-            raise HTTPException(409, "Proposal already applied on Spotify")
-        target = body.target_playlist_id if body.target_playlist_id is not None else row["target_playlist_id"]
-        if body.target_playlist_id is not None:
-            ok = db.execute("SELECT 1 FROM playlists WHERE id=? AND spotify_user_id=? AND role='target'", (target, uid)).fetchone()
-            if not ok:
-                raise HTTPException(422, "The destination must be a Target playlist")
-            db.execute("UPDATE proposals SET target_playlist_id=?, updated_at=? WHERE id=?", (target, now(), proposal_id))
-        # The same track in other Inboxes follows the decision (D042): one card, one choice.
-        twins = [r["id"] for r in db.execute(
-            "SELECT id FROM proposals WHERE spotify_user_id=? AND track_id=? AND status != 'applied'", (uid, row["track_id"]))]
-        marks = ",".join("?" * len(twins))
-        if body.target_playlist_id is not None:
-            db.execute(f"UPDATE proposals SET target_playlist_id=?, updated_at=? WHERE id IN ({marks})", (target, now(), *twins))
-        if "keep_in_source" in body.model_fields_set:
-            keep = None if body.keep_in_source is None else int(body.keep_in_source)
-            db.execute(f"UPDATE proposals SET keep_in_source=?, updated_at=? WHERE id IN ({marks})", (keep, now(), *twins))
-        if body.status:
-            if body.status == "approved" and not target:
-                raise HTTPException(422, "Pick a Target playlist before approving")
-            db.execute(f"UPDATE proposals SET status=?, decided_at=?, updated_at=? WHERE id IN ({marks})",
-                       (body.status, now() if body.status != "pending" else None, now(), *twins))
-            if body.status == "pending":
-                db.execute("DELETE FROM decisions WHERE spotify_user_id=? AND track_id=? AND target_playlist_id=?",
-                           (uid, row["track_id"], target))
-            elif target:
-                db.execute(
-                    """INSERT INTO decisions(spotify_user_id, track_id, target_playlist_id, decision, decided_at) VALUES (?, ?, ?, ?, ?)
-                       ON CONFLICT(spotify_user_id, track_id, target_playlist_id) DO UPDATE SET decision=excluded.decision,
-                         decided_at=excluded.decided_at""", (uid, row["track_id"], target, body.status, now()))
-    return {"ok": True}
-
-
-@router.get("/proposals/apply/preview")
-def apply_preview(request: Request) -> dict:
-    """Approved tracks by Target, one entry per track with every Inbox it leaves or stays in."""
-    uid = active_user_id(request)
-    with db_of(request).session() as db:
-        rows = db.execute(
-            """SELECT q.id, q.track_id, q.target_playlist_id AS target_id, t.name AS target, tr.title, tr.artists
-               FROM proposals q JOIN playlists t ON t.id=q.target_playlist_id JOIN tracks tr ON tr.id=q.track_id
-               WHERE q.spotify_user_id=? AND q.status='approved' ORDER BY t.name, q.id""", (uid,)).fetchall()
-        sources = _sources(db, uid, list({r["track_id"] for r in rows}), ["approved"])
-    groups: dict[int, dict] = {}
-    seen: set[tuple] = set()
-    for r in rows:
-        if (r["target_id"], r["track_id"]) in seen:
-            continue
-        seen.add((r["target_id"], r["track_id"]))
-        group = groups.setdefault(r["target_id"], {"target_id": r["target_id"], "target": r["target"], "items": []})
-        group["items"].append({"proposal_id": r["id"], "track_id": r["track_id"], "title": r["title"], "artists": r["artists"],
-                               "sources": sources.get(r["track_id"], [])})
-    out = []
-    for g in groups.values():
-        g["tracks"] = len(g["items"])
-        g["removals"] = sum(1 for i in g["items"] if any(s["moves"] for s in i["sources"]))
-        out.append(g)
-    return {"groups": out, "total": sum(g["tracks"] for g in out)}
-
-
-@router.get("/preferences")
-def preferences(request: Request) -> dict:
-    active_user_id(request)
-    with db_of(request).session() as db:
-        return {"move_by_default": prefs.move_by_default(db)}
-
-
-@router.put("/preferences/apply")
-def set_apply_default(body: ApplyDefault, request: Request) -> dict:
-    """Move or copy for every Inbox Stub can edit, now and for the ones a sync finds later (D042).
-    A playlist's own switch and a track's override still change it afterwards."""
-    uid = active_user_id(request)
-    with db_of(request).session() as db:
-        prefs.put(db, prefs.MOVE_BY_DEFAULT, "1" if body.move else "0")
-        changed = db.execute("""UPDATE playlists SET remove_after_move=?, updated_at=? WHERE spotify_user_id=? AND role='intake'
-                                AND (is_owned=1 OR kind='liked')""", (int(body.move), now(), uid)).rowcount
-    return {"move_by_default": body.move, "playlists": changed}
-
-
-@router.post("/proposals/apply")
-def apply(request: Request) -> dict:
-    uid = active_user_id(request)
-    lock = request.app.state.jobs.lock(f"apply:{uid}")
-    if not lock.acquire(blocking=False):
-        raise HTTPException(409, "An apply is already running")
-    try:
-        return apply_mod.apply_approved(db_of(request), client_of(request, uid), uid)
-    finally:
-        lock.release()
-
-
 @router.get("/conflicts")
 def conflicts(request: Request, limit: int = 100) -> dict:
     uid = active_user_id(request)
@@ -372,7 +167,7 @@ def tracks(query: Annotated[TrackQuery, Query()], request: Request) -> dict:
                         GROUP BY tag_name ORDER BY MAX(confidence) DESC LIMIT 5)) AS tags_json
                 {BASE} WHERE t.id IN ({','.join('?' * len(page))})""", (uid, uid, uid, uid, *page)).fetchall()
     by_id = {r["id"]: r for r in rows}
-    return {"total": total, "tracks": [_track_row(by_id[i]) for i in page]}
+    return {"total": total, "tracks": [track_row(by_id[i]) for i in page]}
 
 
 @router.get("/tracks/{track_id}")
@@ -396,7 +191,7 @@ def track_detail(track_id: str, request: Request) -> dict:
             """SELECT DISTINCT p.id, p.name, p.role FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id
                WHERE i.track_id=? AND p.spotify_user_id=?""", (track_id, uid))]
         similar = _similar(db, track_id, uid)
-    return {"track": _track_row(track), "tags": tags, "playlists": playlists, "similar": similar}
+    return {"track": track_row(track), "tags": tags, "playlists": playlists, "similar": similar}
 
 
 def _similar(db, track_id: str, uid: str, k: int = 8) -> list[dict]:

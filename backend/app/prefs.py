@@ -1,4 +1,4 @@
-"""Small settings changed from the UI, kept in ``app_config`` (D040, D042)."""
+"""Small settings changed from the UI, kept in ``app_config`` (D040, D042, D053)."""
 from __future__ import annotations
 
 import sqlite3
@@ -6,6 +6,9 @@ import sqlite3
 from .db import now
 
 MOVE_BY_DEFAULT = "move_by_default"
+CHOICES = "choices_per_track"
+DEFAULT_CHOICES = 3
+MAX_CHOICES = 5
 
 
 def get(db: sqlite3.Connection, key: str, default: str) -> str:
@@ -24,13 +27,27 @@ def move_by_default(db: sqlite3.Connection) -> bool:
     return get(db, MOVE_BY_DEFAULT, "1") == "1"
 
 
+def choices_per_track(db: sqlite3.Connection) -> int:
+    """How many Targets, best first, each track is proposed for (D053)."""
+    return min(MAX_CHOICES, max(1, int(get(db, CHOICES, str(DEFAULT_CHOICES)))))
+
+
 def editable_source(playlist) -> bool:
     """Spotify lets Stub remove from Liked Songs and from playlists you own; nothing else (D017)."""
     return playlist["kind"] == "liked" or bool(playlist["is_owned"])
 
 
 def moves(keep_in_source, playlist) -> bool:
-    """Effective move for one proposal: the track's override wins, else the Inbox's switch."""
-    if not editable_source(playlist):
+    """Whether one proposal, on its own, takes the track out of its source: its override wins, else the Inbox's switch."""
+    return leaves([keep_in_source], playlist)
+
+
+def leaves(overrides: list, playlist) -> bool:
+    """Whether a track leaves a source, given the overrides of every proposal that lands it from there.
+
+    There is one copy of the track in the source, so approvals can disagree: an explicit "keep" wins, since it is the
+    choice that loses nothing, then an explicit "move", then the Inbox's switch.
+    """
+    if not editable_source(playlist) or 1 in overrides:
         return False
-    return bool(playlist["remove_after_move"]) if keep_in_source is None else not keep_in_source
+    return 0 in overrides or bool(playlist["remove_after_move"])
