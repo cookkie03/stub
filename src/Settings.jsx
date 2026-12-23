@@ -206,7 +206,7 @@ function ApplyDefault({ notify, onSaved, move, setMove, rows }) {
 }
 
 function Playlists({ notify, onChange, syncVersion }) {
-  const [rows, setRows] = useState(null)
+  const [rows, setRows] = useState(/** @type {import('./answers').Playlist[]} */ (null))
   const [failure, setFailure] = useState(null)
   const list = useListView('settings.playlists', rows, { sorts: PLAYLIST_SORTS, defaultSort: 'review', filters: PLAYLIST_FILTERS,
     text: p => `${plName(p)} ${people(p)}` })

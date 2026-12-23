@@ -73,7 +73,7 @@ the new changelog in the app until the user dismisses that release in their brow
 
 ```bash
 uv venv .venv -p 3.12 && uv pip install --python .venv/bin/python -r backend/requirements-dev.txt
-npm ci && npm run build
+npm ci && npm run typecheck && npm run build
 .venv/bin/python -m pytest --cov              # backend, in-process Spotify fake
 npx playwright test                           # e2e against the fake (backend/scripts/e2e_server.py)
 # real audio pipeline (optional): separate venv

@@ -14,6 +14,7 @@ from .. import taxonomy
 from ..db import now
 from ..matching import EMBEDDING_MODEL
 from ..track_query import ADDED_AT, BASE, CURATION, TrackQuery, order_by
+from . import contract
 from .deps import active_user_id, client_of, db_of
 
 router = APIRouter(prefix="/api")
@@ -57,7 +58,7 @@ def overview(request: Request) -> dict:
     return {"last_sync": dict(last) if last else None, "audio_queue": queue, "proposals": counts, "tracks": tracks}
 
 
-@router.get("/playlists")
+@router.get("/playlists", response_model=contract.Playlists, response_model_exclude_unset=True)
 def playlists(request: Request) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
@@ -145,7 +146,7 @@ def conflicts(request: Request, limit: int = 100) -> dict:
     return {"conflicts": [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]}
 
 
-@router.get("/tracks")
+@router.get("/tracks", response_model=contract.TrackPage, response_model_exclude_unset=True)
 def tracks(query: Annotated[TrackQuery, Query()], request: Request) -> dict:
     uid = active_user_id(request)
     where, params = query.where(uid)
@@ -171,7 +172,7 @@ def tracks(query: Annotated[TrackQuery, Query()], request: Request) -> dict:
     return {"total": total, "tracks": [track_row(by_id[i]) for i in page]}
 
 
-@router.get("/tracks/{track_id}")
+@router.get("/tracks/{track_id}", response_model=contract.TrackDetail, response_model_exclude_unset=True)
 def track_detail(track_id: str, request: Request) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
@@ -245,7 +246,7 @@ def jobs(request: Request) -> dict:
     return {"syncs": syncs, "audio": audio, "scheduler": request.app.state.jobs.describe()}
 
 
-@router.get("/targets")
+@router.get("/targets", response_model=contract.Targets, response_model_exclude_unset=True)
 def targets(request: Request) -> dict:
     """Target profiles summarised for the board's coherence indicators (D023)."""
     from ..matching import Engine

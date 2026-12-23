@@ -92,7 +92,7 @@ npm run dev:api   # FastAPI on 127.0.0.1:8000
 npm run dev       # Vite on 127.0.0.1
 ```
 
-Tests: `.venv/bin/python -m pytest`, `npx playwright test` (against a fake Spotify),
+After changing `backend/app/api/contract.py`, run `npm run types`. Tests: `npm run typecheck`, `.venv/bin/python -m pytest`, `npx playwright test` (against a fake Spotify),
 and `scripts/verify-golive.sh` on the server. To refresh the README screenshots:
 `npm run build && node scripts/screenshots.mjs`.
 

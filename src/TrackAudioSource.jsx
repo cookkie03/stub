@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, fmt } from './api.js'
 
+/** @param {{ track: import('./answers').TrackDetail['track'], onChange: () => void }} props */
 export default function TrackAudioSource({ track, onChange }) {
   const [editing, setEditing] = useState(false)
   const [link, setLink] = useState('')
