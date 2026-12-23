@@ -283,9 +283,10 @@ class FakeSpotify:
                     uris = payload.get("uris", [])
                     if len(uris) > 100:
                         self._raise(request, 400, {"error": {"status": 400, "message": "Too many ids"}})
+                    known = {e["track"]["id"]: e["track"] for e in [*self.saved, *(i for p in self.playlists.values() for i in p.items)]}
                     for uri in uris:
                         track_id = uri.rsplit(":", 1)[-1]
-                        playlist.items.append({"added_at": self.tick(), "track": make_track(track_id)})
+                        playlist.items.append({"added_at": self.tick(), "track": known.get(track_id) or make_track(track_id)})
                     playlist.version += 1
                     self.writes.append((method, path, uris))
                     snapshot = playlist.snapshot_id

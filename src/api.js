@@ -26,6 +26,7 @@ export const fmt = {
   bpm: v => (v ? v.toFixed(1) : '—'),
   lufs: v => (v || v === 0 ? v.toFixed(1) : '—'),
   pct: v => (v || v === 0 ? `${Math.round(v)}%` : '—'),
+  fit: v => (v === undefined || v === null ? '' : v < 1 ? '<1%' : `${Math.round(v)}%`),  // a figure rounded to nothing is still a match
   duration: ms => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')}` : '—'),
   ago: iso => {
     if (!iso) return 'never'
