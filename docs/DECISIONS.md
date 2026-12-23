@@ -401,3 +401,57 @@ background without holding the write lock: 24 s for 7,200 synthetic memberships 
 **Profile strategies compared** in `docs/eval/membership-review.md`: learning a Target only from its undoubted members
 found a few more misplaced tracks but roughly doubled the wrong moves, so profiles keep using every member.
 **Migration 014** adds `proposals.kind` and the view. No existing row changes.
+
+## D060 — Agents use Stub through an MCP server inside the app
+
+**Context**: Claude Code and other agents should be able to search, decide and apply (#2) without a second set of rules and
+without a way around the reviewed apply (D004, D026).
+
+**Shape.** `backend/app/mcp_server.py` serves `/mcp` from the same process. Its tools call Stub's own HTTP API in process,
+so they are one more client next to the PWA: validation, decisions and errors stay where they were. The module only says
+who may connect, how the tools are described and which fields an agent sees.
+
+**The official Python SDK, not our own implementation.** Stub prefers the standard library, and a tools-only server looks
+small. But revision 2026-07-28 replaced the handshake and sessions with per-request metadata, and clients of both kinds are
+in use:
+
+| | SDK (`mcp` 2.4) | Our own |
+|---|---|---|
+| Protocol revisions | Both eras, kept up to date upstream | Two code paths to write, and to follow by hand |
+| Schemas and validation | From type hints, with the pydantic Stub already has | To write |
+| Cost | New packages, among them `httpx2`, `pyjwt` with `cryptography`, `jsonschema`, `opentelemetry-api`, `sse-starlette` | None |
+| Tests | The official client against the real endpoint | A client of ours would share our mistakes |
+
+The versions of FastAPI, Starlette and pydantic in use did not change. Reconsider if the SDK ever forces one of them.
+
+**Streamable HTTP, not stdio.** Stub is a running server, often on another machine than the agent. A stdio server would need
+a copy of the code or `docker exec` on every client, and a second process on the same database. HTTP reuses the loopback
+port, Tailscale Serve and the Host check already there. It keeps no sessions, so a restart loses nothing.
+
+**A bearer token, not OAuth, and not the network alone.** The UI trusts the tailnet, but an agent reads titles and names
+written by strangers and acts by itself, so it needs a door of its own that can be shut:
+- No token exists until the user creates one, so the endpoint is closed by default.
+- `full` and `read` are separate tokens. A `read` one reaches a server that does not have the other tools, so no tool has a
+  permission check to forget.
+- Tokens live in `0600` files next to the database, like the Spotify ones. They are read at each request: replacing or
+  revoking one counts at once. The command that creates one prints its path only.
+- OAuth would add an authorization server for one user on a private network.
+- `/mcp` is exempt from the CSRF header because it never reads the cookie. Requests with an `Origin` are refused.
+
+**Writing to Spotify takes two calls.** The preview returns a fingerprint of the plan: every addition with its source,
+Target and whether the track leaves, and every removal. The apply compares it with the plan it is about to run, the same
+object, and refuses if they differ. After an apply the plan is another one, so a token does not work twice.
+What Spotify changed in the meantime is still handled by the apply itself, which only ever skips.
+`apply_to_spotify` is marked destructive and as requiring the user, so Claude Code asks every time.
+
+**Local decisions are ordinary tools**: they can be reopened and nothing leaves Stub. They need the proposal's `revision`
+(D054) and are recorded with origin `agent`, which the history shows. Unknown arguments are refused, because a misspelt
+`keep_in_source` would otherwise move the track.
+
+**Long jobs**: clients give up on a silent answer after about a minute. A sync or apply still going after 45 seconds is left
+to finish and answers `running`; `get_status` has the outcome. It is kept in memory: after a restart the history and the
+last sync tell what happened.
+
+**Left out**: resources and prompts (the tools and the server's instructions cover the same ground, and clients support them
+unevenly), and accounts, the Spotify app, the vocabulary and audio sources, which are not curation.
+No migration.

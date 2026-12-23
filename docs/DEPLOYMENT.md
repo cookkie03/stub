@@ -66,7 +66,8 @@ the new changelog in the app until the user dismisses that release in their brow
 - Session cookie `HttpOnly`, `SameSite=Lax`, `Secure` when the public URL is HTTPS.
 - `TrustedHostMiddleware`: only the tailnet names and loopback (`CURATOR_ALLOWED_HOSTS`).
 - OAuth tokens only in SQLite (a `0600` file), never in logs. The `syncer` token is never reused (D020).
-- Writes to Spotify only through the apply of proposals approved in the UI (D004/D026), logged in `sync_conflicts_log`.
+- `/mcp` (agents, D060, `docs/MCP.md`): closed until a bearer token is created; it is exempt from the CSRF header and never reads the cookie.
+- Writes to Spotify only through the apply of approved proposals (D004/D026); an agent must confirm the exact plan it previewed, logged in `sync_conflicts_log`.
 
 ## Development
 
