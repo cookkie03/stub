@@ -500,12 +500,12 @@ purpose (#14). Spotify documents removal by track only: every copy of it in the 
   rejection that also removes) does not count as the one that stays, and copies in a decision not yet applied wait.
   When a track leaves a playlist altogether, its undecided cards and reviews from there go too. Decisions stay.
 
-## D059 — Keep Python and React, and type the contract between them (proposed)
+## D059 — Keep Python and React, and type the contract between them
 
-**Status**: proposed on 2026-12-23, waiting for the user's decision. Nothing has been migrated.
+**Status**: accepted by the user on 2026-12-23.
 **Context**: #23 asks whether Stub should converge on one language. The full study is in `docs/STACK_STUDY.md`. No API operation
 declares what it returns, so nothing checks what the frontend reads. The history shows no bug caused by it so far.
-**Proposed decision**:
+**Decision**:
 - The backend stays in Python and the frontend in React and JavaScript. No second backend runtime.
 - FastAPI routes declare their answers. Types for the frontend are generated from that and checked in CI through JSDoc.
 - It is done in four phases, each its own pull request with no change in behaviour. It can stop after the second.

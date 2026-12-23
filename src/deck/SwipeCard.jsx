@@ -11,6 +11,7 @@ const FLICK = 650          // px/s
 
 const clamp01 = v => Math.min(1, Math.max(0, v))
 
+/** @param {{ band: any, snapped?: boolean }} props */
 function BandText({ band, snapped }) {
   return <>
     <span className="band-label">{snapped ? <IconCheck size={22} /> : null}
@@ -43,6 +44,11 @@ const soundLabel = snippet => {
   return 'Sound on. Mute every card'
 }
 
+/**
+ * What a card shows. Only the top one is `interactive` and needs the handlers.
+ * @param {{ item: any, band: any, alternatives: any[], clip: any, voidOpacity?: any, upOpacity?: any, downOpacity?: any,
+ *   onListen?: any, onDetails?: any, onSendTo?: any, onMore?: any, onKeep?: any, snippet?: any, interactive?: boolean }} props
+ */
 export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacity, downOpacity,
   onListen, onDetails, onSendTo, onMore, onKeep, snippet, interactive = true }) {
   const live = snippet?.auto && snippet.status !== 'unavailable' && snippet.status !== 'off'
@@ -112,6 +118,7 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
       x.set(0)
       y.set(0)
       if (rest) {
+        /** @type {import('motion/react').ValueAnimationTransition} */
         const grow = { duration: 0.2, ease: [0.23, 1, 0.32, 1] }
         scale.set(1 - rest * 0.06)
         y.set(rest * (14 - (ref.current?.offsetHeight || 0) * 0.03))  // this one scales from its centre, the one underneath from its top
@@ -129,7 +136,7 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
   return <motion.article ref={ref} className="card top" style={{ x, y, rotate, scale }}
     drag dragControls={controls} dragListener={false} dragDirectionLock dragMomentum={false}
     onPointerDown={e => {
-      if (e.target.closest('[data-nodrag]')) return
+      if (/** @type {Element} */ (e.target).closest('[data-nodrag]')) return
       tap.current = { x: e.clientX, y: e.clientY, t: performance.now() }
       controls.start(e)
     }}
@@ -170,11 +177,13 @@ export function LeavingCard({ item, band, from, dir, velocity, land, onDone }) {
     const el = ref.current
     const w = (el?.offsetWidth || 360) * 1.7
     if (reduce) { animate(opacity, 0, { duration: 0.18, onComplete: onDone }); return }
+    /** @type {import('motion/react').ValueAnimationTransition} */
     const spring = { type: 'spring', duration: 0.5, bounce: 0 }
     if (dir === 'right' && land && el) {
       // Approved: the card is checked in, it flies into the stub pile and becomes one more stub.
       const r = el.getBoundingClientRect()
       const cx = r.left - from.x + r.width / 2, cy = r.top - from.y + r.height / 2
+      /** @type {import('motion/react').ValueAnimationTransition} */
       const fly = { type: 'spring', duration: 0.55, bounce: 0 }
       animate(x, land.x - cx, { ...fly, velocity: velocity.x })
       animate(y, land.y - cy, { ...fly, velocity: velocity.y })

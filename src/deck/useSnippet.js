@@ -19,6 +19,7 @@ export function prepareSnippet(trackId) {
 }
 
 // status: 'off' | 'loading' | 'playing' | 'paused' | 'ended' | 'unavailable'
+/** @param {any} current @param {any} next @param {{ onNext?: () => void, onPrevious?: () => void }} [media] */
 export function useSnippet(current, next, { onNext, onPrevious } = {}) {
   const [auto, setAuto] = useState(() => localStorage.getItem(KEY) === 'on')
   const [status, setStatus] = useState('off')

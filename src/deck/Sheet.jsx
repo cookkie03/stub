@@ -5,6 +5,7 @@ import { IconX } from '../icons.jsx'
 // Bottom sheet on a native <dialog>: focus trap, Escape and inert page come from the platform.
 // Motion only does the physics: the panel follows the finger 1:1, the backdrop is derived from the
 // same value, and release hands over to a spring seeded with the gesture's velocity.
+/** @type {import('motion/react').Easing} */
 const SHEET_EASE = [0.32, 0.72, 0, 1]
 
 export default function Sheet({ open, onClose, label, children, className = '' }) {

@@ -5,7 +5,7 @@ const CONTROL = 'button, a[href], summary'
 // A button reached with a click or a tap keeps the focus, but nobody is aiming at it with the keyboard.
 // (:focus-visible cannot tell: browsers turn it on at the next key press.)
 let clicked = null
-window.addEventListener('click', e => { if (e.detail > 0) clicked = e.target.closest?.(CONTROL) }, true)
+window.addEventListener('click', e => { if (e.detail > 0) clicked = /** @type {Element} */ (e.target).closest?.(CONTROL) }, true)
 window.addEventListener('focusout', e => { if (e.target === clicked) clicked = null }, true)
 
 // Enter and Space belong to the button or link the keyboard is on. After a click the shortcuts still answer: Space must
