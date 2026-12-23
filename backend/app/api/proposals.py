@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from .. import apply as apply_mod
-from .. import decision_events, decisions, prefs, suppression
+from .. import decision_events, decisions, prefs, reviews, suppression
 from .. import proposals as proposals_mod
 from ..db import now
 from .deps import active_user_id, client_of, db_of
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api")
 
 
 class ProposalPatch(BaseModel):
-    status: str | None = Field(None, pattern="^(pending|approved|rejected)$")
+    status: str | None = Field(None, pattern="^(pending|approved|rejected|confirmed)$")
     target_playlist_id: int | None = None
     keep_in_source: bool | None = None  # explicit null clears the override (D042)
     origin: Literal["deck", "history", "undo"] = "deck"
@@ -36,13 +36,17 @@ class RejectDefault(BaseModel):
     source: Literal["keep", "remove"]
 
 
+class ReviewAfter(BaseModel):
+    months: Literal[0, 6, 12, 24]
+
+
 class ChoicesDefault(BaseModel):
     choices: int = Field(ge=1, le=prefs.MAX_CHOICES)
 
 
 CARD_SELECT = """
 SELECT q.id, q.track_id, q.source_playlist_id, q.target_playlist_id, q.choice, q.confidence, q.match_reasons, q.alternatives,
-       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note, q.keep_in_source, q.revision, q.removal, q.reject_scope,
+       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note, q.keep_in_source, q.revision, q.removal, q.reject_scope, q.kind,
        t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
        t.ytdlp_video_id IS NOT NULL AS has_snippet,
        f.bpm, f.camelot_key, f.musical_key, f.scale, f.loudness_lufs, f.danceability, f.instrumentalness,
@@ -101,12 +105,12 @@ def cards(db, ids: list[int]) -> list[dict]:
 
 @router.get("/proposals")
 def list_proposals(request: Request, status: str = "pending", source: int | None = None, q: str = "",
-                   target: int | None = None, min_confidence: int | None = Query(None, ge=0, le=100),
+                   kind: Literal["intake", "review"] = "intake", target: int | None = None, min_confidence: int | None = Query(None, ge=0, le=100),
                    sort: str = "deck", dir: str | None = None, limit: int = Query(200, ge=1, le=1000),
                    recent: str = Query("", max_length=4000)) -> dict:
     """One card per (track, source, Target): the same track can show up more than once, each time as its own decision."""
     uid = active_user_id(request)
-    where, params = ["q.spotify_user_id=?"], [uid]
+    where, params = ["q.spotify_user_id=?", "q.kind=?"], [uid, kind]
     if status != "all":
         where.append("q.status IN ({})".format(",".join("?" * len(status.split(",")))))
         params += status.split(",")
@@ -260,7 +264,7 @@ def preferences(request: Request) -> dict:
     active_user_id(request)
     with db_of(request).session() as db:
         return {"move_by_default": prefs.move_by_default(db), "choices_per_track": prefs.choices_per_track(db),
-                "max_choices": prefs.MAX_CHOICES, **prefs.reject_defaults(db)}
+                "max_choices": prefs.MAX_CHOICES, "review_after_months": prefs.review_after_months(db), **prefs.reject_defaults(db)}
 
 
 @router.put("/preferences/apply")
@@ -293,3 +297,27 @@ def set_reject_default(body: RejectDefault, request: Request) -> dict:
         prefs.put(db, prefs.REJECT_SCOPE, body.scope)
         prefs.put(db, prefs.REJECT_SOURCE, body.source)
         return prefs.reject_defaults(db)
+
+
+@router.put("/preferences/review-after")
+def set_review_after(body: ReviewAfter, request: Request) -> dict:
+    """When a decision about a Target's track is old enough to be looked at again. It never changes the decision."""
+    active_user_id(request)
+    with db_of(request).session() as db:
+        prefs.put(db, prefs.REVIEW_AFTER, str(body.months))
+    return {"review_after_months": body.months}
+
+
+@router.get("/reviews")
+def review_status(request: Request) -> dict:
+    uid = active_user_id(request)
+    with db_of(request).session() as db:
+        return reviews.status(db, uid)
+
+
+@router.post("/reviews/refresh", status_code=202)
+def refresh_reviews(request: Request, background: BackgroundTasks) -> dict:
+    """Look through the Targets again. It takes seconds on a real library, so the answer does not wait for it."""
+    uid = active_user_id(request)
+    background.add_task(reviews.refresh, db_of(request), uid)
+    return {"ok": True}

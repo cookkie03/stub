@@ -49,7 +49,11 @@ def plan(db: sqlite3.Connection, user_id: str) -> Plan:
     for row in approved:
         overrides[_place(row)].append(row["keep_in_source"])
     leaving = {place for place, keeps in overrides.items() if prefs.leaves(keeps, playlists[place[1]])}
-    staying = {place for place, keeps in overrides.items() if 1 in keeps}
+    # A Target can be a source too (D056): a track being added somewhere does not leave from there in the same apply, or
+    # two crossed moves would take it out of both.
+    landing = {(r["track_id"], r["target_playlist_id"]) for r in approved}
+    leaving -= landing
+    staying = {place for place, keeps in overrides.items() if 1 in keeps} | landing
     return Plan(approved, unfinished, playlists, leaving, rejects, staying)
 
 

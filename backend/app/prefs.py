@@ -9,6 +9,7 @@ MOVE_BY_DEFAULT = "move_by_default"
 CHOICES = "choices_per_track"
 DEFAULT_CHOICES = 3
 MAX_CHOICES = 5
+REVIEW_AFTER = "review_after_months"  # 0: a decision about a Target's track is never looked at again
 REJECT_SCOPE = "reject_scope"    # proposal | track
 REJECT_SOURCE = "reject_source"  # keep | remove
 
@@ -32,6 +33,10 @@ def move_by_default(db: sqlite3.Connection) -> bool:
 def choices_per_track(db: sqlite3.Connection) -> int:
     """How many Targets, best first, each track is proposed for (D053)."""
     return min(MAX_CHOICES, max(1, int(get(db, CHOICES, str(DEFAULT_CHOICES)))))
+
+
+def review_after_months(db: sqlite3.Connection) -> int:
+    return int(get(db, REVIEW_AFTER, "12"))
 
 
 def reject_defaults(db: sqlite3.Connection) -> dict:
