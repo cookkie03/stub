@@ -92,7 +92,7 @@ test('defaults are set in Settings and used by the next rejection, which survive
   await openOn(page, 0)
   await page.keyboard.press('h')
   const row = page.getByRole('dialog', { name: 'Decision history' }).locator('.history-list > li').first()
-  await expect(row).toContainText('track ignored, leaves its Inbox on apply')
+  await expect(row).toContainText(`track ignored, leaves ${card.source.name} on apply`)
   expect((await patch(page, card.id, { status: 'pending' })).ok()).toBeTruthy()
 })
 

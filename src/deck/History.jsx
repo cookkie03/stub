@@ -8,13 +8,13 @@ const STATES = [['all', 'All'], ['approved', 'Approved'], ['rejected', 'Rejected
 const WORDS = { approved: 'Approved', rejected: 'Rejected', applied: 'On Spotify', skipped: 'Not written', pending: 'Back in the deck',
   replaced: 'Sent elsewhere', ignored: 'Ignored', confirmed: 'Kept' }
 const NOTES = { ALREADY_IN_TARGET: 'It was already in the Target', REMOVED_FROM_SOURCE: 'It had left its Inbox', NOT_OWNED: 'The Target is not yours' }
-const BY = { undo: 'undone by you', apply: 'by the apply', migration: 'before the history was kept' }
+const BY = { undo: 'undone by you', apply: 'by the apply', migration: 'before the history was kept', age: 'old enough to ask again' }
 
 // What a rejection covered, in words; the apply adds what became of the removal.
-function options({ status, detail }) {
+function options({ status, detail }, source) {
   if (status !== 'rejected') return ''
-  if (detail.removal) return detail.removal === 'done' ? ', taken out of its Inbox' : ', removal skipped'
-  return `${detail.scope === 'track' ? ', track ignored' : ''}${detail.source === 'remove' ? ', leaves its Inbox on apply' : ''}`
+  if (detail.removal) return detail.removal === 'done' ? `, taken out of ${source}` : ', removal skipped'
+  return `${detail.scope === 'track' ? ', track ignored' : ''}${detail.source === 'remove' ? `, leaves ${source} on apply` : ''}`
 }
 
 function change(event) {
@@ -68,14 +68,15 @@ export default function History({ hues, byId, notify, onReview, onResume }) {
         : <ul className="history-list" aria-busy={loading}>
           {page.decisions.map(d => {
             const covers = d.status !== 'rejected' ? '' : [d.ignored && d.reject_scope !== 'proposal' ? 'track ignored' : '',
-              d.removal === 'queued' ? 'leaves its Inbox on apply' : d.removal === 'done' ? 'taken out of its Inbox' : ''].filter(Boolean).join(', ')
+              d.removal === 'queued' ? `leaves ${d.source} on apply` : d.removal === 'done' ? `taken out of ${d.source}` : ''].filter(Boolean).join(', ')
             const hue = byId[d.target_playlist_id] ? hues[d.target_playlist_id] : NO_HUE
             const note = d.reopen ? '' : ['applied', 'skipped'].includes(d.status) ? NOTES[d.apply_note] || '' : 'No longer waiting'
             return <li key={d.event_id}>
               <div className="h-main">
                 <b className="ellipsis">{d.title}</b>
                 <span className="ellipsis muted">{d.artists}</span>
-                <span className="h-route"><span className="ellipsis">{d.source || 'Any Inbox'}</span><span aria-label="to">→</span>
+                <span className="h-route">{d.source_playlist_id === d.target_playlist_id ? 'In'
+                  : <><span className="ellipsis">{d.source || 'Any Inbox'}</span><span aria-label="to">→</span></>}
                   <i style={{ background: hue.bg }} aria-hidden="true" /><span className="ellipsis">{d.target || 'A removed playlist'}</span></span>
               </div>
               <div className="h-side">
@@ -85,7 +86,7 @@ export default function History({ hues, byId, notify, onReview, onResume }) {
               </div>
               <details className="h-trail">
                 <summary>{fmt.ago(d.decided_at)}{d.events.length > 1 ? ` · ${d.events.length} changes` : ''}{covers ? ` · ${covers}` : ''}{note ? ` · ${note}` : ''}<IconChevron size={14} /></summary>
-                <ol>{d.events.map(e => <li key={e.id}><b>{change(e)}</b>{options(e)}
+                <ol>{d.events.map(e => <li key={e.id}><b>{change(e)}</b>{options(e, d.source)}
                   {e.detail.instead_of && byId[e.detail.instead_of] ? ` instead of ${byId[e.detail.instead_of].name}` : ''}
                   <span className="muted"> {BY[e.origin] || 'by you'} · <time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time></span></li>)}</ol>
                 {d.status === 'applied' ? <p className="muted">Spotify already has this one, so it cannot be undone here.</p> : null}
