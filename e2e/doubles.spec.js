@@ -152,10 +152,12 @@ test('protected playlists lock, choices can be kept for good, and 320 px still f
 })
 
 test('an unreachable list says so and can be retried', async ({ page }) => {
-  await page.route('**/api/doubles/sets?**', r => r.fulfill({ status: 409, json: { detail: 'Try later' } }))
+  // Down until the click itself: the app also reloads the list on its own when the sync status arrives.
+  await page.evaluate(() => addEventListener('click', () => { window.__retried = true }, true))
+  await page.route('**/api/doubles/sets?**', async r => (await page.evaluate(() => window.__retried)
+    ? r.continue() : r.fulfill({ status: 409, json: { detail: 'Try later' } })))
   await page.goto('/#doubles')
   await expect(page.getByRole('heading', { name: 'Doubles didn’t load' })).toBeVisible()
-  await page.unroute('**/api/doubles/sets?**')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('.set').first()).toBeVisible()
 })
