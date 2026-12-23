@@ -100,6 +100,7 @@ and `scripts/verify-golive.sh` on the server. To refresh the README screenshots:
 - `docs/SCHEMA.md`: the SQLite schema.
 - `docs/DECISIONS.md`: architecture decision record.
 - `docs/AUDIO_MODELS_STUDY.md`: the audio model study (Essentia, CLAP, MERT, PENN).
+- `docs/STACK_STUDY.md`: one language or two, compared and measured (#23).
 - `docs/audio-intelligence-roadmap.md`: experimental directions (MERT-v2, MuQ,
   ensembles, temporal and emotional analysis). Nothing there is implemented or part of the MVP.
 - `docs/REBRAND_PLAN.md`: how the curation board became Stub.
