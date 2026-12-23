@@ -6,6 +6,10 @@ import Deck from './deck/Deck.jsx'
 import { IconSync } from './icons.jsx'
 import Doubles from './Doubles.jsx'
 import Library from './Library.jsx'
+import OfflineNotices from './offline/Notices.jsx'
+import { on, useNet } from './offline/net.js'
+import { flush, openFor } from './offline/outbox.js'
+import { watchUpdates } from './offline/updates.js'
 import ReleaseBanner from './ReleaseBanner.jsx'
 import Settings, { Connect } from './Settings.jsx'
 import './styles.css'
@@ -27,24 +31,14 @@ function useHashRoute() {
 // Mark: a cloakroom stub with its punched notch.
 // Same drawing as public/icon.svg: a punched stub crossed edge to edge by a diagonal wristband.
 
-function useOnline() {
-  const [online, setOnline] = useState(() => navigator.onLine)
-  useEffect(() => {
-    const on = () => setOnline(navigator.onLine)
-    window.addEventListener('online', on)
-    window.addEventListener('offline', on)
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', on) }
-  }, [])
-  return online
-}
-
 function App() {
   const route = useHashRoute()
   const [session, setSession] = useState(null)
   const [overview, setOverview] = useState(null)
   const [toast, setToast] = useState(null)
   const [error, setError] = useState(null)
-  const online = useOnline()
+  const { up } = useNet()
+  const [returns, setReturns] = useState(0)  // times the server came back while an older copy was on screen
   const [syncing, setSyncing] = useState(false)
   const [revision, setRevision] = useState(0)
 
@@ -61,16 +55,45 @@ function App() {
 
   const loadOverview = useCallback(async () => {
     try { setOverview(await api('/api/overview')) } catch { setOverview(null) }
+    flush()  // whatever a failing server left behind
   }, [])
 
+  // Who is using Stub decides whose copies and decisions these are, so nothing is sent before this is known.
+  const loadSession = useCallback(async () => {
+    try {
+      const now = await api('/api/session')
+      await openFor(now.user?.spotify_id)
+      setSession(now)
+      setError(e => (e?.lost ? null : e))
+    } catch (err) { setError(err.status === 0 ? { lost: true, message: err.message } : err.message) }
+    await flush()
+  }, [])
   useEffect(() => {
-    api('/api/session').then(setSession).catch(err => setError(err.message))
+    let old = false
+    const stop = [
+      on('net', now => { if (now.up) { flush(); if (old) setReturns(n => n + 1) } old = Boolean(now.savedAt) }),
+      on('login', loadSession),
+      on('saved', n => notify(n === 1 ? 'Back online: 1 decision saved' : `Back online: ${n} decisions saved`)),
+    ]
+    const check = () => { if (!document.hidden) loadSession() }
+    window.addEventListener('online', check)
+    document.addEventListener('visibilitychange', check)
+    return () => { stop.forEach(end => end()); window.removeEventListener('online', check); document.removeEventListener('visibilitychange', check) }
+  }, [loadSession, notify])
+  useEffect(() => {  // no event says that the server can be reached again, so ask
+    if (up) return undefined
+    const timer = setInterval(() => { if (navigator.onLine) loadSession() }, 10000)
+    return () => clearInterval(timer)
+  }, [up, loadSession])
+
+  useEffect(() => {
+    loadSession()
     const params = new URLSearchParams(window.location.search)
     if (params.get('spotify_error')) {
       setError('Spotify denied access. Try again whenever you like.')
       window.history.replaceState(null, '', window.location.pathname + window.location.hash)
     }
-  }, [])
+  }, [loadSession])
 
   useEffect(() => {
     if (!session?.user) return undefined
@@ -80,6 +103,7 @@ function App() {
   }, [session, loadOverview, revision])
 
   async function runSync() {
+    if (!up) { notify('Syncing with Spotify needs the connection', 'error'); return }
     setSyncing(true)
     try {
       const result = await api('/api/sync', { method: 'POST' })
@@ -98,7 +122,7 @@ function App() {
 
   const connected = Boolean(overview) || Boolean(session?.user)
   const last = overview?.last_sync
-  const syncVersion = last?.completed_at
+  const syncVersion = last && `${last.completed_at}#${returns}`
   const queue = overview?.audio_queue || {}
   const queued = (queue.queued || 0) + (queue.streaming || 0)
 
@@ -120,8 +144,8 @@ function App() {
     <div className="notices">
       {connected && !['Deck', 'Doubles'].includes(section) ? <h1 className="sr-only">{section}</h1> : null}
       {connected && <span className="sr-only" role="status">{syncing || last?.status === 'running' ? 'Sync running' : last?.status === 'failed' ? 'The last sync failed' : ''}</span>}
-      {!online && <div className="banner info" role="status"><span>You’re offline. Nothing can be saved until the connection is back.</span></div>}
-      {error && online && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Close</button></div>}
+      <OfflineNotices />
+      {error && !error.lost && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Close</button></div>}
     </div>
     <main className={`main ${route === 'library' && connected ? 'library-route' : route !== 'library' && route !== 'settings' ? 'deck-route' : ''}`}>
       {session === null && !error ? <div className="empty"><div className="skeleton" style={{ width: 280, height: 18 }} /></div>
@@ -140,7 +164,5 @@ function App() {
 
 createRoot(document.getElementById('root')).render(<App />)
 
-// The PWA shell opens offline (public/sw.js). Only in the built app: the dev server reloads itself.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
-}
+// The PWA shell opens offline (offline/sw.js). Only in the built app: the dev server reloads itself.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) watchUpdates()
