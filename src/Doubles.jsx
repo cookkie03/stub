@@ -134,6 +134,7 @@ export default function Doubles({ notify, syncVersion }) {
   const open = picked && current
 
   return <div className="doubles">
+    <h1 className="sr-only">Doubles</h1>
     <div className={`panes ${open ? 'open' : ''}`}>
       <section className="pane shelves" aria-label="Doubles">
         <div className="seg" role="group" aria-label="Compare">
@@ -147,7 +148,7 @@ export default function Doubles({ notify, syncVersion }) {
         </div>
         {data?.unfinished && <div className="info" role="status"><p>A removal stopped halfway. Finish it before starting another.</p>
           <button type="button" className="btn" disabled={busy} onClick={() => send(`${data.unfinished}/resume`)}>{busy ? 'Resuming…' : 'Resume'}</button></div>}
-        {error && !sets ? <div className="none"><h1>Doubles didn’t load</h1><p>{error}</p><button type="button" className="cta" onClick={loadSets}>Try again</button></div>
+        {error && !sets ? <div className="none"><h2>Doubles didn’t load</h2><p>{error}</p><button type="button" className="cta" onClick={loadSets}>Try again</button></div>
           : !sets ? <div className="skeleton" style={{ height: 64, marginTop: 16 }} />
             : sets.length ? <>
               <p className="lede"><span className="num">{data.totals.groups}</span> {data.totals.groups === 1 ? 'track' : 'tracks'} {view === 'across'
@@ -157,7 +158,7 @@ export default function Doubles({ notify, syncVersion }) {
                 <span className="set-n num">{s.groups}<small>{s.groups === 1 ? 'track' : 'tracks'}</small></span>
                 {s.decided > 0 && <span className="set-sub">{s.open ? `${s.decided} decided, ${s.open} to go` : 'All decided'}</span>}
               </button></li>)}</ul></>
-              : <div className="none"><h1>No doubles here</h1><p>{filtered ? 'Your filters may hide some matches.' : looking < 2 && view === 'across' ? 'Look in at least two playlists to compare them.' : 'Every track sits in one place. Look in more playlists to compare further.'}</p>
+              : <div className="none"><h2>No doubles here</h2><p>{filtered ? 'Your filters may hide some matches.' : looking < 2 && view === 'across' ? 'Look in at least two playlists to compare them.' : 'Every track sits in one place. Look in more playlists to compare further.'}</p>
                 <button type="button" className="cta" onClick={filtered ? reset : () => setSheet('scope')}>{filtered ? 'Reset filters' : 'Choose playlists'}</button></div>}
         <button type="button" className="link past" onClick={() => setSheet('history')}>Past removals</button>
       </section>
@@ -165,7 +166,7 @@ export default function Doubles({ notify, syncVersion }) {
         {current && <>
           <div className="shelf-head">
             <button type="button" className="back" onClick={() => setPicked(null)}><IconChevron size={22} style={{ transform: 'rotate(90deg)' }} />All doubles</button>
-            <h1>{view === 'across' ? names(current.playlists.map(p => p.name)) : `Repeated in ${current.playlists[0].name}`}</h1>
+            <h2>{view === 'across' ? names(current.playlists.map(p => p.name)) : `Repeated in ${current.playlists[0].name}`}</h2>
             <p className="muted">{plural(current.groups, 'track')} {view === 'across' ? `in ${current.playlists.length === 2 ? 'both' : `all ${current.playlists.length}`}` : 'more than once'}. Tap Stays to take a copy out.</p>
             <div className="hotkeys"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>1</kbd> to <kbd>9</kbd> stays or leaves</span><span><kbd>A</kbd> keep them all</span></div>
           </div>

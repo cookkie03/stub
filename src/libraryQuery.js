@@ -6,6 +6,9 @@ export const STATES = { analyzed: 'Analyzed', queued: 'Queued', streaming: 'Anal
 export const CURATION = { pending: 'To review', approved: 'Approved', rejected: 'Rejected', applied: 'Applied', skipped: 'Skipped', none: 'No proposal' }
 export const ROLES = [['', 'All'], ['target', 'Targets'], ['intake', 'Inboxes'], ['archive', 'Archive']]
 
+// "126bpm" says again what the tempo already says (D048 keeps these out of the filters too).
+export const isTempo = tag => /^\d+bpm$/.test(tag)
+
 const day = iso => {
   if (!iso) return '—'
   const date = new Date(iso)
