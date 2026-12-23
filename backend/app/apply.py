@@ -165,7 +165,7 @@ def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> d
                 added |= {r["track_id"] for r in to_add}
                 summary["applied"] += len(to_add)
             _mark_applied(database, to_add + twins, leaving)
-    _remove_from_sources(database, client, user_id, playlists, present, unlanded, summary)
+    _remove_from_sources(database, client, user_id, playlists, present, unlanded, {r["id"] for r in todo.rejects}, summary)
     return summary
 
 
@@ -192,11 +192,13 @@ def _mark_applied(database: Database, rows: list[sqlite3.Row], leaving: set[tupl
 
 
 def _remove_from_sources(database: Database, client: SpotifyClient, user_id: str, playlists: dict,
-                         present: set[tuple[str, int]], unlanded: set[tuple[str, int]], summary: dict) -> None:
+                         present: set[tuple[str, int]], unlanded: set[tuple[str, int]], planned: set[int], summary: dict) -> None:
     with database.session() as db:
         rows = db.execute("SELECT * FROM proposals WHERE spotify_user_id=? AND removal='queued' ORDER BY id", (user_id,)).fetchall()
     by_source: dict[int, dict[str, list[sqlite3.Row]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
+        if row["status"] == "rejected" and row["id"] not in planned:
+            continue  # rejected while this apply was running: its source was never read, so the next apply takes it
         if row["status"] == "rejected" and _place(row) in unlanded:
             continue  # stays queued, and in the preview, until the user sorts out the approval
         by_source[row["source_playlist_id"]][row["track_id"]].append(row)
