@@ -19,7 +19,7 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
 
-from . import prefs
+from . import decision_events, prefs
 from .db import Database, now
 from .spotify_client import SpotifyClient, SpotifyError
 
@@ -63,6 +63,7 @@ def _log(db: sqlite3.Connection, user_id: str, proposal_id: int | None, playlist
 
 def _skip(db: sqlite3.Connection, user_id: str, row: sqlite3.Row, kind: str, playlist_id: int,
           leaving: set[tuple[str, int]] = frozenset(), **detail) -> None:
+    decision_events.record(db, row, "skipped", "apply", note=kind)
     db.execute("UPDATE proposals SET status='skipped', apply_note=?, updated_at=?, removal=? WHERE id=?",
                (kind, now(), "queued" if _place(row) in leaving else None, row["id"]))
     _log(db, user_id, row["id"], playlist_id, row["track_id"], kind, "SKIPPED", **detail)
@@ -170,6 +171,8 @@ def _mark_applied(database: Database, rows: list[sqlite3.Row], leaving: set[tupl
         return
     with database.session() as db:
         stamp = now()
+        for row in rows:
+            decision_events.record(db, row, "applied", "apply")
         db.executemany("UPDATE proposals SET status='applied', applied_at=?, updated_at=?, apply_note=NULL, removal=? WHERE id=?",
                        [(stamp, stamp, "queued" if _place(r) in leaving else None, r["id"]) for r in rows])
 

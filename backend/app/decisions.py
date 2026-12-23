@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from . import prefs
+from . import decision_events, prefs
 from .db import now
 
 UNSET = object()
@@ -25,13 +25,18 @@ def _row(db: sqlite3.Connection, user_id: str, proposal_id: int) -> sqlite3.Row 
 
 
 def decide(db: sqlite3.Connection, user_id: str, proposal_id: int, status: str | None = None,
-           target_id: int | None = None, keep_in_source=UNSET) -> int:
-    """Apply one decision and return the id of the proposal that now carries it."""
+           target_id: int | None = None, keep_in_source=UNSET, origin: str = "deck", revision: int | None = None) -> int:
+    """Apply one decision and return the id of the proposal that now carries it.
+
+    ``revision`` is the one the caller was looking at: if the proposal has been decided again since, nothing changes.
+    """
     row = _row(db, user_id, proposal_id)
     if not row:
         raise DecisionError(404, "Proposal not found")
-    if row["status"] == "applied":
+    if decision_events.locked(row["status"], row["removal"]):
         raise DecisionError(409, "Proposal already applied on Spotify")
+    if revision is not None and revision != row["revision"]:
+        raise DecisionError(409, "This card was decided somewhere else in the meantime")
     if target_id is not None and target_id != row["target_playlist_id"]:
         if not db.execute("SELECT 1 FROM playlists WHERE id=? AND spotify_user_id=? AND role='target'",
                           (target_id, user_id)).fetchone():
@@ -46,10 +51,12 @@ def decide(db: sqlite3.Connection, user_id: str, proposal_id: int, status: str |
     if status == "approved" and not (target_id or row["target_playlist_id"]):
         raise DecisionError(422, "Pick a Target playlist before approving")
     if row["status"] == "replaced":
-        _restore_replacement(db, row)
+        _restore_replacement(db, row, origin)
     if status == "approved" and target_id not in (None, row["target_playlist_id"]):
-        return _replace(db, row, target_id)
-    _set(db, row, status)
+        return _replace(db, row, target_id, origin)
+    _set(db, row, status, origin)
+    if status == "pending" and row["status"] == "approved":
+        return _reopen_replaced(db, row, origin)
     return proposal_id
 
 
@@ -61,7 +68,8 @@ def _keep(db: sqlite3.Connection, row: sqlite3.Row, keep: bool | None) -> None:
                (None if keep is None else int(keep), now(), row["id"]))
 
 
-def _set(db: sqlite3.Connection, row: sqlite3.Row, status: str) -> None:
+def _set(db: sqlite3.Connection, row: sqlite3.Row, status: str, origin: str, **detail) -> None:
+    decision_events.record(db, row, status, origin, **detail)
     stamp = now()
     db.execute("""UPDATE proposals SET status=?, decided_at=?, updated_at=?, replaced_by=NULL, replaced_was=NULL, apply_note=NULL
                   WHERE id=?""", (status, None if status == "pending" else stamp, stamp, row["id"]))
@@ -80,13 +88,14 @@ def _set(db: sqlite3.Connection, row: sqlite3.Row, status: str) -> None:
                       AND source_playlist_id=?""", (*pair, row["source_playlist_id"]))
 
 
-def _replace(db: sqlite3.Connection, row: sqlite3.Row, target_id: int) -> int:
+def _replace(db: sqlite3.Connection, row: sqlite3.Row, target_id: int, origin: str) -> int:
     """Approve the same track and source into another Target, and close this card in its favour."""
     find = "SELECT * FROM proposals WHERE spotify_user_id=? AND track_id=? AND source_playlist_id=? AND target_playlist_id=?"
     pair = (row["spotify_user_id"], row["track_id"], row["source_playlist_id"], target_id)
     other, was = db.execute(find, pair).fetchone(), None
     if other and other["status"] == "applied":
         raise DecisionError(409, "Already applied to that Target on Spotify")
+    source_target = row["target_playlist_id"]
     if other:
         was = other["status"]
     else:  # a Target the engine did not offer: no place among the choices, and no figure unless it is on the card
@@ -97,18 +106,30 @@ def _replace(db: sqlite3.Connection, row: sqlite3.Row, target_id: int) -> int:
                    (*pair, fit[0] if fit else None, now(), now()))
         other = db.execute(find, pair).fetchone()
     if was != "approved":  # an approval that was already there keeps its own move or copy
-        _set(db, other, "approved")
+        _set(db, other, "approved", origin, instead_of=source_target)
         db.execute("UPDATE proposals SET keep_in_source=? WHERE id=?", (row["keep_in_source"], other["id"]))
-    _set(db, row, "replaced")
+    _set(db, row, "replaced", origin, replaced_by=target_id)
     db.execute("UPDATE proposals SET replaced_by=?, replaced_was=? WHERE id=?", (other["id"], was, row["id"]))
     return other["id"]
 
 
-def _restore_replacement(db: sqlite3.Connection, row: sqlite3.Row) -> None:
+def _restore_replacement(db: sqlite3.Connection, row: sqlite3.Row, origin: str) -> None:
     """Take back the approval this card was closed for, unless it has been applied, decided again, or was there before."""
     other = _row(db, row["spotify_user_id"], row["replaced_by"]) if row["replaced_by"] else None
     if not other or other["status"] != "approved" or row["replaced_was"] == "approved":
         return
-    _set(db, other, row["replaced_was"] or "pending")
+    _set(db, other, row["replaced_was"] or "pending", origin)
     if row["replaced_was"] is None:
         db.execute("DELETE FROM proposals WHERE id=?", (other["id"],))
+
+
+def _reopen_replaced(db: sqlite3.Connection, row: sqlite3.Row, origin: str) -> int:
+    """An approval taken back also reopens the cards it was picked from, or their track would lose them for good."""
+    replaced = db.execute("SELECT * FROM proposals WHERE spotify_user_id=? AND status='replaced' AND replaced_by=?",
+                          (row["spotify_user_id"], row["id"])).fetchall()
+    for card in replaced:
+        _set(db, card, "pending", origin)
+    if replaced and row["choice"] is None:  # the engine never offered this Target: the original card stands for it again
+        db.execute("DELETE FROM proposals WHERE id=?", (row["id"],))
+        return replaced[0]["id"]
+    return row["id"]

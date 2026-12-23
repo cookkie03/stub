@@ -7,49 +7,6 @@ from backend.app import proposals
 from tests.fakes.spotify import make_track
 
 
-@pytest.fixture
-def library(logged_in, fake):
-    """'dup' waits in two Inboxes; its artist is at home in three Targets, most of all in Alpha."""
-    for key, name, share in (("ta", "Alpha", 30), ("tb", "Beta", 12), ("tc", "Gamma", 4)):
-        fake.add_playlist(key, name, [make_track(f"{key}{i}", artists=["T" if i < share else f"other-{key}"]) for i in range(35)])
-    fake.add_playlist("inbox", "Inbox", [make_track("dup", artists=["T"]), make_track("solo", artists=["T"])])
-    fake.add_playlist("inbox2", "Second inbox", [make_track("dup", artists=["T"])])
-    logged_in.post("/api/sync")
-    return Library(logged_in, fake)
-
-
-class Library:
-    def __init__(self, client, fake):
-        self.client, self.fake = client, fake
-        self.ids = {p["name"]: p["id"] for p in client.get("/api/playlists").json()["playlists"]}
-        self.names = {v: k for k, v in self.ids.items()}
-
-    def cards(self, status="pending", **params):
-        return self.client.get("/api/proposals", params={"status": status, **params}).json()["proposals"]
-
-    def card(self, track, source, target):
-        return next(c for c in self.cards("all") if (c["track_id"], self.names[c["source_playlist_id"]],
-                                                     self.names[c["target_playlist_id"]]) == (track, source, target))
-
-    def state(self, track=None):
-        return {(c["track_id"], self.names[c["source_playlist_id"]], self.names[c["target_playlist_id"]]): c["status"]
-                for c in self.cards("all") if track in (None, c["track_id"])}
-
-    def patch(self, card, **body):
-        return self.client.patch(f"/api/proposals/{card['id']}", json=body)
-
-    def decide(self, track, source, target, **body):
-        response = self.patch(self.card(track, source, target), **body)
-        assert response.status_code == 200, response.text
-        return response.json()
-
-    def apply(self):
-        return self.client.post("/api/proposals/apply").json()
-
-    def preview(self):
-        return self.client.get("/api/proposals/apply/preview").json()
-
-
 def pairs(track, *sources):
     return {(track, s, t) for s in sources for t in ("Alpha", "Beta", "Gamma")}
 
