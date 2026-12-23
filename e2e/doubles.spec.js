@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   page.on('console', m => { if (m.type() === 'error' && !/409|422/.test(m.text())) errors.push(m.text()) })
   page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/api/doubles/runs')) writes.push(r.url()) })
   await page.route('https://img.example/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path fill="#5B4B5E" d="M0 0h10v10H0z"/><circle cx="6" cy="5" r="3" fill="#D8CDBB"/></svg>' }))
-  await page.addInitScript(() => localStorage.setItem('stub.release.dismissed', '2026-12-23-sets'))
+  await page.addInitScript(() => localStorage.setItem('stub.release.dismissed', '2026-12-24-sets'))
   await page.goto('/__e2e/login')
 })
 test.afterEach(() => { expect(errors).toEqual([]) })
