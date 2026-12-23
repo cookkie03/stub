@@ -434,3 +434,16 @@ def test_migration_adds_tables_and_changes_nothing_else(tmp_path, monkeypatch):
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
     assert before.items() <= {k: after[k] for k in after}.items()
     assert {"sets", "set_versions", "set_items", "set_runs", "set_join_ratings"} <= after.keys() - before.keys()
+
+
+def test_the_library_is_read_by_track(world, database):
+    """Per-track lookups must use an index that holds the track: one that does not took minutes on a real library."""
+    asked = []
+    with database.session() as db:
+        db.set_trace_callback(asked.append)
+        sets_engine.load(db, world.fake.user_id)
+        db.set_trace_callback(None)
+        query = next(q for q in asked if "FROM tracks t" in q)
+        plan = [r[3] for r in db.execute("EXPLAIN QUERY PLAN " + query)]
+    per_track = [p for p in plan if p.startswith("SEARCH") and "rowid=?" not in p]
+    assert len(per_track) == 3 and all("track_id=?" in p for p in per_track), plan

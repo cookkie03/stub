@@ -277,7 +277,8 @@ leaves the library.
 | `PUT /api/sets/{id}/ratings` | Which joins worked |
 
 Embeddings for 18,000 tracks take 37 MB in memory. They are kept for 10 minutes after the last use. One build runs at a
-time. On a synthetic library of 18,000 tracks a build took 0.3 s for 25 tracks and 1.1 s for 150.
+time. On a synthetic library of 17,500 tracks, 34,700 playlist items and 210,000 tags, through the API on a busy machine,
+loading the library took about 2.5 s, then a build 1.5 s for 26 tracks and 2 to 3 s for 144. Real data was not timed here.
 
 ## 9. How D001 changes
 
