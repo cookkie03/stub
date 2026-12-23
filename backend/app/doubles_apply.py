@@ -2,8 +2,8 @@
 of several identical copies, so keeping one means removing them all and adding it back (its date added becomes today).
 
 Order of work, for a run: read every playlist involved, check every item, only then write. A keeper that disappeared
-skips its group. The re-add is written to the log *before* the removal, so a crash between the two is finished by the
-next run (``execute`` is idempotent: it only adds what is really missing).
+skips its group. The re-add is written to the log *before* the removal, so a crash or an outage between the two leaves
+a paused run, and resuming it (``execute`` again) compares the log with Spotify and only does what is really missing.
 """
 from __future__ import annotations
 
@@ -17,14 +17,6 @@ from .spotify_client import SpotifyClient, SpotifyError
 
 BATCH = 100
 LIKED_BATCH = 40
-
-
-class Paused(Exception):
-    """Spotify asked us to stop (429 or quota): the run resumes later, nothing already done is repeated."""
-
-    def __init__(self, retry_after: float | None):
-        super().__init__("paused")
-        self.retry_after = retry_after
 
 
 @dataclass
@@ -72,10 +64,6 @@ def _liked_has(client: SpotifyClient, track_ids: list[str]) -> set[str]:
     return present
 
 
-def _paused(error: SpotifyError) -> Paused | None:
-    return Paused(error.retry_after) if error.status == 429 else None
-
-
 def _mark(db: sqlite3.Connection, ids: list[int], status: str, reason: str | None = None) -> None:
     db.executemany("UPDATE double_run_items SET status=?, reason=?, updated_at=? WHERE id=?", [(status, reason, now(), i) for i in ids])
 
@@ -100,11 +88,11 @@ def start(database: Database, client: SpotifyClient, user_id: str, plan: dict) -
     return execute(database, client, user_id, run_id)
 
 
-def resume_unfinished(database: Database, client: SpotifyClient, user_id: str) -> list[dict]:
-    with database.session() as db:
-        ids = [r[0] for r in db.execute("SELECT id FROM double_runs WHERE spotify_user_id=? AND kind='remove' AND status IN ('running','paused')",
-                                        (user_id,))]
-    return [execute(database, client, user_id, r) for r in ids]
+def unfinished(db: sqlite3.Connection, user_id: str) -> str | None:
+    """The run that stopped halfway (rate limit, outage or restart), if any. It has to be finished before a new one."""
+    row = db.execute("SELECT id FROM double_runs WHERE spotify_user_id=? AND status IN ('running','paused') ORDER BY created_at LIMIT 1",
+                     (user_id,)).fetchone()
+    return row["id"] if row else None
 
 
 # ---------------------------------------------------------------- execute (remove)
@@ -112,92 +100,139 @@ def resume_unfinished(database: Database, client: SpotifyClient, user_id: str) -
 def execute(database: Database, client: SpotifyClient, user_id: str, run_id: str) -> dict:
     with database.session() as db:
         run = db.execute("SELECT * FROM double_runs WHERE id=? AND spotify_user_id=?", (run_id, user_id)).fetchone()
+        if not run:
+            raise LookupError("Run not found")
         items = db.execute("SELECT * FROM double_run_items WHERE run_id=? AND status IN ('planned','sent') ORDER BY id", (run_id,)).fetchall()
-        pending_readds = {(r["playlist_id"], r["track_id"]) for r in items if r["action"] == "readd"}
         playlists = {r["id"]: r for r in db.execute("SELECT * FROM playlists WHERE spotify_user_id=?", (user_id,))}
-        stored = {}
-        for r in db.execute("SELECT playlist_id, track_id FROM playlist_items ORDER BY playlist_id, position"):
-            stored.setdefault(r["playlist_id"], []).append(r["track_id"])
-    if run["kind"] == "restore":
-        return _execute_restore(database, client, user_id, run_id, items, playlists, stored)
+    try:
+        if run["kind"] == "restore":
+            _put_back(database, client, items, playlists)
+        else:
+            _remove(database, client, user_id, run_id, items, playlists)
+        status, note = "completed", None
+    except SpotifyError as error:
+        status = "paused"
+        note = f"Spotify asked to wait {int(error.retry_after)} s" if error.status == 429 and error.retry_after else error.detail
+    with database.session() as db:
+        left = db.execute("SELECT 1 FROM double_run_items WHERE run_id=? AND status IN ('planned','sent')", (run_id,)).fetchone()
+        if status == "completed" and left:
+            status, note = "paused", "A copy still has to be added back"
+        db.execute("UPDATE double_runs SET status=?, note=?, completed_at=? WHERE id=?",
+                   (status, note, now() if status == "completed" else None, run_id))
+    return report(database, user_id, run_id)
+
+
+def _remove(database: Database, client: SpotifyClient, user_id: str, run_id: str, items: list[sqlite3.Row],
+            playlists: dict[int, sqlite3.Row]) -> None:
     ops: dict[tuple[int, str], list[sqlite3.Row]] = {}
     for it in items:
-        if it["action"] != "remove":
-            continue
-        ops.setdefault((it["playlist_id"], it["track_id"]), []).append(it)
-    try:
-        views: dict[int, View] = {}
-        liked_has: dict[str, bool] = {}
+        if it["action"] == "remove":
+            ops.setdefault((it["playlist_id"], it["track_id"]), []).append(it)
+    pending_readds = {(r["playlist_id"], r["track_id"]) for r in items if r["action"] == "readd"}
+    for pid in sorted({p for p, t in pending_readds if (p, t) not in ops}):
+        _finish_readds(database, client, playlists[pid], run_id, fresh=set(), leave_out={t for p, t in ops if p == pid})
 
-        def view_of(pid: int, need_full: bool) -> View:
-            have = views.get(pid)
-            if have is None or (need_full and not have.full):
-                views[pid] = read_view(client, playlists[pid], stored.get(pid), need_full)
-            return views[pid]
+    details = {key: json.loads(rows[0]["detail"]) for key, rows in ops.items()}
+    liked_id = next((p["id"] for p in playlists.values() if p["kind"] == "liked"), None)
+    wanted = {t for p, t in ops if p == liked_id} | {k["track_id"] for d in details.values() for k in d["keepers"] if k["playlist_id"] == liked_id}
+    liked = _liked_has(client, sorted(wanted)) if wanted else set()
+    need_full = {key[0] for key, d in details.items() if d["readd"]}
+    views: dict[int, View] = {}
 
-        def holds(track_id: str, pid: int) -> int:
-            p = playlists.get(pid)
-            if p is None:
-                return 0
-            if p["kind"] == "liked":
-                if track_id not in liked_has:
-                    liked_has.update({track_id: track_id in _liked_has(client, [track_id])})
-                return int(liked_has[track_id])
-            return view_of(pid, False).count(track_id)
-
-        go: dict[int, list[tuple[tuple[int, str], list[sqlite3.Row]]]] = {}
-        with database.session() as db:
-            for (pid, tid), rows in ops.items():
-                detail = json.loads(rows[0]["detail"])
-                ids = [r["id"] for r in rows]
-                if pid not in playlists or not (playlists[pid]["is_owned"] or playlists[pid]["kind"] == "liked"):
-                    _mark(db, ids, "skipped", "NOT_OWNED")
-                    continue
-                need_full = bool(detail["readd"])
-                now_count = holds(tid, pid) if not need_full else view_of(pid, True).count(tid)
-                if now_count == 0:
-                    if (pid, tid) in pending_readds:  # our own removal went through before a crash: the re-add finishes below
-                        _mark(db, ids, "done")
-                    else:
-                        _mark(db, ids, "skipped", "ALREADY_GONE")
-                    continue
-                if now_count != detail["copies_before"]:
-                    _mark(db, ids, "skipped", "CHANGED_SINCE_REVIEW")
-                    continue
-                if not detail["readd"] and not any(holds(k["track_id"], k["playlist_id"]) for k in detail["keepers"] if k["owned"]):
-                    _mark(db, ids, "skipped", "KEEPER_GONE")
-                    continue
-                go.setdefault(pid, []).append(((pid, tid), rows))
-            for ops_here in go.values():
-                for _key, rows in ops_here:
-                    _mark(db, [r["id"] for r in rows], "sent")
-        for pid, ops_here in go.items():
+    def count(track_id: str, pid: int) -> int:
+        playlist = playlists.get(pid)
+        if playlist is None:
+            return 0
+        if pid == liked_id:
+            return int(track_id in liked)
+        if pid not in views:
+            with database.session() as db:
+                stored = [r[0] for r in db.execute("SELECT track_id FROM playlist_items WHERE playlist_id=? ORDER BY position", (pid,))]
             try:
-                _write_playlist(database, client, user_id, playlists[pid],
-                                view_of(pid, False) if playlists[pid]["kind"] != "liked" else None, ops_here, run_id)
+                views[pid] = read_view(client, playlist, stored, pid in need_full)
             except SpotifyError as error:
-                if error.status == 429:
+                if error.status not in (403, 404):
                     raise
-                with database.session() as db:  # a refusal fails that playlist only; the others carry on
-                    db.execute("UPDATE double_run_items SET status='failed', reason=?, updated_at=? "
-                               "WHERE run_id=? AND playlist_id=? AND status IN ('planned','sent')", (str(error.status), now(), run_id, pid))
-                pending_readds = {k for k in pending_readds if k[0] != pid}
-        for pid in sorted({p for p, _ in pending_readds}):
-            _finish_readds(database, client, playlists[pid], run_id, fresh=set())
-    except SpotifyError as error:
-        paused = _paused(error)
-        with database.session() as db:
-            if paused:
-                db.execute("UPDATE double_runs SET status='paused', note=? WHERE id=?",
-                           (f"retry after {int(paused.retry_after or 0)} s", run_id))
-            else:
-                db.execute("UPDATE double_runs SET status='failed', note=?, completed_at=? WHERE id=?", (error.detail, now(), run_id))
-                db.execute("UPDATE double_run_items SET status='failed', reason=?, updated_at=? WHERE run_id=? AND status IN ('planned','sent')",
-                           (str(error.status), now(), run_id))
-        return report(database, user_id, run_id)
+                views[pid] = View(None, [])  # gone or closed to us: nothing there counts as a copy
+        return views[pid].count(track_id)
+
+    # Every check comes before the first write, and no transaction stays open while Spotify is read.
+    outcome: list[tuple[list[int], str, str | None]] = []
+    go: dict[int, list[tuple[tuple[int, str], list[sqlite3.Row]]]] = {}
+    for (pid, tid), rows in ops.items():
+        detail, ids = details[(pid, tid)], [r["id"] for r in rows]
+        if pid not in playlists or not (playlists[pid]["is_owned"] or pid == liked_id):
+            outcome.append((ids, "skipped", "NOT_OWNED"))
+            continue
+        found = count(tid, pid)
+        if found == 0 and (pid, tid) in pending_readds:  # our own removal went through before a crash
+            outcome.append((ids, "done", None))
+        elif found == 0:
+            outcome.append((ids, "skipped", "ALREADY_GONE"))
+        elif found != detail["copies_before"]:
+            outcome.append((ids, "skipped", "CHANGED_SINCE_REVIEW"))
+        elif not detail["readd"] and not any(count(k["track_id"], k["playlist_id"]) for k in detail["keepers"] if k["owned"]):
+            outcome.append((ids, "skipped", "KEEPER_GONE"))
+        else:
+            outcome.append((ids, "sent", None))
+            go.setdefault(pid, []).append(((pid, tid), rows))
     with database.session() as db:
-        db.execute("UPDATE double_runs SET status='completed', note=NULL, completed_at=? WHERE id=?", (now(), run_id))
-    return report(database, user_id, run_id)
+        for ids, status, reason in outcome:
+            _mark(db, ids, status, reason)
+            if status == "skipped":
+                _forget_choices(db, user_id, ids)
+    for pid in sorted({p for p, _ in pending_readds}):
+        _finish_readds(database, client, playlists[pid], run_id, fresh=set(), leave_out={t for (_, t), _ in go.get(pid, [])})
+    for pid, ops_here in go.items():
+        try:
+            _write_playlist(database, client, user_id, playlists[pid], views.get(pid), ops_here, run_id)
+        except SpotifyError as error:
+            if error.status not in (403, 404):
+                raise  # rate limit or outage: nobody knows what went through, so the run pauses and checks again later
+            with database.session() as db:  # a refusal fails that playlist only. A copy already taken out still waits to come back.
+                db.execute("""UPDATE double_run_items AS i SET status='failed', reason=?, updated_at=? WHERE run_id=? AND playlist_id=?
+                              AND status IN ('planned','sent') AND NOT (action='readd' AND EXISTS (SELECT 1 FROM double_run_items d
+                                WHERE d.run_id=i.run_id AND d.playlist_id=i.playlist_id AND d.track_id=i.track_id AND d.action='remove' AND d.status='done'))""",
+                           (f"SPOTIFY_{error.status}", now(), run_id, pid))
+
+
+def _forget_choices(db: sqlite3.Connection, user_id: str, item_ids: list[int]) -> None:
+    """The choice was carried out, or no longer fits what is on Spotify: either way it must not be proposed again."""
+    for i in item_ids:
+        db.execute("""DELETE FROM double_choices WHERE spotify_user_id=? AND (playlist_id, track_id) IN
+                      (SELECT playlist_id, track_id FROM double_run_items WHERE id=?)""", (user_id, i))
+
+
+def _store(db: sqlite3.Connection, playlist_id: int, entries: list[tuple]) -> None:
+    """Keep the local list in step with what was just written; the next sync re-reads the playlist anyway."""
+    db.execute("DELETE FROM playlist_items WHERE playlist_id=?", (playlist_id,))
+    db.executemany("INSERT INTO playlist_items(playlist_id, position, track_id, added_at, added_by, last_seen_sync) VALUES (?,?,?,?,?,?)",
+                   [(playlist_id, n, *e) for n, e in enumerate(entries)])
+    db.execute("UPDATE playlists SET item_total=?, snapshot_id=CASE kind WHEN 'liked' THEN ? END WHERE id=?",
+               (len(entries), f"liked-{len(entries)}", playlist_id))
+
+
+def _entries(db: sqlite3.Connection, playlist_id: int) -> list[tuple]:
+    return [tuple(r) for r in db.execute("SELECT track_id, added_at, added_by, last_seen_sync FROM playlist_items WHERE playlist_id=? ORDER BY position",
+                                         (playlist_id,))]
+
+
+def _settle(db: sqlite3.Connection, user_id: str, playlist_id: int, ops, done: set[str]) -> None:
+    leave = {}
+    for (_, tid), rows in ops:
+        if tid in done:
+            ids = [r["id"] for r in rows]
+            _mark(db, ids, "done")
+            _forget_choices(db, user_id, ids)
+            leave[tid] = set(json.loads(rows[0]["detail"])["leave"])
+    seen: dict[str, int] = {}
+    keep = []
+    for e in _entries(db, playlist_id):
+        n = seen.get(e[0], 0)
+        seen[e[0]] = n + 1
+        if n not in leave.get(e[0], ()):
+            keep.append(e)
+    _store(db, playlist_id, keep)
 
 
 def _write_playlist(database: Database, client: SpotifyClient, user_id: str, playlist: sqlite3.Row, view: View | None,
@@ -209,12 +244,16 @@ def _write_playlist(database: Database, client: SpotifyClient, user_id: str, pla
             chunk = track_ids[start:start + LIKED_BATCH]
             client.request("DELETE", "/me/library?uris=" + ",".join(f"spotify:track:{t}" for t in chunk))
             with database.session() as db:
-                for (_, tid), rows in ops:
-                    if tid in chunk:
-                        _mark(db, [r["id"] for r in rows], "done")
+                _settle(db, user_id, pid, ops, set(chunk))
         return
     uris = [f"spotify:track:{key[1]}" for key, _ in ops]
     readds = _plan_readds(view, ops)
+    if view.full:  # the stored position skips local files; the real one is what putting back needs
+        with database.session() as db:
+            for (_, tid), rows in ops:
+                real = [n for n, i in enumerate(view.ids) if i == tid]
+                for row, nth in zip(rows, sorted(json.loads(rows[0]["detail"])["leave"]), strict=True):
+                    db.execute("UPDATE double_run_items SET remote_position=? WHERE id=?", (real[nth], row["id"]))
     fresh: set[int] = set()
     if readds:
         with database.session() as db:
@@ -236,12 +275,8 @@ def _write_playlist(database: Database, client: SpotifyClient, user_id: str, pla
         snapshot = result.get("snapshot_id") or snapshot
         done = {u.rsplit(":", 1)[-1] for u in chunk}
         with database.session() as db:
-            for (_, tid), rows in ops:
-                if tid in done:
-                    _mark(db, [r["id"] for r in rows], "done")
+            _settle(db, user_id, pid, ops, done)
     _finish_readds(database, client, playlist, run_id, fresh)
-    with database.session() as db:
-        db.execute("UPDATE playlists SET snapshot_id=NULL WHERE id=?", (pid,))  # next sync re-reads it
 
 
 def _names(ops, tid: str) -> tuple[str, str]:
@@ -272,12 +307,14 @@ def _plan_readds(view: View, ops) -> list[tuple[str, int, dict]]:
     return out
 
 
-def _finish_readds(database: Database, client: SpotifyClient, playlist: sqlite3.Row, run_id: str, fresh: set[int]) -> None:
+def _finish_readds(database: Database, client: SpotifyClient, playlist: sqlite3.Row, run_id: str, fresh: set[int],
+                   leave_out: set[str] = frozenset()) -> None:
     """Add back the kept copies. Rows written in this very pass follow our own removal, so nothing is there yet; rows
     left over from an earlier attempt are checked against Spotify first, so a copy is only ever added when it is missing."""
     with database.session() as db:
         rows = db.execute("SELECT * FROM double_run_items WHERE run_id=? AND playlist_id=? AND action='readd' AND status IN ('planned','sent') "
                           "ORDER BY remote_position", (run_id, playlist["id"])).fetchall()
+    rows = [r for r in rows if r["track_id"] not in leave_out]
     if not rows:
         return
     view = read_view(client, playlist, need_full=True) if any(r["id"] not in fresh for r in rows) else None
@@ -308,7 +345,7 @@ def report(database: Database, user_id: str, run_id: str) -> dict:
         if not run:
             raise LookupError("Run not found")
         rows = db.execute("SELECT * FROM double_run_items WHERE run_id=? ORDER BY id", (run_id,)).fetchall()
-        restored = db.execute("SELECT 1 FROM double_runs WHERE restores=? AND status='completed'", (run_id,)).fetchone() is not None
+        restored = db.execute("SELECT 1 FROM double_runs WHERE restores=? AND status!='failed'", (run_id,)).fetchone() is not None
     tally = {"done": 0, "skipped": 0, "failed": 0, "pending": 0, "readded": 0}
     items = []
     for r in rows:
@@ -321,7 +358,7 @@ def report(database: Database, user_id: str, run_id: str) -> dict:
                       "status": r["status"], "reason": r["reason"]})
     return {"id": run["id"], "kind": run["kind"], "status": run["status"], "note": run["note"], "created_at": run["created_at"],
             "restores": run["restores"], "tally": tally, "items": items,
-            "can_restore": run["kind"] == "remove" and tally["done"] > 0 and not restored}
+            "can_restore": run["kind"] == "remove" and run["status"] == "completed" and tally["done"] > 0 and not restored}
 
 
 def history(database: Database, user_id: str) -> list[dict]:
@@ -335,7 +372,7 @@ def restore(database: Database, client: SpotifyClient, user_id: str, run_id: str
         src = db.execute("SELECT * FROM double_runs WHERE id=? AND spotify_user_id=? AND kind='remove'", (run_id, user_id)).fetchone()
         if not src:
             raise LookupError("Run not found")
-        if db.execute("SELECT 1 FROM double_runs WHERE restores=? AND status IN ('running','paused','completed')", (run_id,)).fetchone():
+        if db.execute("SELECT 1 FROM double_runs WHERE restores=? AND status!='failed'", (run_id,)).fetchone():
             raise ValueError("This removal was already put back")
         removed = db.execute("SELECT * FROM double_run_items WHERE run_id=? AND action='remove' AND status='done' ORDER BY playlist_id, remote_position",
                              (run_id,)).fetchall()
@@ -350,51 +387,52 @@ def restore(database: Database, client: SpotifyClient, user_id: str, run_id: str
     return execute(database, client, user_id, new_id)
 
 
-def _execute_restore(database, client, user_id, run_id, items, playlists, stored) -> dict:
+def _put_back(database: Database, client: SpotifyClient, items: list[sqlite3.Row], playlists: dict[int, sqlite3.Row]) -> None:
     by_playlist: dict[int, list[sqlite3.Row]] = {}
     for it in items:
         by_playlist.setdefault(it["playlist_id"], []).append(it)
-    try:
-        for pid, rows in by_playlist.items():
-            playlist = playlists.get(pid)
-            if playlist is None or playlist["removed_remotely_at"] or not (playlist["is_owned"] or playlist["kind"] == "liked"):
-                with database.session() as db:
-                    _mark(db, [r["id"] for r in rows], "skipped", "NOT_OWNED")
-                continue
-            if playlist["kind"] == "liked":
-                have = _liked_has(client, [r["track_id"] for r in rows])
-                todo = [r for r in rows if r["track_id"] not in have]
-                with database.session() as db:
-                    _mark(db, [r["id"] for r in rows if r["track_id"] in have], "skipped", "ALREADY_BACK")
-                for start in range(0, len(todo), LIKED_BATCH):
-                    chunk = todo[start:start + LIKED_BATCH]
-                    client.request("PUT", "/me/library?uris=" + ",".join(f"spotify:track:{r['track_id']}" for r in chunk))
-                    with database.session() as db:
-                        _mark(db, [r["id"] for r in chunk], "done")
-                continue
+    for pid, rows in by_playlist.items():
+        playlist = playlists.get(pid)
+        if playlist is None or playlist["removed_remotely_at"] or not (playlist["is_owned"] or playlist["kind"] == "liked"):
+            with database.session() as db:
+                _mark(db, [r["id"] for r in rows], "skipped", "NOT_OWNED")
+        elif playlist["kind"] == "liked":
+            _like_again(database, client, pid, rows)
+        else:
             view = read_view(client, playlist, need_full=True)
-            length = len(view.ids)
-            added: dict[str, int] = {}
+            length, added = len(view.ids), {}
             for r in sorted(rows, key=lambda r: r["remote_position"] or 0):
-                before = json.loads(r["detail"])["copies_before"]
-                if view.count(r["track_id"]) + added.get(r["track_id"], 0) >= before:
+                tid = r["track_id"]
+                if view.count(tid) + added.get(tid, 0) >= json.loads(r["detail"])["copies_before"]:
                     with database.session() as db:
                         _mark(db, [r["id"]], "skipped", "ALREADY_BACK")
                     continue
                 at = min(r["remote_position"] if r["remote_position"] is not None else length, length)
-                client.request("POST", f"/playlists/{playlist['spotify_id']}/items",
-                               {"uris": [f"spotify:track:{r['track_id']}"], "position": at})
+                client.request("POST", f"/playlists/{playlist['spotify_id']}/items", {"uris": [f"spotify:track:{tid}"], "position": at})
                 length += 1
-                added[r["track_id"]] = added.get(r["track_id"], 0) + 1
+                added[tid] = added.get(tid, 0) + 1
                 with database.session() as db:
                     _mark(db, [r["id"]], "done")
-            with database.session() as db:
-                db.execute("UPDATE playlists SET snapshot_id=NULL WHERE id=?", (pid,))
-    except SpotifyError as error:
-        paused = _paused(error)
-        with database.session() as db:
-            db.execute("UPDATE double_runs SET status=?, note=? WHERE id=?", ("paused" if paused else "failed", error.detail, run_id))
-        return report(database, user_id, run_id)
+                    _add_locally(db, pid, tid, at)
+
+
+def _like_again(database: Database, client: SpotifyClient, pid: int, rows: list[sqlite3.Row]) -> None:
+    have = _liked_has(client, [r["track_id"] for r in rows])
+    todo = [r for r in rows if r["track_id"] not in have]
     with database.session() as db:
-        db.execute("UPDATE double_runs SET status='completed', completed_at=? WHERE id=?", (now(), run_id))
-    return report(database, user_id, run_id)
+        _mark(db, [r["id"] for r in rows if r["track_id"] in have], "skipped", "ALREADY_BACK")
+    for start in range(0, len(todo), LIKED_BATCH):
+        chunk = todo[start:start + LIKED_BATCH]
+        client.request("PUT", "/me/library?uris=" + ",".join(f"spotify:track:{r['track_id']}" for r in chunk))
+        with database.session() as db:
+            for r in chunk:
+                _mark(db, [r["id"]], "done")
+                _add_locally(db, pid, r["track_id"], 0)
+
+
+def _add_locally(db: sqlite3.Connection, playlist_id: int, track_id: str, position: int) -> None:
+    if not db.execute("SELECT 1 FROM tracks WHERE id=?", (track_id,)).fetchone():
+        return
+    entries = _entries(db, playlist_id)
+    entries.insert(position, (track_id, now(), None, "doubles"))
+    _store(db, playlist_id, entries)

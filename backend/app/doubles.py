@@ -84,6 +84,7 @@ class Group:
     track_ids: list[str]
     key: str = ""
     kept: bool = False
+    others: list[str] = field(default_factory=list)   # other versions of the song, never offered for removal
     copies: list[dict] = field(default_factory=list)
 
 
@@ -212,6 +213,9 @@ def compute(db: sqlite3.Connection, user_id: str) -> tuple[list[Group], dict[int
     leaves = {(r["playlist_id"], r["track_id"], r["occurrence"])
               for r in db.execute("SELECT * FROM double_choices WHERE spotify_user_id=?", (user_id,))}
     kept = {r["group_key"]: r["playlist_ids"] for r in db.execute("SELECT * FROM double_kept WHERE spotify_user_id=?", (user_id,))}
+    family: dict[tuple[str, str], list[Track]] = defaultdict(list)
+    for t in tracks.values():
+        family[(t.base, t.artist)].append(t)
     groups = []
     for g in group_tracks(tracks, doubled):
         g.copies = sorted((c for t in g.track_ids for c in per_track[t]),
@@ -223,6 +227,9 @@ def compute(db: sqlite3.Connection, user_id: str) -> tuple[list[Group], dict[int
         for c in g.copies:
             c["leave"] = (c["playlist_id"], c["track_id"], c["occurrence"]) in leaves and not g.kept
         _lock(g, sc)
+        mine = {tracks[t].versions for t in g.track_ids}
+        first = tracks[g.track_ids[0]]
+        g.others = sorted({t.title for t in family[(first.base, first.artist)] if first.base and t.versions not in mine})[:3]
         groups.append(g)
     return groups, sc
 
@@ -264,17 +271,13 @@ def inside_playlists(g: Group) -> list[int]:
 
 # ---------------------------------------------------------------- choices
 
-def apply_choices(db: sqlite3.Connection, user_id: str, key: str, leave: list[dict] | None = None,
-                  rule: dict | None = None) -> None:
-    """Replace the leaves of one group. ``leave`` is a list of copies; ``rule`` chooses by playlist or by date.
-    Raises ValueError when the choice would leave no copy in a playlist you own."""
+def apply_choices(db: sqlite3.Connection, user_id: str, key: str, leave: list[dict]) -> None:
+    """Replace the copies that leave one group. Raises ValueError when no copy would stay in a playlist you own."""
     groups, sc = compute(db, user_id)
     g = next((x for x in groups if x.key == key), None)
     if g is None:
         raise LookupError("This group is gone")
-    if rule:
-        leave = _by_rule(g, sc, rule)
-    _write_choice(db, user_id, g, sc, leave or [])
+    _write_choice(db, user_id, g, sc, leave)
 
 
 def _write_choice(db: sqlite3.Connection, user_id: str, g: Group, sc: dict[int, dict], leave: list[dict]) -> None:
@@ -294,18 +297,29 @@ def _write_choice(db: sqlite3.Connection, user_id: str, g: Group, sc: dict[int, 
                        (user_id, c["playlist_id"], c["track_id"], c["occurrence"], now()))
 
 
-def apply_rule(db: sqlite3.Connection, user_id: str, view: str, skey: str, rule: dict) -> dict:
-    """One rule for a whole set. Only certain doubles are touched; a look-alike is always left for the user to hear."""
+def wanted(g: Group, levels: set[str] | None, copies: int) -> bool:
+    return (not levels or g.level in levels) and len(g.copies) >= copies
+
+
+def apply_rule(db: sqlite3.Connection, user_id: str, view: str, skey: str, rule: str, playlist_id: int | None = None,
+               levels: set[str] | None = None, copies: int = 2) -> dict:
+    """One rule for the tracks of a set that the filters show. A look-alike is always left for the user to hear.
+    'only' keeps the copies in ``playlist_id``; 'first'/'last' keep one copy inside the set's playlist and leave the
+    other playlists alone; 'all' keeps every copy and remembers it; 'clear' goes back to undecided."""
     groups, sc = compute(db, user_id)
     done = skipped = 0
     for g in groups:
-        if g.level == "looks_alike" or not _in_set(g, view, skey):
+        if g.level == "looks_alike" or not _in_set(g, view, skey) or not wanted(g, levels, copies):
             continue
-        try:
-            _write_choice(db, user_id, g, sc, _by_rule(g, sc, rule))
-            done += 1
-        except ValueError:
-            skipped += 1
+        if rule == "all":
+            _keep(db, user_id, g)
+        else:
+            try:
+                _write_choice(db, user_id, g, sc, _by_rule(g, sc, rule, playlist_id, int(skey) if view == "inside" else None))
+            except ValueError:
+                skipped += 1
+                continue
+        done += 1
     return {"decided": done, "skipped": skipped}
 
 
@@ -315,23 +329,19 @@ def _in_set(g: Group, view: str, skey: str) -> bool:
     return skey.isdigit() and int(skey) in inside_playlists(g)
 
 
-def _by_rule(g: Group, sc: dict[int, dict], rule: dict) -> list[dict]:
-    """rule: {'keep_in': playlist_id | None} keeps the copies there (or everywhere with None, i.e. nothing leaves);
-    {'keep': 'first'|'last'} keeps the oldest or newest added copy and takes the rest out of changeable playlists."""
-    changeable = [c for c in g.copies if sc[c["playlist_id"]]["mode"] == "change"]
-    if "keep_in" in rule:
-        target = rule["keep_in"]
-        if target is None:
-            return []
-        stay = [c for c in g.copies if c["playlist_id"] == target]
-        return [c for c in changeable if c not in stay] if stay else []
-    if rule.get("keep") in ("first", "last"):
-        dated = [c for c in g.copies if sc[c["playlist_id"]]["owned"]]
-        if not dated:
-            return []
-        pick = (min if rule["keep"] == "first" else max)(dated, key=lambda c: (c["added_at"] or "", -c["position"]))
-        return [c for c in changeable if c is not pick]
-    raise ValueError("Unknown rule")
+def _by_rule(g: Group, sc: dict[int, dict], rule: str, playlist_id: int | None, inside: int | None) -> list[dict]:
+    if rule == "clear":
+        return []
+    free = [c for c in g.copies if sc[c["playlist_id"]]["mode"] == "change"]
+    if rule == "only":
+        return [c for c in free if c["playlist_id"] != playlist_id]
+    here = [c for c in g.copies if c["playlist_id"] == inside]
+    if rule not in ("first", "last") or not here:
+        raise ValueError("Unknown rule")
+    ordered = sorted(here, key=lambda c: (c["added_at"] or "", c["position"]))
+    pick = ordered[0 if rule == "first" else -1]
+    elsewhere = [c for c in free if c["playlist_id"] != inside and c["leave"]]
+    return elsewhere + [c for c in free if c["playlist_id"] == inside and c is not pick]
 
 
 def keep_all(db: sqlite3.Connection, user_id: str, key: str) -> None:
@@ -339,30 +349,34 @@ def keep_all(db: sqlite3.Connection, user_id: str, key: str) -> None:
     g = next((x for x in groups if x.key == key), None)
     if g is None:
         raise LookupError("This group is gone")
+    _keep(db, user_id, g)
+
+
+def _keep(db: sqlite3.Connection, user_id: str, g: Group) -> None:
     for pid, tid in {(c["playlist_id"], c["track_id"]) for c in g.copies}:
         db.execute("DELETE FROM double_choices WHERE spotify_user_id=? AND playlist_id=? AND track_id=?", (user_id, pid, tid))
     db.execute("""INSERT INTO double_kept(spotify_user_id, group_key, playlist_ids, created_at) VALUES (?,?,?,?)
                   ON CONFLICT(spotify_user_id, group_key) DO UPDATE SET playlist_ids=excluded.playlist_ids, created_at=excluded.created_at""",
-               (user_id, key, json.dumps(sorted({c["playlist_id"] for c in g.copies})), now()))
+               (user_id, g.key, json.dumps(sorted({c["playlist_id"] for c in g.copies})), now()))
 
 
 # ---------------------------------------------------------------- serialisation
 
 WHY = {
-    "id": "Same track. The Spotify ID is identical.",
-    "recording": "Same recording. The recording code (ISRC), artist, version and length match.",
-    "looks_alike": "Looks alike. The title and artist are close, but Spotify lists them as different recordings. Listen before you decide.",
+    "id": "The Spotify ID is identical.",
+    "recording": "The recording code (ISRC), artist, version and length match.",
+    "looks_alike": "The title or the recording code matches, but not everything else does. Listen before you decide.",
 }
 
 
-def describe(g: Group, sc: dict[int, dict], tracks: dict[str, sqlite3.Row], view: str, playlist: int | None = None) -> dict:
-    copies = [c for c in g.copies if playlist is None or c["playlist_id"] == playlist]
+def describe(g: Group, sc: dict[int, dict], tracks: dict[str, sqlite3.Row], playlist: int | None = None) -> dict:
+    """Every copy is listed, because a choice covers the whole group; ``here`` marks the ones this view shows."""
     return {
-        "key": g.key, "level": g.level, "why": WHY[g.level], "kept": g.kept,
+        "key": g.key, "level": g.level, "why": WHY[g.level], "kept": g.kept, "others": g.others,
         "tracks": [{"id": t, "title": tracks[t]["title"], "artists": tracks[t]["artists"], "album": tracks[t]["album_name"],
                     "duration_ms": tracks[t]["duration_ms"], "artwork": tracks[t]["album_artwork_url"]} for t in g.track_ids],
-        "copies": [{**c, "playlist": sc[c["playlist_id"]]["name"], "owned": sc[c["playlist_id"]]["owned"]} for c in copies],
-        "decided": any(c["leave"] for c in g.copies) or g.kept,
+        "copies": [{**c, "playlist": sc[c["playlist_id"]]["name"], "owned": sc[c["playlist_id"]]["owned"],
+                    "here": playlist is None or c["playlist_id"] == playlist} for c in g.copies],
     }
 
 
@@ -375,11 +389,11 @@ def track_rows(db: sqlite3.Connection, ids: list[str]) -> dict[str, sqlite3.Row]
     return out
 
 
-def sets(db: sqlite3.Connection, user_id: str, view: str, level: str | None = None) -> dict:
+def sets(db: sqlite3.Connection, user_id: str, view: str, levels: set[str] | None = None, copies: int = 2) -> dict:
     groups, sc = compute(db, user_id)
     out: dict[str, dict] = {}
     for g in groups:
-        if level and g.level != level:
+        if not wanted(g, levels, copies):
             continue
         if view == "across":
             if len({c["playlist_id"] for c in g.copies}) < 2:
@@ -411,18 +425,18 @@ def _add(out: dict, skey: str, ids: tuple, g: Group, sc: dict) -> None:
         s["open"] += 1
 
 
-def set_groups(db: sqlite3.Connection, user_id: str, view: str, skey: str, level: str | None = None) -> dict:
+def set_groups(db: sqlite3.Connection, user_id: str, view: str, skey: str, levels: set[str] | None = None, copies: int = 2) -> dict:
     groups, sc = compute(db, user_id)
     picked, playlist = [], None
     for g in groups:
-        if level and g.level != level:
+        if not wanted(g, levels, copies):
             continue
         if _in_set(g, view, skey):
             picked.append(g)
             playlist = int(skey) if view == "inside" else None
     rows = track_rows(db, sorted({t for g in picked for t in g.track_ids}))
     return {"key": skey, "view": view, "playlists": [sc[c]["name"] for c in sorted({c["playlist_id"] for g in picked for c in g.copies})],
-            "groups": [describe(g, sc, rows, view, playlist) for g in picked]}
+            "groups": [describe(g, sc, rows, playlist) for g in picked]}
 
 
 # ---------------------------------------------------------------- plan

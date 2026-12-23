@@ -165,14 +165,45 @@ def test_keep_all_is_remembered_until_a_playlist_joins(logged_in, fake):
     assert logged_in.get("/api/doubles/sets?view=across").json()["totals"]["open"] == 1
 
 
-def test_rules_choose_by_playlist_or_by_date(logged_in, fake):
-    ids = build(fake, logged_in, {"a": [song("s1"), song("s2", name="Two")], "b": [song("s1"), song("s2", name="Two")]})
-    for g in groups(logged_in):
-        assert logged_in.put("/api/doubles/choices", json={"group": g["key"], "keep_in": ids["a"]}).status_code == 200
-    plan = logged_in.get("/api/doubles/preview").json()
-    assert [p["id"] for p in plan["playlists"]] == [ids["b"]] and plan["copies"] == 2
-    (g, *_) = groups(logged_in)
-    assert logged_in.put("/api/doubles/choices", json={"group": g["key"], "keep": "last"}).status_code == 200
+def rule(client, view, name, **kw):
+    key = client.get(f"/api/doubles/sets?view={view}").json()["sets"][0]["key"]
+    return client.put("/api/doubles/rule", json={"view": view, "set": key, "rule": name, **kw})
+
+
+def test_one_rule_for_a_whole_set_skips_what_only_looks_alike(logged_in, fake):
+    ids = build(fake, logged_in, {"a": [song("s1"), song("s2", name="Two"), song("s3", name="Three", isrc="Q")],
+                                  "b": [song("s1"), song("s2", name="Two"), song("s3b", name="Three", isrc="R", duration_ms=201_000)]})
+    assert rule(logged_in, "across", "only", playlist_id=ids["a"]).json() == {"decided": 2, "skipped": 0}
+    assert logged_in.get("/api/doubles/sets").json()["pending"] == {"copies": 2, "playlists": 1}
+    assert [p["id"] for p in logged_in.get("/api/doubles/preview").json()["playlists"]] == [ids["b"]]
+    assert rule(logged_in, "across", "clear").json()["decided"] == 2
+    assert logged_in.get("/api/doubles/sets").json()["pending"]["copies"] == 0
+    rule(logged_in, "across", "all")
+    assert logged_in.get("/api/doubles/sets").json()["totals"] == {"groups": 3, "open": 1}
+    assert rule(logged_in, "across", "only").status_code == 422
+
+
+def test_a_rule_leaves_alone_what_the_filters_hide(logged_in, fake):
+    ids = build(fake, logged_in, {"a": [song("s1"), song("s2", name="Two", isrc="R")], "b": [song("s1"), song("s2b", name="Two", isrc="R")]})
+    assert logged_in.get("/api/doubles/sets?match=id").json()["totals"]["groups"] == 1
+    assert logged_in.get("/api/doubles/sets?copies=3").json()["totals"]["groups"] == 0
+    assert rule(logged_in, "across", "only", playlist_id=ids["a"], match="id").json()["decided"] == 1
+
+
+def test_first_and_last_added_stay_inside_their_playlist(logged_in, fake):
+    build(fake, logged_in, {"a": [song("s1"), song("x", name="X"), song("s1b", isrc="ISRCS1")], "b": [song("s1")]})
+    rule(logged_in, "inside", "last")
+    (g,) = groups(logged_in, "inside")
+    assert [(c["track_id"], c["here"], c["leave"]) for c in g["copies"]] == [("s1", True, True), ("s1b", True, False), ("s1", False, False)]
+    rule(logged_in, "inside", "first")
+    (g,) = groups(logged_in, "inside")
+    assert [c["leave"] for c in g["copies"]] == [False, True, False]
+
+
+def test_other_versions_are_mentioned_but_never_offered(logged_in, fake):
+    build(fake, logged_in, {"a": [song("s1"), song("s2", name="Song (Live)")], "b": [song("s1")]})
+    (g,) = groups(logged_in)
+    assert g["others"] == ["Song (Live)"] and {c["track_id"] for c in g["copies"]} == {"s1"}
 
 
 def test_preview_writes_nothing_and_a_stale_plan_is_refused(logged_in, fake):
@@ -379,12 +410,41 @@ def test_module_exposes_the_documented_levels():
     assert set(doubles.WHY) == {"id", "recording", "looks_alike"}
 
 
-def test_one_rule_for_a_whole_set_skips_what_only_looks_alike(logged_in, fake):
-    ids = build(fake, logged_in, {"a": [song("s1"), song("s2", name="Two"), song("s3", name="Three", isrc="Q")],
-                                  "b": [song("s1"), song("s2", name="Two"), song("s3b", name="Three", isrc="R", duration_ms=201_000)]})
-    key = logged_in.get("/api/doubles/sets?view=across").json()["sets"][0]["key"]
-    done = logged_in.put("/api/doubles/rule", json={"view": "across", "set": key, "keep_in": ids["a"]}).json()
-    assert done["decided"] == 2
-    totals = logged_in.get("/api/doubles/sets?view=across").json()
-    assert totals["pending"] == {"copies": 2, "playlists": 1}
-    assert logged_in.put("/api/doubles/rule", json={"set": key}).status_code == 422
+def test_after_a_run_the_lists_are_current_without_a_sync(logged_in, fake):
+    ids = build(fake, logged_in, {"a": [song("s1")], "b": [song("s1"), song("x", name="X")]})
+    (g,) = groups(logged_in)
+    leave(logged_in, g, next(c for c in g["copies"] if c["playlist_id"] == ids["b"]))
+    report = run(logged_in).json()
+    after = logged_in.get("/api/doubles/sets").json()
+    assert after["sets"] == [] and after["pending"]["copies"] == 0
+    logged_in.post(f"/api/doubles/runs/{report['id']}/restore")
+    (g,) = groups(logged_in)
+    assert not any(c["leave"] for c in g["copies"])
+    logged_in.post("/api/sync")
+    assert len(groups(logged_in)) == 1
+
+
+@pytest.mark.parametrize(("status", "method"), [(503, "DELETE"), (503, "POST"), (403, "POST")])
+def test_the_kept_copy_is_never_lost_to_an_outage(logged_in, fake, status, method):
+    build(fake, logged_in, {"a": [song("s1"), song("y", name="Y"), song("s1")]})
+    (g,) = groups(logged_in, "inside")
+    leave(logged_in, g, g["copies"][0])
+    fake.fail(status, "/playlists/a/items", method=method, times=5 if status == 503 else 1)
+    report = run(logged_in).json()
+    assert report["status"] == "paused" and not report["can_restore"]
+    assert logged_in.get("/api/doubles/sets").json()["unfinished"] == report["id"]
+    assert logged_in.post("/api/doubles/runs", json={"plan_hash": "x"}).status_code == 409
+    done = logged_in.post(f"/api/doubles/runs/{report['id']}/resume").json()
+    assert done["status"] == "completed" and fake.playlist_track_ids("a") == ["y", "s1"]
+
+
+def test_a_removal_whose_answer_was_lost_still_puts_the_copy_back(logged_in, fake):
+    """Spotify removed both copies but the reply never arrived: resuming finds none, and adds the kept one."""
+    build(fake, logged_in, {"a": [song("s1"), song("y", name="Y"), song("s1")]})
+    (g,) = groups(logged_in, "inside")
+    leave(logged_in, g, g["copies"][0])
+    fake.fail(503, "/playlists/a/items", method="DELETE", times=5)
+    report = run(logged_in).json()
+    fake.remote_remove("a", "s1")
+    done = logged_in.post(f"/api/doubles/runs/{report['id']}/resume").json()
+    assert done["status"] == "completed" and fake.playlist_track_ids("a") == ["y", "s1"]
