@@ -42,6 +42,11 @@ class GroupBody(BaseModel):
     group: str
 
 
+class StayBody(BaseModel):
+    playlist_id: int
+    track_id: str
+
+
 class RunBody(BaseModel):
     plan_hash: str
 
@@ -121,6 +126,15 @@ def put_kept(body: GroupBody, request: Request) -> dict:
             doubles.keep_all(db, uid, body.group)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
+    return {"ok": True}
+
+
+@router.put("/stay")
+def put_stay(body: StayBody, request: Request) -> dict:
+    """Take a track back out of the plan from the review."""
+    uid = active_user_id(request)
+    with db_of(request).session() as db:
+        db.execute("DELETE FROM double_choices WHERE spotify_user_id=? AND playlist_id=? AND track_id=?", (uid, body.playlist_id, body.track_id))
     return {"ok": True}
 
 

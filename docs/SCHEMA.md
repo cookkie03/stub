@@ -45,6 +45,16 @@ oauth_pending (PKCE in progress)   tag_vocabulary (CLAP prompts)   job_locks
 | `sync_conflicts_log` | Apply audit: ALREADY_IN_TARGET, REMOVED_FROM_SOURCE, SNAPSHOT_CHANGED, NOT_OWNED, REMOTE_ERROR | `resolution` SKIPPED/APPLIED/RETRY, `detail` JSON | `apply.apply_approved` |
 | `job_locks` | Cross-process locks with expiry | PK `name` | scheduler |
 
+## Doubles (v11, D057)
+
+| Table | Contents |
+|---|---|
+| `double_scope` | Where to look, per playlist: skip, protect, change. No row means the default for its role |
+| `double_choices` | Copies marked to leave: playlist, track and nth occurrence |
+| `double_kept` | "Keep them all": group key and the playlists it was decided for; a new playlist reopens it |
+| `double_runs` | One row per removal or restore: `status` running/paused/completed/failed, `restores` links back |
+| `double_run_items` | The audit log: action remove/readd/restore, real position, former date and adder, status and reason. No foreign keys, so it outlives playlists and tracks |
+
 ## Evidence from the samples (D024)
 
 - **yt-dlp** (`docs/samples/ytdlp/`, 20 tracks, metadata only): 20/20 matched; no track with chapters; subtitles on 7/20 (mostly official videos); structured music metadata (`artist`/`track`/`album`) on only 2/20. Lyrics and chapters therefore do **not** enter the v1 schema: they aren't a reliable source. Of the video only `ytdlp_video_id`, `source_title` and `match_score` are kept. Signed URLs and headers are never saved: they contain the host's IP.
