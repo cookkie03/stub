@@ -14,6 +14,7 @@ import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from . import apply
 from .db import now
 
 RECORDING_SECONDS = 3
@@ -443,12 +444,19 @@ def set_groups(db: sqlite3.Connection, user_id: str, view: str, skey: str, level
 
 # ---------------------------------------------------------------- plan
 
+def deck_plans(db: sqlite3.Connection, user_id: str) -> tuple[set[tuple[int, str]], set[tuple[int, str]]]:
+    """(playlist, track) places the Deck's next apply touches, and those among them it takes the track out of."""
+    todo = apply.plan(db, user_id)
+    leaving = {(pid, tid) for tid, pid in todo.leaving} | {(r["source_playlist_id"], r["track_id"]) for r in [*todo.unfinished, *todo.rejects]}
+    touched = {(r[k], r["track_id"]) for r in todo.approved for k in ("source_playlist_id", "target_playlist_id")}
+    return touched | leaving, leaving
+
+
 def plan(db: sqlite3.Connection, user_id: str) -> dict:
-    """What would be written, grouped by playlist. Tracks with an approved Deck proposal in the playlist are held back."""
+    """What would be written, grouped by playlist. Copies the Deck is about to touch are held back, and one it is about to
+    take out does not count as the copy that stays."""
     groups, sc = compute(db, user_id)
-    held = {(r["pid"], r["track_id"]) for r in db.execute(
-        """SELECT target_playlist_id AS pid, track_id FROM proposals WHERE spotify_user_id=? AND status='approved'
-           UNION SELECT source_playlist_id, track_id FROM proposals WHERE spotify_user_id=? AND status='approved'""", (user_id, user_id))}
+    held, going = deck_plans(db, user_id)
     ops: dict[tuple[int, str], dict] = {}
     rows = track_rows(db, sorted({t for g in groups for t in g.track_ids}))
     holds = []
@@ -459,9 +467,10 @@ def plan(db: sqlite3.Connection, user_id: str) -> dict:
         pairs: dict[tuple[int, str], list[dict]] = defaultdict(list)
         for c in leaving:
             pairs[(c["playlist_id"], c["track_id"])].append(c)
-        keepers = [c for c in g.copies if c not in leaving]
+        keepers = [c for c in g.copies if c not in leaving and (c["playlist_id"], c["track_id"]) not in going]
+        safe = any(sc[c["playlist_id"]]["owned"] for c in keepers)
         for (pid, tid), cs in pairs.items():
-            if (pid, tid) in held:
+            if (pid, tid) in held or not safe:
                 holds.append({"playlist_id": pid, "playlist": sc[pid]["name"], "track_id": tid, "title": rows[tid]["title"]})
                 continue
             total = sum(1 for c in g.copies if c["playlist_id"] == pid and c["track_id"] == tid)

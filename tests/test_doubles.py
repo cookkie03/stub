@@ -371,6 +371,54 @@ def test_a_track_waiting_in_the_deck_is_held_back(logged_in, fake, database):
     assert plan["playlists"] == [] and len(plan["held"]) == 1
 
 
+def propose(database, track_id, source, target, status, **more):
+    row = {"spotify_user_id": "user-1", "track_id": track_id, "source_playlist_id": source, "target_playlist_id": target,
+           "status": status, "created_at": "x", "updated_at": "x", **more}
+    with database.session() as db:
+        db.execute(f"INSERT INTO proposals({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
+
+
+def test_a_copy_the_deck_is_about_to_remove_is_not_the_one_that_stays(logged_in, fake, database):
+    ids = build(fake, logged_in, {"a": [song("s1")], "b": [song("s1")]})
+    (g,) = groups(logged_in)
+    leave(logged_in, g, next(c for c in g["copies"] if c["playlist_id"] == ids["b"]))
+    propose(database, "s1", ids["a"], ids["b"], "rejected", removal="queued", kind="review")
+    plan = logged_in.get("/api/doubles/preview").json()
+    assert plan["playlists"] == [] and len(plan["held"]) == 1
+
+
+def test_a_deck_decision_made_while_the_run_was_paused_protects_the_last_copy(logged_in, fake, database):
+    ids = build(fake, logged_in, {"a": [song("s1")], "b": [song("s1")]})
+    (g,) = groups(logged_in)
+    leave(logged_in, g, next(c for c in g["copies"] if c["playlist_id"] == ids["b"]))
+    plan = logged_in.get("/api/doubles/preview").json()
+    run = logged_in.post("/api/doubles/runs", json={"plan_hash": plan["plan_hash"]}).json()
+    with database.session() as db:  # as if it had stopped before writing
+        db.execute("UPDATE double_runs SET status='paused'")
+        db.execute("UPDATE double_run_items SET status='planned'")
+    fake.playlists["b"].items = list(fake.playlists["a"].items)
+    fake.playlists["b"].version += 1
+    propose(database, "s1", ids["a"], ids["b"], "rejected", removal="queued", kind="review")
+    done = logged_in.post(f"/api/doubles/runs/{run['id']}/resume").json()
+    assert [i["reason"] for i in done["items"]] == ["KEEPER_GONE"] and len(fake.playlists["b"].items) == 1
+
+
+def test_open_cards_from_a_removed_copy_go_and_decisions_stay(logged_in, fake, database):
+    ids = build(fake, logged_in, {"a": [song("s1")], "b": [song("s1")], "c": [song("z", name="Z")]})
+    with database.session() as db:
+        db.execute("DELETE FROM proposals")
+    propose(database, "s1", ids["b"], ids["c"], "pending", kind="review")
+    propose(database, "s1", ids["b"], ids["b"], "confirmed", kind="review")
+    propose(database, "s1", ids["a"], ids["c"], "pending", kind="review")
+    (g,) = groups(logged_in)
+    leave(logged_in, g, next(c for c in g["copies"] if c["playlist_id"] == ids["b"]))
+    plan = logged_in.get("/api/doubles/preview").json()
+    assert logged_in.post("/api/doubles/runs", json={"plan_hash": plan["plan_hash"]}).json()["tally"]["done"] == 1
+    with database.session() as db:
+        left = {(r[0], r[1]) for r in db.execute("SELECT source_playlist_id, status FROM proposals WHERE track_id='s1'")}
+    assert left == {(ids["b"], "confirmed"), (ids["a"], "pending")}
+
+
 # ---------------------------------------------------------------- put back
 
 def test_restore_puts_the_copies_back_once(logged_in, fake):

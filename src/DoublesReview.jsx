@@ -35,7 +35,7 @@ export default function DoublesReview({ tint, notify, ready, onBack, onDone }) {
   const back = <button type="button" className="back" onClick={onBack}><IconChevron size={22} style={{ transform: 'rotate(90deg)' }} />Back to doubles</button>
   if (error) return <div className="review"><div>{back}<h1>The review didn’t load</h1><p role="alert">{error}</p><button type="button" className="cta" onClick={load}>Try again</button></div></div>
   if (!plan) return <div className="review"><div>{back}<div className="skeleton" style={{ height: 120 }} /></div></div>
-  const held = plan.held.length > 0 && <p className="info">{plural(plan.held.length, 'copy is', 'copies are')} approved in the Deck and waiting to be applied, so {plan.held.length === 1 ? 'it stays' : 'they stay'} for now: {plan.held.map(h => h.title).slice(0, 3).join(', ')}{plan.held.length > 3 ? '…' : ''}.</p>
+  const held = plan.held.length > 0 && <p className="info">{plural(plan.held.length, 'copy is', 'copies are')} waiting for a Deck decision to be applied, so {plan.held.length === 1 ? 'it stays' : 'they stay'} for now: {plan.held.map(h => h.title).slice(0, 3).join(', ')}{plan.held.length > 3 ? '…' : ''}.</p>
   if (!plan.playlists.length) return <div className="review"><div>{back}<h1>Nothing leaves</h1><p>Every copy stays where it is.</p>{held}</div></div>
   const touched = new Set(plan.playlists.map(p => p.id))
   return <div className="review"><div>{back}
@@ -59,7 +59,7 @@ export default function DoublesReview({ tint, notify, ready, onBack, onDone }) {
 const count = p => p.removes.reduce((n, op) => n + op.leave.length, 0)
 
 const REASONS = {
-  KEEPER_GONE: 'The copy you wanted to keep is no longer there, so this one was left alone.',
+  KEEPER_GONE: 'The copy you wanted to keep is no longer there, or the Deck is about to take it out, so this one was left alone.',
   ALREADY_GONE: 'It had already left this playlist.',
   CHANGED_SINCE_REVIEW: 'Its copies changed after the review. Sync, then look again.',
   NOT_OWNED: 'Stub can’t change this playlist.',
