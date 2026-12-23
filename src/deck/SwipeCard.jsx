@@ -1,7 +1,7 @@
 import { animate, motion, useDragControls, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { fmt } from '../api.js'
-import { IconCheck, IconCopy, IconLeave, IconMore, IconSound, IconMuted, IconUp } from '../icons.jsx'
+import { IconCheck, IconCopy, IconInfo, IconLeave, IconMore, IconSound, IconMuted, IconUp } from '../icons.jsx'
 
 // Thresholds: a decision lands on distance OR velocity, so a short flick counts as much as a long drag.
 const COMMIT_X = 0.36      // share of card width
@@ -44,7 +44,7 @@ const soundLabel = snippet => {
 }
 
 export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacity, downOpacity,
-  onListen, onSendTo, onMore, onKeep, snippet, interactive = true }) {
+  onListen, onDetails, onSendTo, onMore, onKeep, snippet, interactive = true }) {
   const live = snippet?.auto && snippet.status !== 'unavailable' && snippet.status !== 'off'
   const on = !!snippet?.auto
   return <>
@@ -56,16 +56,17 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
         {on ? <IconSound size={20} /> : <IconMuted size={20} />}</button>}
       {upOpacity && <motion.div className="hint hint-up" style={{ opacity: upOpacity }} aria-hidden="true"><IconUp size={18} />Another Target</motion.div>}
       {downOpacity && <motion.div className="hint hint-down" style={{ opacity: downOpacity }} aria-hidden="true">Later</motion.div>}
+      {voidOpacity && <motion.span className="void" style={{ opacity: voidOpacity }} aria-hidden="true">Rejected</motion.span>}
     </div>
 
     <div className="band" style={{ '--hue': band.bg, '--hue-ink': band.ink }}>
       <BandText band={band} />
       <motion.div className="band-fill" style={{ clipPath: clip }} aria-hidden="true"><BandText band={band} snapped /></motion.div>
-      {voidOpacity && <motion.span className="void" style={{ opacity: voidOpacity }} aria-hidden="true">Rejected</motion.span>}
     </div>
 
     <div className="card-meta">
       <h1>{item.title}</h1>
+      {interactive && <button type="button" data-nodrag className="why-open" onClick={onDetails} aria-label="Track details (I)" title="Why this Target, tags and loudness"><IconInfo size={20} /></button>}
       <p className="artist">{item.artists}</p>
       <p className="specs num">
         <span>{item.bpm ? Math.round(item.bpm) : '—'}<small>bpm</small></span>
@@ -86,10 +87,11 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
   </>
 }
 
-export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails, onListen, onSendTo, onMore, onKeep, snippet, enterFrom }) {
+export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails, onListen, onSendTo, onMore, onKeep, snippet, enterFrom, promoted }) {
   const ref = useRef(null)
   const controls = useDragControls()
   const reduce = useReducedMotion()
+  const scale = useMotionValue(1)
   const width = () => ref.current?.offsetWidth || 360
   const rotate = useTransform(x, v => (reduce ? 0 : (v / width()) * 10))
   const clip = useTransform(x, v => `inset(0 ${(1 - clamp01(v / (width() * COMMIT_X))) * 100}% 0 0)`)
@@ -104,7 +106,19 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
       y.set(enterFrom === 'down' ? 420 : 0)
       animate(x, 0, { type: 'spring', duration: 0.45, bounce: 0.12 })
       animate(y, 0, { type: 'spring', duration: 0.45, bounce: 0.12 })
-    } else { x.set(0); y.set(0) }
+    } else {
+      // The card that was underneath takes over: it grows from wherever the drag had left it, so nothing jumps.
+      const rest = promoted && !reduce ? 1 - clamp01(Math.max(Math.abs(x.get()), Math.abs(y.get())) / 220) : 0
+      x.set(0)
+      y.set(0)
+      if (rest) {
+        const grow = { duration: 0.2, ease: [0.23, 1, 0.32, 1] }
+        scale.set(1 - rest * 0.06)
+        y.set(rest * (14 - (ref.current?.offsetHeight || 0) * 0.03))  // this one scales from its centre, the one underneath from its top
+        animate(scale, 1, grow)
+        animate(y, 0, grow)
+      }
+    }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- mount only: one card, one entrance
 
   const settle = (vx = 0, vy = 0) => {
@@ -112,7 +126,7 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
     animate(y, 0, { type: 'spring', duration: 0.35, bounce: reduce ? 0 : 0.2, velocity: vy })
   }
 
-  return <motion.article ref={ref} className="card top" style={{ x, y, rotate }}
+  return <motion.article ref={ref} className="card top" style={{ x, y, rotate, scale }}
     drag dragControls={controls} dragListener={false} dragDirectionLock dragMomentum={false}
     onPointerDown={e => {
       if (e.target.closest('[data-nodrag]')) return
@@ -136,7 +150,7 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
     aria-roledescription="track card"
     aria-label={`${item.title}, ${item.artists}. Proposed: ${band.name || 'none'}${band.note ? `, ${band.note}` : ''}`}>
     <CardFace item={item} band={band} alternatives={alternatives} clip={clip} voidOpacity={voidOpacity}
-      upOpacity={upOpacity} downOpacity={downOpacity} onListen={onListen} onSendTo={onSendTo} onMore={onMore} onKeep={onKeep} snippet={snippet} />
+      upOpacity={upOpacity} downOpacity={downOpacity} onListen={onListen} onDetails={onDetails} onSendTo={onSendTo} onMore={onMore} onKeep={onKeep} snippet={snippet} />
   </motion.article>
 }
 

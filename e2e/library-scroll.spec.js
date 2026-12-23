@@ -31,7 +31,10 @@ for (const width of [1024, 390]) {
     await expect(find).toBeFocused()
     await filters.getByRole('button', { name: /^Ólafur Arnalds/ }).click()
     await expect.poll(scrollTop).toBe(0)
+    const cleared = page.waitForResponse(response => response.url().includes('/api/tracks?') && !response.url().includes('artist=') && response.ok())
     await filters.getByRole('button', { name: 'Clear all' }).click()
+    await cleared
+    await expect(grid.getByText('Ólafur Arnalds').first()).toBeHidden()
     await filters.getByRole('button', { name: /^Show/ }).click()
     await expect(filters).toBeHidden()
     await expect(grid.locator('.trow').first()).toBeVisible()

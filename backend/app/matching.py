@@ -337,7 +337,7 @@ class Engine:
                 found.append((weight, text))
 
         if "clap" in comp:
-            add(("sound_nearest", "sound_center"), f"Sounds like “{profile.name}” (CLAP {comp['clap']:.2f})")
+            add(("sound_nearest", "sound_center"), f"Sounds like “{profile.name}”")
         hits = sorted(((profile.artists[aid], name) for aid, name in track.artists if profile.artists.get(aid)), reverse=True)
         if hits:
             n, name = hits[0]

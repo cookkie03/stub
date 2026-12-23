@@ -422,6 +422,7 @@ test('sorting and filters on library and settings lists, persisted across reload
   // Settings: role filter and vocabulary state filter.
   await page.goto('/#settings')
   const roles = page.locator('section', { has: page.getByRole('heading', { name: 'Playlists and roles' }) })
+  await roles.getByRole('button', { name: 'Filters' }).click()
   await roles.getByRole('group', { name: 'Filter by role' }).getByRole('button', { name: 'Target' }).click()
   for (const row of await roles.locator('.pls .pl').all()) {
     await expect(row.getByRole('button', { name: 'Target', pressed: true })).toBeVisible()
@@ -440,6 +441,7 @@ test('sorting and filters on library and settings lists, persisted across reload
   await expect(credit(mixRow)).toHaveText('Made for Luca · Spotify')
   await expect(mixRow.getByRole('button', { name: 'Inbox', pressed: true })).toBeVisible()
   await expect(credit(roles.locator('.pl', { hasText: 'x Mati' }))).toHaveText('Luca, Mati')
+  await roles.getByRole('button', { name: 'Filters' }).click()
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Several authors' }).click()
   await expect(roles.locator('.pls .pl')).toHaveCount(1)
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Any authors' }).click()

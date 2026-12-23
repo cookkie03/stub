@@ -35,7 +35,7 @@ export default function RejectWhy({ item, notify }) {
   }
 
   return <>
-    <button type="button" className="why-open" aria-expanded={!!reasons} onClick={open}>Why?</button>
+    <button type="button" className="slip-why" aria-expanded={!!reasons} onClick={open}>Why?</button>
     {reasons && <div className="why-picks" role="group" aria-label="Why you rejected it">
       {reasons.map(p => <button type="button" key={p.key} className={`chip ${on[p.key] ? 'on' : ''}`} aria-pressed={!!on[p.key]} disabled={busy}
         onClick={() => pick(p)}>{p.label}</button>)}

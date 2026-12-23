@@ -100,21 +100,26 @@ export function SortControl({ list, sorts, label = 'Sort by' }) {
 }
 
 /** The control. `list` is a useListView result, or any object with the same fields for server-side lists. */
-export function ListTools({ list, sorts, filters = {}, placeholder = 'Filter', compact = false, count, total, label }) {
+export function ListTools({ list, sorts, filters = {}, placeholder = 'Filter', compact = false, fold = false, count, total, label }) {
+  // `fold`: the filters wait behind one button, which says how many are on.
+  const [open, setOpen] = useState(false)
+  const on = Object.keys(filters).filter(g => list.chosen[g]).length
   const shown = count ?? list.view?.length ?? 0
   const all = total ?? list.total ?? shown
-  return <div className={`listtools ${compact ? 'compact' : ''}`} role="search" aria-label={label ? `Sort and filter ${label}` : undefined}>
-    <input className="field lt-search" type="search" placeholder={placeholder} value={list.q} aria-label={`Search${label ? ` ${label}` : ''}`}
-      onChange={e => list.setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.currentTarget.blur(); list.setQ('') } }} />
-    <SortControl list={list} sorts={sorts} />
-    {Object.entries(filters).map(([group, spec]) => spec.options.length <= 4 && !compact
+  const groups = Object.entries(filters).map(([group, spec]) => spec.options.length <= 4 && !compact
       ? <div key={group} className="segmented" role="group" aria-label={spec.label}>
         {spec.options.map(([v, l]) => <button key={v} type="button" className={(list.chosen[group] || '') === v ? 'on' : ''}
           aria-pressed={(list.chosen[group] || '') === v} onClick={() => list.setFilter(group, v)}>{l}</button>)}
       </div>
       : <select key={group} className="field lt-select" value={list.chosen[group] || ''} onChange={e => list.setFilter(group, e.target.value)} aria-label={spec.label}>
         {spec.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>)}
+      </select>)
+  return <div className={`listtools ${compact ? 'compact' : ''}`} role="search" aria-label={label ? `Sort and filter ${label}` : undefined}>
+    <input className="field lt-search" type="search" placeholder={placeholder} value={list.q} aria-label={`Search${label ? ` ${label}` : ''}`}
+      onChange={e => list.setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.currentTarget.blur(); list.setQ('') } }} />
+    <SortControl list={list} sorts={sorts} />
+    {fold ? <button type="button" className={`btn lt-filter ${on ? 'on' : ''}`} aria-expanded={open} onClick={() => setOpen(v => !v)}>Filters{on ? <span className="num">{on}</span> : null}</button> : null}
+    {fold && open ? <div className="lt-group">{groups}</div> : fold ? null : groups}
     {compact && !list.active ? null : <span className="lt-count num faint">{list.active ? `${shown.toLocaleString('en-US')} / ${all.toLocaleString('en-US')}` : all.toLocaleString('en-US')}
       {list.active ? <button type="button" className="lt-reset" onClick={list.reset} aria-label="Clear filters">
         <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg></button> : null}</span>}
