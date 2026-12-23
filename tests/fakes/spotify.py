@@ -155,10 +155,9 @@ class FakeSpotify:
         self.codes[code]["used"] = True
 
     def _known_track(self, track_id: str) -> dict:
-        for p in self.playlists.values():
-            for e in p.items:
-                if e["track"]["id"] == track_id:
-                    return e["track"]
+        for e in [*self.saved, *(i for p in self.playlists.values() for i in p.items)]:
+            if e["track"]["id"] == track_id:
+                return e["track"]
         return make_track(track_id)
 
     def add_local(self, playlist_id: str, position: int | None = None) -> None:

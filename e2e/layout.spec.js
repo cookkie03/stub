@@ -66,7 +66,7 @@ test('deck toolbar: source menu, Shuffle and counter stay inside the bar and apa
   for (const [w, h] of [[390, 844], ...SIZES]) {
     await page.setViewportSize({ width: w, height: h })
     await page.goto('/#board'); await page.reload(); await page.locator('.deck-bar .shuffle').waitFor()
-    const boxes = await page.evaluate(() => ['.deck-bar', '.source select', '.shuffle', '.stubs'].map(s => {
+    const boxes = await page.evaluate(() => ['.deck-bar', '.source select', '.history-open', '.shuffle', '.stubs'].map(s => {
       const r = document.querySelector(`.deck-bar ${s}`)?.getBoundingClientRect() ?? document.querySelector(s).getBoundingClientRect()
       return [s, r.left, r.right]
     }))

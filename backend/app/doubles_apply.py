@@ -12,6 +12,7 @@ import sqlite3
 import uuid
 from dataclasses import dataclass, field
 
+from . import doubles
 from .db import Database, now
 from .spotify_client import SpotifyClient, SpotifyError
 
@@ -104,11 +105,12 @@ def execute(database: Database, client: SpotifyClient, user_id: str, run_id: str
             raise LookupError("Run not found")
         items = db.execute("SELECT * FROM double_run_items WHERE run_id=? AND status IN ('planned','sent') ORDER BY id", (run_id,)).fetchall()
         playlists = {r["id"]: r for r in db.execute("SELECT * FROM playlists WHERE spotify_user_id=?", (user_id,))}
+        _, going = doubles.deck_plans(db, user_id)  # a paused run may resume after new Deck decisions
     try:
         if run["kind"] == "restore":
             _put_back(database, client, items, playlists)
         else:
-            _remove(database, client, user_id, run_id, items, playlists)
+            _remove(database, client, user_id, run_id, items, playlists, going)
         status, note = "completed", None
     except SpotifyError as error:
         status = "paused"
@@ -123,7 +125,7 @@ def execute(database: Database, client: SpotifyClient, user_id: str, run_id: str
 
 
 def _remove(database: Database, client: SpotifyClient, user_id: str, run_id: str, items: list[sqlite3.Row],
-            playlists: dict[int, sqlite3.Row]) -> None:
+            playlists: dict[int, sqlite3.Row], going: set[tuple[int, str]]) -> None:
     ops: dict[tuple[int, str], list[sqlite3.Row]] = {}
     for it in items:
         if it["action"] == "remove":
@@ -171,7 +173,8 @@ def _remove(database: Database, client: SpotifyClient, user_id: str, run_id: str
             outcome.append((ids, "skipped", "ALREADY_GONE"))
         elif found != detail["copies_before"]:
             outcome.append((ids, "skipped", "CHANGED_SINCE_REVIEW"))
-        elif not detail["readd"] and not any(count(k["track_id"], k["playlist_id"]) for k in detail["keepers"] if k["owned"]):
+        elif not detail["readd"] and not any(count(k["track_id"], k["playlist_id"]) for k in detail["keepers"]
+                                             if k["owned"] and (k["playlist_id"], k["track_id"]) not in going):
             outcome.append((ids, "skipped", "KEEPER_GONE"))
         else:
             outcome.append((ids, "sent", None))
@@ -233,6 +236,10 @@ def _settle(db: sqlite3.Connection, user_id: str, playlist_id: int, ops, done: s
         if n not in leave.get(e[0], ()):
             keep.append(e)
     _store(db, playlist_id, keep)
+    # Nothing is left to choose from a copy that is gone, as after a Deck apply. Decided proposals stay as history.
+    gone = leave.keys() - {e[0] for e in keep}
+    db.executemany("DELETE FROM proposals WHERE source_playlist_id=? AND track_id=? AND status IN ('pending', 'ignored')",
+                   [(playlist_id, tid) for tid in gone])
 
 
 def _write_playlist(database: Database, client: SpotifyClient, user_id: str, playlist: sqlite3.Row, view: View | None,

@@ -204,7 +204,7 @@ class Engine:
         approvals: dict[tuple[str, int], int] = Counter()
         for r in db.execute(
                 """SELECT t.artists_json, d.target_playlist_id FROM decisions d JOIN tracks t ON t.id = d.track_id
-                   WHERE d.spotify_user_id=? AND d.decision='approved'""", (user_id,)):
+                   WHERE d.spotify_user_id=? AND d.decision='approved' GROUP BY d.track_id, d.target_playlist_id""", (user_id,)):
             for artist in json.loads(r[0] or "[]"):
                 approvals[(artist.get("id"), r[1])] += 1
         return cls(tracks, profiles, weights, rejected, approvals)

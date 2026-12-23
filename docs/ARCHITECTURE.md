@@ -146,7 +146,7 @@ Tags on tracks and playlists are organized into orthogonal categories:
 - **DB browser view (Library)**: a table/grid of every synced track, sorted and filtered on the server (D048): a main and a secondary order, combinable multi-choice filters, and `GET /api/library/facets/{facet}` for the options that exist and their counts.
 - **Doubles**: tracks that sit in more than one playlist or twice in one (D057, `docs/DOUBLES.md`). `doubles.py` finds and plans from the local database; `doubles_apply.py` is the only part that writes to Spotify.
 - **Curation deck** (mobile-first; it replaced the three-column curation board, see `PRODUCT.md` and `DESIGN.md`):
-  - One proposal at a time as a card: cover art, the suggested Target with its fit, two alternative Targets.
+  - One proposal (track, Intake, Target) at a time as a card: cover art, the suggested Target with its fit, two alternative Targets. A track has up to N cards, first choices first (D053).
   - Gestures: right approves into the suggested Target, left rejects, up opens every Target ranked by fit, down postpones to the end of the deck; undo is always available.
   - Keyboard on desktop: arrows, `1`–`9` to send to a Target, `Space` for the preview, `U` to undo, `A` to apply.
   - Approved tracks pile up as numbered stubs; one confirmed summary per Target writes them to Spotify.

@@ -164,7 +164,7 @@ Not in the prototype: the sync button, real audio, sheet dragging, error and off
 ## 7. Data model
 
 Groups are computed, not stored: they change with every sync and take milliseconds. Only choices and runs are saved.
-The tables are in `backend/app/migrations/011_doubles.sql`, described in `SCHEMA.md`: `double_scope` (where to look),
+The tables are in `backend/app/migrations/015_doubles.sql`, described in `SCHEMA.md`: `double_scope` (where to look),
 `double_choices` (copies marked to leave), `double_kept` ("keep them all", with the playlists it was decided for),
 `double_runs` and `double_run_items` (the audit log, and the source for putting copies back).
 `sync_conflicts_log` is not used: it belongs to proposals, and its rows have no run to undo.
