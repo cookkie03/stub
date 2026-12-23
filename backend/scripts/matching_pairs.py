@@ -28,8 +28,11 @@ from backend.app.matching import (  # noqa: E402
     TrackData,
     _cos,
     build_profile,
-    load_weights,
 )
+
+# The hand-set weights in use until D051, on the measures they were set for: what every later ranking is compared with.
+BASELINE_WEIGHTS = {"clap": 0.40, "artist": 0.20, "tags": 0.12, "genre": 0.10, "bpm": 0.08, "key": 0.05}
+BASELINE = tuple(BASELINE_WEIGHTS)
 
 
 @dataclass
@@ -41,6 +44,8 @@ class Pairs:
     spread: np.ndarray      # 1 - mean cosine to the centroid: how heterogeneous a Target sounds
     drawn_from: np.ndarray  # index of the Target each recording was sampled from
     recordings: list[str]
+    sample: int | None = None  # most recordings drawn per Target
+    filed: int = 1             # recordings in at least one Target
 
     @property
     def labels(self) -> list[str]:
@@ -85,7 +90,7 @@ def build_pairs(engine: Engine, sample: int | None = 120, seed: int = 0, hide_tw
     if cap:
         learned = [m if len(m) <= cap else [m[i] for i in rng.choice(len(m), cap, replace=False)] for m in members]
     full = [build_profile(p.playlist_id, p.name, m) for p, m in zip(targets, learned, strict=True)] if cap else targets
-    signals = list(SIGNALS) + ["clap_nearest", "clap_centroid"] + [f"tags_{g}" for g in ("genre", "mood", "sensation", "era", "technical")]
+    signals = list(dict.fromkeys([*BASELINE, *SIGNALS])) + ["clap_nearest", "clap_centroid"] + [f"tags_{g}" for g in ("genre", "mood", "sensation", "era", "technical")]
     column = {s: i for i, s in enumerate(signals)}
     x = np.full((len(drawn), len(targets), len(signals)), np.nan, dtype=np.float32)
     y = np.zeros((len(drawn), len(targets)), dtype=bool)
@@ -95,7 +100,7 @@ def build_pairs(engine: Engine, sample: int | None = 120, seed: int = 0, hide_tw
             if y[n, t]:
                 kept = [m for m in learned[t] if (m.recording != recording if hide_twins else m.id != track.id)]
                 profile = build_profile(profile.playlist_id, profile.name, kept)
-            comp, _ = engine.components(track, profile)
+            comp = engine.components(track, profile)
             for name, value in {**comp, **_diagnostics(track, profile, category or {})}.items():
                 if name in column:
                     x[n, t, column[name]] = value
@@ -103,15 +108,24 @@ def build_pairs(engine: Engine, sample: int | None = 120, seed: int = 0, hide_tw
     for p in targets:
         spread.append(1 - float((p.matrix @ p.centroid).mean()) if p.matrix is not None and p.centroid is not None else np.nan)
     return Pairs(signals, x, y, np.array([len(m) for m in members]), np.array(spread),
-                 np.array([t for _, t in drawn.values()]), list(drawn))
+                 np.array([t for _, t in drawn.values()]), list(drawn), sample, len(owners))
 
 
 def score(pairs: Pairs, weights: dict[str, float]) -> np.ndarray:
-    """``Engine.score`` over the whole table: weighted mean of the signals that have data; 0 when none has."""
+    """The scoring used before D051 over the whole table: weighted mean of the signals that have data; 0 when none has."""
     w = np.array([weights.get(s, 0.0) for s in pairs.signals])
     present = ~np.isnan(pairs.x)
     total = (present * w).sum(axis=2)
     return np.where(total > 0, (np.nan_to_num(pairs.x) * w).sum(axis=2) / np.where(total > 0, total, 1), 0.0)
+
+
+def affinity(pairs: Pairs, weights: dict) -> np.ndarray:
+    """``Ranked.affinity`` over the whole table, without history."""
+    out = np.zeros(pairs.y.shape)
+    for name, w in weights["affinity"].items():
+        value = pairs.x[:, :, pairs.signals.index(name)]
+        out += np.nan_to_num(w["coef"] * (np.clip(value, w["lo"], w["hi"]) - w["mean"]) / w["sd"])
+    return out
 
 
 def ranking_metrics(scores: np.ndarray, y: np.ndarray, rows: np.ndarray | None = None) -> dict[str, float]:
@@ -172,8 +186,8 @@ def bootstrap_delta(a: np.ndarray, b: np.ndarray, y: np.ndarray, rounds: int = 5
 
 
 def study(engine: Engine, category: dict[str, str], sample: int) -> dict:
-    """What each signal is worth and where the ranking is weak, as aggregates."""
-    weights = load_weights()
+    """What each signal of the baseline is worth and where it is weak, as aggregates (#7)."""
+    weights = BASELINE_WEIGHTS
     pairs = build_pairs(engine, sample, category=category)
     base = score(pairs, weights)
 
@@ -189,7 +203,7 @@ def study(engine: Engine, category: dict[str, str], sample: int) -> dict:
            "current": result(base), "size_only": result(np.tile(pairs.sizes.astype(float), (len(pairs.y), 1)))}
     out["alone"] = {s: result(score(pairs, {s: 1.0})) for s in pairs.signals}
     out["without"] = {}
-    for s in SIGNALS:
+    for s in BASELINE:
         other = score(pairs, {**weights, s: 0.0})
         out["without"][s] = {**result(other), "mrr_delta_95": [round(v, 4) for v in bootstrap_delta(base, other, pairs.y)]}
     halves = {"tight": pairs.spread <= np.nanmedian(pairs.spread), "loose": pairs.spread > np.nanmedian(pairs.spread)}

@@ -14,7 +14,7 @@ Spotify Curator is a personal assistant for the ongoing organization of a Spotif
 
 ### 2. Tracks and Curation
 - **Track**: a musical entity tracked by Spotify ID, ISRC, title, artists and duration.
-- **Proposal**: a suggestion from the matching engine recommending that a track move from an Intake playlist to a specific Target playlist, with a confidence score (0–100%) and an explanation of why it matches (*match reasons*).
+- **Proposal**: a suggestion from the matching engine recommending that a track move from an Intake playlist to a specific Target playlist, with a confidence score (0–100: how often pairs like this are real members, judged separately for each Target, D051) and an explanation of why it matches (*match reasons*).
 - **Approved Proposal**: a proposal the user has explicitly validated, ready to be sent to Spotify.
 - **Applied Proposal**: an approved proposal that has actually been written to Spotify through the API.
 

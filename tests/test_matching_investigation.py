@@ -28,7 +28,7 @@ def test_empty_and_tiny_targets_rank_without_inventing_evidence():
     ranked = {r.name: r for r in engine.rank("x")}
     assert ranked["empty"].score == 0 and ranked["empty"].confidence == 0 and ranked["empty"].components == {}
     assert "clap" not in ranked["one"].components and "bpm" not in ranked["one"].components  # sound needs 2 members, the band 3
-    assert set(ranked["four"].components) >= {"clap", "bpm", "artist", "key"}
+    assert set(ranked["four"].components) >= {"clap", "bpm", "artist", "key", "sound_nearest", "tempo"}
 
 
 def test_a_target_is_compared_by_its_centroid_and_by_its_nearest_members():
@@ -36,7 +36,7 @@ def test_a_target_is_compared_by_its_centroid_and_by_its_nearest_members():
     sides = [TrackData(f"l{i}", embedding=unit(1, 0.01 * i)) for i in range(6)] + [TrackData(f"r{i}", embedding=unit(0.01 * i, 1)) for i in range(6)]
     track = TrackData("x", embedding=unit(1, 0))
     profile = build_profile(1, "mixed", sides)
-    comp, _ = Engine({"x": track}, [profile]).components(track, profile)
+    comp = Engine({"x": track}, [profile]).components(track, profile)
     centroid = float(profile.centroid @ track.embedding)
     assert centroid < 0.75 < comp["clap"] < 1.0
 
@@ -59,12 +59,12 @@ def test_pair_table_scores_like_the_engine():
     engine = synthetic_engine()
     pairs = mp.build_pairs(engine, sample=5)
     weights = matching.load_weights()
-    scores = mp.score(pairs, weights)
+    scores = mp.affinity(pairs, weights)
     track = next(t for t in engine.tracks.values() if t.recording == pairs.recordings[0])
     owner = int(np.flatnonzero(pairs.y[0])[0])
     for i, profile in enumerate(engine.targets):
         if i != owner:
-            assert scores[0, i] == pytest.approx(engine.score(engine.components(track, profile)[0]), abs=1e-5)
+            assert scores[0, i] == pytest.approx(sum(engine.contributions(engine.components(track, profile)).values()), abs=1e-4)
     assert mp.macro_metrics(scores, pairs.y)["hit3"] >= 0.8
     assert pairs.labels[int(pairs.sizes.argmax())] == "T01"
 
