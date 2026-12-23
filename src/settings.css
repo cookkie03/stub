@@ -10,7 +10,7 @@
 }
 .subtabs::-webkit-scrollbar { display: none; }
 .subtabs button {
-  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--text); border-radius: 999px; background: var(--panel); color: var(--text);
+  flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--text); border-radius: 999px; background: var(--panel); color: var(--text);
   font-size: 15px; font-weight: 700; transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 .subtabs button.on { background: var(--text); color: var(--bg); }
@@ -183,3 +183,10 @@
 
 .toggle .tg-text { display: grid; gap: 1px; min-width: 0; line-height: 1.25; }
 .toggle .tg-text small { font-weight: 500; font-size: 12px; color: var(--faint); }
+
+/* Deck preferences: one question per paper block, the answer right under it. */
+.deck-prefs { display: grid; gap: 12px; }
+.pref { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px; border-radius: 16px; background: var(--panel); box-shadow: 0 1px 0 rgba(18, 18, 18, 0.06); }
+.pref .ad-label { font-weight: 700; font-size: 15px; }
+.pref p { margin: 0; font-size: 14px; }
+@media (max-width: 360px) { .subtabs { gap: 4px; } .subtabs button { padding: 0 3px; font-size: 14px; } }

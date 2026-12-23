@@ -14,8 +14,12 @@ Spotify Curator is a personal assistant for the ongoing organization of a Spotif
 
 ### 2. Tracks and Curation
 - **Track**: a musical entity tracked by Spotify ID, ISRC, title, artists and duration.
-- **Proposal**: a suggestion from the matching engine recommending that a track move from an Intake playlist to a specific Target playlist, with a confidence score (0–100%) and an explanation of why it matches (*match reasons*).
+- **Proposal**: a suggestion from the matching engine recommending that a track move from an Intake playlist to a specific Target playlist, with a confidence score (0–100%) and an explanation of why it matches (*match reasons*). It is one (track, Intake, Target) and is decided on its own: the same track can have several.
+- **Choice**: the place of a proposal's Target in the engine's ranking for that track (first, second, third). How many are proposed is set in Settings.
 - **Approved Proposal**: a proposal the user has explicitly validated, ready to be sent to Spotify.
+- **Ignored Track**: a track the user told Stub to stop proposing anywhere, until taken back. Not the same as a rejected proposal, which covers one Inbox and one Target.
+- **Membership**: a track being in a Target. *Imported* if Spotify simply has it there, *assigned* if the user approved it into it, *confirmed* if the user was asked and kept it. The last two are stable.
+- **Review**: a proposal about a track already in a Target: move it to one that fits better, or keep it.
 - **Applied Proposal**: an approved proposal that has actually been written to Spotify through the API.
 
 ### 3. Sync and Reconciliation (Pipeline 1)
