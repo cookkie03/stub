@@ -2,11 +2,16 @@ import { useState } from 'react'
 import { IconX } from './icons.jsx'
 
 const RELEASE = {
-  id: '2026-12-23-sets',
-  date: '2026-12-23',
-  label: 'Dec 23',
+  id: '2026-12-24-sets',
+  date: '2026-12-24',
+  label: 'Dec 24',
   notes: [
-    'The new Sets tab builds a playlist from your analyzed library, in an order meant to mix well. Say what it should sound like with playlists, tags or a sentence.',
+    'Sets builds a playlist from your analyzed library, in an order meant to mix well. Say what it should sound like with playlists, tags or a sentence.',
+    'Doubles finds tracks that sit in more than one playlist, or twice in the same one. You choose which copies stay, and removed ones can be put back.',
+    'The Deck suggests up to three Targets for each track, can review tracks already in a Target, and keeps a history you can undo.',
+    'Rejecting a track can also remove it from its source or skip it everywhere. You choose the default.',
+    'You can read and decide without a connection. Decisions wait on this device and are sent when Stub is reachable again.',
+    'The Library has more filters and orders, and your feedback on a track improves the suggestions.',
     'Nothing reaches Spotify until you confirm. Settings is now the gear at the end of the bar.',
   ],
 }
