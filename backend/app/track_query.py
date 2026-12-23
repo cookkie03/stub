@@ -13,7 +13,7 @@ BASE = f"FROM tracks t {JOINS}"
 
 # A track waiting in several Inboxes has several proposals: the most open one is its curation state.
 # Expects the user id as its only parameter, like ADDED_AT below.
-CURATION = """COALESCE((SELECT c.status FROM proposals c WHERE c.track_id=t.id AND c.spotify_user_id=?
+CURATION = """COALESCE((SELECT c.status FROM proposals c WHERE c.track_id=t.id AND c.spotify_user_id=? AND c.kind='intake'
     ORDER BY CASE c.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'rejected' THEN 2 WHEN 'applied' THEN 3 ELSE 4 END
     LIMIT 1), 'none')"""
 ADDED_AT = """(SELECT MAX(i.added_at) FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id

@@ -93,6 +93,7 @@ def synthetic_engine(gen: dict = GENERATOR, weights: dict | None = None) -> Engi
 
     tracks: dict[str, TrackData] = {}
     profiles = []
+    sounds: dict[str, int] = {}  # track -> the Target it really sounds like
     n = 0
     for pid, sp in enumerate(specs, start=1):
         members = []
@@ -108,9 +109,12 @@ def synthetic_engine(gen: dict = GENERATOR, weights: dict | None = None) -> Engi
                               bpm=float(np.clip(rng.normal(sound["bpm"], sound["spread"]), 60, 200)),
                               camelot=sound["keys"][int(rng.integers(len(sound["keys"])))], tags=tags, embedding=emb)
             tracks[track.id] = track
+            sounds[track.id] = specs.index(sound) + 1
             members.append(track)
         profiles.append(build_profile(pid, sp["name"], members))
-    return Engine(tracks, profiles, weights or matching.load_weights())
+    engine = Engine(tracks, profiles, weights or matching.load_weights())
+    engine.sounds = sounds
+    return engine
 
 
 def real_engine(db_path: str, user: str | None) -> Engine:
