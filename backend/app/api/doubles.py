@@ -31,6 +31,13 @@ class ChoiceBody(BaseModel):
     keep: Literal["first", "last"] | None = None
 
 
+class RuleBody(BaseModel):
+    view: Literal["across", "inside"] = "across"
+    set: str
+    keep_in: int | None = None
+    keep: Literal["first", "last"] | None = None
+
+
 class GroupBody(BaseModel):
     group: str
 
@@ -92,6 +99,19 @@ def put_choices(body: ChoiceBody, request: Request) -> dict:
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     return {"ok": True}
+
+
+@router.put("/rule")
+def put_rule(body: RuleBody, request: Request) -> dict:
+    uid = active_user_id(request)
+    rule = {"keep_in": body.keep_in} if "keep_in" in body.model_fields_set else {"keep": body.keep} if body.keep else None
+    if rule is None:
+        raise HTTPException(422, "Give keep_in or keep")
+    try:
+        with db_of(request).session() as db:
+            return doubles.apply_rule(db, uid, body.view, body.set, rule)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
 
 @router.put("/kept")

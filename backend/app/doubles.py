@@ -274,21 +274,45 @@ def apply_choices(db: sqlite3.Connection, user_id: str, key: str, leave: list[di
         raise LookupError("This group is gone")
     if rule:
         leave = _by_rule(g, sc, rule)
-    wanted = {(c["playlist_id"], c["track_id"], c["occurrence"]) for c in (leave or [])}
+    _write_choice(db, user_id, g, sc, leave or [])
+
+
+def _write_choice(db: sqlite3.Connection, user_id: str, g: Group, sc: dict[int, dict], leave: list[dict]) -> None:
+    wanted = {(c["playlist_id"], c["track_id"], c["occurrence"]) for c in leave}
     for c in g.copies:
         c["leave"] = (c["playlist_id"], c["track_id"], c["occurrence"]) in wanted
         if c["leave"] and sc[c["playlist_id"]]["mode"] != "change":
             raise ValueError("A protected or read-only playlist can't lose a copy")
     if g.copies and not any(not c["leave"] and sc[c["playlist_id"]]["owned"] for c in g.copies):
         raise ValueError("One copy must stay in a playlist you own")
-    db.execute("DELETE FROM double_kept WHERE spotify_user_id=? AND group_key=?", (user_id, key))
-    pairs = {(c["playlist_id"], c["track_id"]) for c in g.copies}
-    for pid, tid in pairs:
+    db.execute("DELETE FROM double_kept WHERE spotify_user_id=? AND group_key=?", (user_id, g.key))
+    for pid, tid in {(c["playlist_id"], c["track_id"]) for c in g.copies}:
         db.execute("DELETE FROM double_choices WHERE spotify_user_id=? AND playlist_id=? AND track_id=?", (user_id, pid, tid))
     for c in g.copies:
         if c["leave"]:
             db.execute("INSERT INTO double_choices(spotify_user_id, playlist_id, track_id, occurrence, created_at) VALUES (?,?,?,?,?)",
                        (user_id, c["playlist_id"], c["track_id"], c["occurrence"], now()))
+
+
+def apply_rule(db: sqlite3.Connection, user_id: str, view: str, skey: str, rule: dict) -> dict:
+    """One rule for a whole set. Only certain doubles are touched; a look-alike is always left for the user to hear."""
+    groups, sc = compute(db, user_id)
+    done = skipped = 0
+    for g in groups:
+        if g.level == "looks_alike" or not _in_set(g, view, skey):
+            continue
+        try:
+            _write_choice(db, user_id, g, sc, _by_rule(g, sc, rule))
+            done += 1
+        except ValueError:
+            skipped += 1
+    return {"decided": done, "skipped": skipped}
+
+
+def _in_set(g: Group, view: str, skey: str) -> bool:
+    if view == "across":
+        return "-".join(map(str, set_of(g))) == skey and len(set_of(g)) > 1
+    return skey.isdigit() and int(skey) in inside_playlists(g)
 
 
 def _by_rule(g: Group, sc: dict[int, dict], rule: dict) -> list[dict]:
@@ -371,7 +395,8 @@ def sets(db: sqlite3.Connection, user_id: str, view: str, level: str | None = No
             continue
         _add(out, skey, ids, g, sc)
     rows = sorted(out.values(), key=lambda s: (-s["open"], -s["groups"], s["key"]))
-    return {"sets": rows, "scope": list(sc.values()),
+    leaving = [c for g in groups for c in valid_leaves(g, sc)]
+    return {"sets": rows, "scope": list(sc.values()), "pending": {"copies": len(leaving), "playlists": len({c["playlist_id"] for c in leaving})},
             "totals": {"groups": sum(s["groups"] for s in rows), "open": sum(s["open"] for s in rows)}}
 
 
@@ -392,11 +417,9 @@ def set_groups(db: sqlite3.Connection, user_id: str, view: str, skey: str, level
     for g in groups:
         if level and g.level != level:
             continue
-        if view == "across" and "-".join(map(str, set_of(g))) == skey and len(set_of(g)) > 1:
+        if _in_set(g, view, skey):
             picked.append(g)
-        elif view == "inside" and skey.isdigit() and int(skey) in inside_playlists(g):
-            picked.append(g)
-            playlist = int(skey)
+            playlist = int(skey) if view == "inside" else None
     rows = track_rows(db, sorted({t for g in picked for t in g.track_ids}))
     return {"key": skey, "view": view, "playlists": [sc[c]["name"] for c in sorted({c["playlist_id"] for g in picked for c in g.copies})],
             "groups": [describe(g, sc, rows, view, playlist) for g in picked]}
