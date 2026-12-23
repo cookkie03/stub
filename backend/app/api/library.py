@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from .. import apply as apply_mod
-from .. import prefs
+from .. import prefs, taxonomy
 from .. import proposals as proposals_mod
 from .. import sync as sync_mod
 from ..db import now
@@ -360,7 +360,7 @@ def tracks(query: Annotated[TrackQuery, Query()], request: Request) -> dict:
         page = [r[0] for r in db.execute(f"SELECT t.id {BASE} {where} ORDER BY {order} LIMIT ? OFFSET ?",
                                          (*params, *order_params, query.limit, query.offset))]
         rows = db.execute(
-            f"""SELECT t.id, t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
+            f"""SELECT t.id, t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date, t.recording_year,
                       f.bpm, f.camelot_key, f.loudness_lufs, f.loudness_range_lra, f.danceability, f.instrumentalness, f.analyzed_at,
                       r.status AS analysis_status, t.ytdlp_video_id IS NOT NULL AS has_snippet,
                       {ADDED_AT} AS added_at, {CURATION} AS curation_status,
@@ -368,7 +368,7 @@ def tracks(query: Annotated[TrackQuery, Query()], request: Request) -> dict:
                         WHERE i.track_id=t.id AND p.spotify_user_id=?) AS playlists,
                       (SELECT json_group_array(p.id) FROM playlist_items i JOIN playlists p ON p.id=i.playlist_id
                         WHERE i.track_id=t.id AND p.spotify_user_id=? AND p.role='target') AS target_ids_json,
-                      (SELECT json_group_array(tag_name) FROM (SELECT tag_name FROM track_tags g WHERE g.track_id=t.id
+                      (SELECT json_group_array(tag_name) FROM (SELECT tag_name FROM track_tags g WHERE g.track_id=t.id AND g.model_source != 'essentia'
                         GROUP BY tag_name ORDER BY MAX(confidence) DESC LIMIT 5)) AS tags_json
                 {BASE} WHERE t.id IN ({','.join('?' * len(page))})""", (uid, uid, uid, uid, *page)).fetchall()
     by_id = {r["id"]: r for r in rows}
@@ -433,6 +433,7 @@ def upsert_vocabulary(item: VocabularyItem, request: Request) -> dict:
             """INSERT INTO tag_vocabulary(tag_name, category, prompt, enabled, source) VALUES (?, ?, ?, ?, 'user')
                ON CONFLICT(tag_name) DO UPDATE SET category=excluded.category, prompt=excluded.prompt, enabled=excluded.enabled""",
             (name, item.category, item.prompt or name.replace("-", " "), int(item.enabled)))
+        taxonomy.register(db, name, item.category, None, "user")
     return {"ok": True, "tag_name": name}
 
 

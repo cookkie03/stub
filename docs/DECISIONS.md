@@ -307,3 +307,25 @@ twins. Differences come with a bootstrap interval over recordings. The old top-1
 as the synthetic regression gate. Reports on real data label Targets `T01`, `T02`…, never by name.
 **Consequence**: the engine's baseline is macro hit@1 56.8%, hit@3 79.1%, MRR 0.697 (`docs/eval/matching-and-mood-2026-12-22.md`).
 There are no human mood labels: `backend/scripts/mood_annotation.py` collects them, outside the repository.
+
+## D050 — Numbers are indicators, words are tags, artists and dates are metadata
+
+**Context**: everything known about a track was flattened into one tag list. A tempo was a tag (`126bpm`), danceability was shown
+as a percentage, genres lost the parent the model gives, and every tag carried a number that looked like a probability although
+its meaning changes with the source. Artists were matched by name, and only the album's release date was stored
+(`docs/eval/classification-2026-12-23.md`).
+**Decision**:
+- *Indicators* are numbers with a scale, a unit, a kind (measured or estimated) and a model, described in `taxonomy.INDICATORS`.
+- *Tags* have one category, an optional parent and aliases (`tags`, `tag_aliases`). A track can have any number of them. Users can
+  move, nest and merge tags; the worker never overwrites that. The preset taxonomy is versioned in code (`taxonomy.VERSION`).
+- `confidence` is how sure a source is, **not** how strongly a track has the quality, and is not comparable across sources. No
+  intensity score is introduced: nothing validates one until there are human labels (#7). The UI shows tags without a number and
+  estimates from 0 to 1, never as a percentage. The raw CLAP similarity is now stored, so a score can be studied later.
+- *Artists* are identified by Spotify id. The first is `primary`, one the title credits as a guest is `featured`, the rest are
+  `contributor`. They are derived on every sync, without audio, and are not tags of the sound.
+- *Dates*: the original value and its precision are kept. `recording_year` is the ISRC year when that is earlier than the release,
+  otherwise the release year; the source is stored and unknown stays unknown. A decade is computed, never stored. The `era` tag
+  category means a sound that recalls a period, which is a different thing.
+**Consequence**: migration `012` derives everything from stored data; no track needs a new analysis. Matching does not change
+here: artist roles and years are weighed in #4. MusicBrainz and Discogs could give a first release date; that is left out until
+#4 shows a signal that deserves a rate-limited external lookup.

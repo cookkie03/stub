@@ -150,6 +150,21 @@
 .chips .chip, .vocab .chip { max-width: 100%; min-width: 0; height: auto; padding-block: 4px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .chip .role { color: var(--muted); font-weight: 600; font-size: 14px; }
 .chip.band-chip { border: 0; font-weight: 800; padding: 0 12px; }
+.classification dl { margin: 0; }
+.classification dd { margin: 0; }
+.classification dt { color: var(--muted); font-size: 14px; }
+.classification .note { margin: -4px 0 10px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.facts { display: grid; margin-top: 10px; }
+.facts > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.facts dd { font-weight: 600; }
+.facts dd small { color: var(--muted); font-size: 14px; font-weight: 400; }
+.estimates { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.estimates li { display: grid; grid-template-columns: 112px minmax(0, 1fr) 40px; align-items: center; gap: 12px; }
+.estimates .track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.estimates .track i { display: block; height: 100%; border-radius: 3px; background: var(--text); }
+.estimates .num { text-align: right; }
+.tag-groups { display: grid; gap: 14px; }
+.tag-groups dt { margin-bottom: 6px; }
 .similar { display: grid; }
 .similar button {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 0;

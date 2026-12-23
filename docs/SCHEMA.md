@@ -31,12 +31,14 @@ oauth_pending (PKCE in progress)   tag_vocabulary (CLAP prompts)   job_locks
 |---|---|---|---|
 | `spotify_users` | Profile and OAuth token (the only copy, D020) | PK `spotify_id`; `email` always NULL (scope not requested) | `auth.complete`, refresh |
 | `oauth_pending` | `state` → PKCE `verifier`, `flow` web/manual, TTL 15 min | PK `state` | `auth.start` |
-| `tracks` | Spotify metadata of the track | PK Spotify id; `isrc` index; `artists` string + `artists_json` | `sync.upsert_track` |
+| `tracks` | Spotify metadata of the track | PK Spotify id; `isrc` index; `artists` string + `artists_json`; `release_date` as received with `release_precision`; `release_year`, `recording_year` with `recording_source`, `version_kind`, derived under `catalog_version` (D050); `album_id`, `album_type` | `sync.upsert_track` |
+| `artists`, `track_artists` | Who is on a track: Spotify id, name, position, role (D050) | PK `artist_id` (`name:…` for local files without an id); role primary/featured/contributor | `catalog.derive`, on sync |
 | `playlists` | Playlists and Liked Songs (`kind='liked'`, `spotify_id='liked'`) with a role | UNIQUE (`spotify_user_id`, `spotify_id`); `role`, `role_source` auto/manual, `remove_after_move`, `profile_override` JSON, `snapshot_id`, `removed_remotely_at`; `origin` mine/spotify/others with `origin_source` auto/manual and `contributors` (D034, migration 003) | sync, `PATCH /api/playlists` |
 | `playlist_items` | Contents by position | PK (`playlist_id`, `position`); `last_seen_sync`; `added_by` (user id, `''` when Spotify doesn't say, NULL if read before 003) | sync (replaced per snapshot) |
 | `sync_runs` | One row per sync: counters and error | `trigger` manual/scheduler, `status` | `sync.run_sync` |
 | `track_audio_features` | Essentia: BPM, key, Camelot, LUFS, LRA, danceability, instrumentalness, top 5 genres and moods | PK `track_id`; BPM and Camelot indexes; `analyzer_version` | audio worker |
-| `track_tags` | Tags with source and confidence | `model_source` manual / clap_zero_shot / essentia_effnet / essentia; UNIQUE (track, tag, source) | worker, user |
+| `track_tags` | Tags with source and confidence | `model_source` manual / clap_zero_shot / essentia_effnet / essentia; UNIQUE (track, tag, source); `similarity` is the raw CLAP cosine, `model_version` the analyzer; what `confidence` means depends on the source (`taxonomy.CONFIDENCE`) | worker, user |
+| `tags`, `tag_aliases` | Taxonomy: category, parent, other names (D050) | PK `tag_name`, PK `alias`; `source` preset/model/user, a user's edit wins | seed, worker, `PUT /api/taxonomy/tags/{name}` |
 | `track_embeddings` | Normalized little-endian float32 embeddings | PK (`track_id`, `model_name`); v1: `clap-laion-music`, 512 dimensions | worker |
 | `audio_analysis_runs` | Analysis queue and log | UNIQUE `track_id`; `status` queued/streaming/analyzed/failed/unmatched, `priority` (Intake 10), `attempts`, `next_attempt_at`, `peak_rss_mb` | sync (enqueues), worker |
 | `tag_vocabulary` | Zero-shot vocabulary: tag, category, CLAP prompt | PK `tag_name`; `source` preset/user | seed, `PUT /api/vocabulary` |

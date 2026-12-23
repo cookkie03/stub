@@ -130,13 +130,14 @@ The system makes every playlist's role explicit:
 - **TARGET playlists ("keepers / destinations")**:
   - The official, curated playlists of the personal library (e.g. *mīdnįght røōm*, *main room 2.0*, *garage club*, *slow tide*, *gold coast*).
   - Each has a semantic profile and a taxonomy of expected tags (with weights and confidence thresholds).
+  - `GET /api/targets/{id}/profile` gives its spread: indicators as percentiles, tag and artist shares, decades (D050).
 - **INTAKE playlists ("to reorganize / temporary / to discard")**:
   - Ingestion playlists: *Liked Songs*, *Release Radar*, *Discover Weekly*, playlists saved from other people, or "Inbox" folders.
   - Tracks in these playlists are candidates for sorting into Target playlists.
   - Once the tracks have been sorted and applied, the user can choose to empty or archive the Intake playlist.
 
 ### Multidimensional Tag Taxonomy
-Tags on tracks and playlists are organized into orthogonal categories:
+Numbers are indicators, not tags, and artists and dates are metadata (D050). Tags on tracks and playlists are organized into orthogonal categories:
 1. **Technical**: BPM (`126-128`), key (`8A / A minor`), harmonic density, vocal level (instrumental vs vocal).
 2. **Genre & subgenre**: `melodic-techno`, `tech-house`, `progressive-house-golden-era`, `afro-house`, `synthwave`.
 3. **Mood & atmosphere**: `euphoric`, `dark`, `hypnotic`, `melancholic`, `uplifting`, `driving`.

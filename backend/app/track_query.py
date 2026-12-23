@@ -36,6 +36,7 @@ SORTS: dict[str, tuple[str, str]] = {
     "range": ("f.loudness_range_lra", "asc"),
     "danceability": ("f.danceability", "desc"),
     "duration": ("t.duration_ms", "asc"),
+    "year": ("t.recording_year", "desc"),
     "added": (ADDED_AT, "desc"),
     "analyzed": ("f.analyzed_at", "desc"),
     # What needs attention comes first.
@@ -73,6 +74,9 @@ class TrackFilters(BaseModel):
     bpm_max: float | None = None
     duration_min: int | None = None  # milliseconds
     duration_max: int | None = None
+    year_min: int | None = None  # best known year of the recording (D050); unknown years match no range
+    year_max: int | None = None
+    decade: list[int] = Field(default_factory=list)
     camelot: list[str] = Field(default_factory=list)
     genre: list[str] = Field(default_factory=list)
     mood: list[str] = Field(default_factory=list)
@@ -99,7 +103,8 @@ class TrackFilters(BaseModel):
             clauses.append("(t.title LIKE ? ESCAPE '\\' OR t.artists LIKE ? ESCAPE '\\' OR t.album_name LIKE ? ESCAPE '\\')")
             params += [_like(term)] * 3
         for sql, value in (("f.bpm >= ?", self.bpm_min), ("f.bpm <= ?", self.bpm_max),
-                           ("t.duration_ms >= ?", self.duration_min), ("t.duration_ms <= ?", self.duration_max)):
+                           ("t.duration_ms >= ?", self.duration_min), ("t.duration_ms <= ?", self.duration_max),
+                           ("t.recording_year >= ?", self.year_min), ("t.recording_year <= ?", self.year_max)):
             if value is not None:
                 clauses.append(sql)
                 params.append(value)
@@ -108,6 +113,7 @@ class TrackFilters(BaseModel):
             category = "" if name == "tag" else f" AND g.category='{name}'"
             one_of(name, f"EXISTS (SELECT 1 FROM track_tags g WHERE g.track_id=t.id{category} AND g.tag_name {{}})", getattr(self, name))
         one_of("artist", "EXISTS (SELECT 1 FROM json_each(t.artists_json) a WHERE json_extract(a.value, '$.name') {})", self.artist)
+        one_of("decade", "t.recording_year / 10 * 10 {}", self.decade)
         one_of("album", "t.album_name {}", self.album)
         one_of("role", in_library.format(" AND p.role {}"), self.role, uid)
         one_of("playlist", in_library.format(" AND p.id {}"), self.playlist, uid)
