@@ -29,7 +29,9 @@ Captured from the real app running against a fake Spotify library (`node scripts
   three Targets (1 to 5, in Settings), and every card is decided on its own.
   Swipe right to accept, left to skip, up to pick another Target, down to keep
   it for later. With the sound on (speaker button, muted by default) a 30-second snippet
-  plays as each card arrives. Keys: ← → ↑ ↓, Enter, X, 1–9, Space for sound, U to undo, A to apply.
+  plays as each card arrives. Keys: ← → ↑ ↓, Enter, X, 1–9, Space for sound, U to undo, A to apply, H for history.
+- **Decision history**: every decision stays on record with its corrections. Reopen one in the deck to change it,
+  until it has been written to Spotify.
 - **Apply**: approved decisions are written to Spotify in one reviewed batch. By default a track moves: it is
   added to its Target and taken out of its Inbox when the Inbox is yours or Liked Songs (playlists you only follow
   can't be edited, so those are copied). Move or copy can be set globally in Settings, per Inbox, and per card on

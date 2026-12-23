@@ -132,3 +132,18 @@ def test_pair_migration_keeps_every_proposal_and_decision(tmp_path):
         with pytest.raises(sqlite3.IntegrityError):
             db.execute(insert, (2,))
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_history_starts_from_the_decisions_already_made(tmp_path):
+    path = tmp_path / "curator.db"
+    build_v10(path)
+    database = Database(path)
+    database.initialize()
+    with database.session() as db:
+        events = [tuple(r) for r in db.execute("SELECT track_id, source_playlist_id, target_playlist_id, status FROM decision_events ORDER BY id")]
+        assert {r[0] for r in db.execute("SELECT DISTINCT origin FROM decision_events")} == {"migration"}
+    assert sorted(events, key=str) == sorted([
+        ("twice", 3, 1, "rejected"), ("twice", 4, 1, "rejected"), ("ready", 4, 2, "approved"), ("orphan", None, 2, "rejected"),
+        ("done", 3, 1, "approved"), ("done", 3, 1, "applied"), ("gone", 3, 1, "approved"), ("gone", 3, 1, "skipped")], key=str)
+    assert events.index(("done", 3, 1, "approved")) < events.index(("done", 3, 1, "applied"))
+    assert events.index(("gone", 3, 1, "approved")) < events.index(("gone", 3, 1, "skipped"))

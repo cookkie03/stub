@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from .. import apply as apply_mod
-from .. import decisions, prefs
+from .. import decision_events, decisions, prefs
 from .. import proposals as proposals_mod
 from ..db import now
 from .deps import active_user_id, client_of, db_of
@@ -20,6 +21,8 @@ class ProposalPatch(BaseModel):
     status: str | None = Field(None, pattern="^(pending|approved|rejected)$")
     target_playlist_id: int | None = None
     keep_in_source: bool | None = None  # explicit null clears the override (D042)
+    origin: Literal["deck", "history", "undo"] = "deck"
+    revision: int | None = None  # the one on the card; a decision made elsewhere since then is not overwritten (D054)
 
 
 class ApplyDefault(BaseModel):
@@ -32,7 +35,7 @@ class ChoicesDefault(BaseModel):
 
 CARD_SELECT = """
 SELECT q.id, q.track_id, q.source_playlist_id, q.target_playlist_id, q.choice, q.confidence, q.match_reasons, q.alternatives,
-       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note, q.keep_in_source,
+       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note, q.keep_in_source, q.revision, q.removal,
        t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
        t.ytdlp_video_id IS NOT NULL AS has_snippet,
        f.bpm, f.camelot_key, f.musical_key, f.scale, f.loudness_lufs, f.danceability, f.instrumentalness,
@@ -73,6 +76,7 @@ def card(row) -> dict:
     data = track_row(row)
     data["siblings"] = json.loads(data["siblings"])
     data["source"] = source_of(row)
+    data["locked"] = decision_events.locked(row["status"], row["removal"])
     for key in ("source_name", "source_kind", "is_owned", "remove_after_move"):
         del data[key]
     return data
@@ -132,6 +136,26 @@ def list_proposals(request: Request, status: str = "pending", source: int | None
         return {"total": total, "proposals": cards(db, ids)}
 
 
+@router.get("/proposals/{proposal_id}")
+def one_proposal(proposal_id: int, request: Request) -> dict:
+    """One card in any state, to review it from the history (D054)."""
+    uid = active_user_id(request)
+    with db_of(request).session() as db:
+        if not db.execute("SELECT 1 FROM proposals WHERE id=? AND spotify_user_id=?", (proposal_id, uid)).fetchone():
+            raise HTTPException(404, "This proposal is no longer there")
+        return {"proposal": cards(db, [proposal_id])[0]}
+
+
+@router.get("/decisions")
+def list_decisions(request: Request, state: Literal["all", "approved", "rejected", "applied"] = "all", q: str = "",
+                   source: int | None = None, target: int | None = None, before: int | None = None,
+                   limit: int = Query(50, ge=1, le=200)) -> dict:
+    """The decision history: one entry per pair with every change it went through (D054)."""
+    uid = active_user_id(request)
+    with db_of(request).session() as db:
+        return decision_events.history(db, uid, state, q, source, target, before, limit)
+
+
 @router.patch("/proposals/{proposal_id}")
 def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request) -> dict:
     """Decide one pair. ``proposal_id`` in the answer is the pair that carries it: another one if the Target changed."""
@@ -139,10 +163,13 @@ def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request) -> d
     keep = body.keep_in_source if "keep_in_source" in body.model_fields_set else decisions.UNSET
     try:
         with db_of(request).session() as db:
-            decided = decisions.decide(db, uid, proposal_id, body.status, body.target_playlist_id, keep)
+            decided = decisions.decide(db, uid, proposal_id, body.status, body.target_playlist_id, keep, body.origin, body.revision)
+            revisions = {r["id"]: r["revision"] for r in db.execute(  # one gesture can move several of the track's cards
+                """SELECT w.id, w.revision FROM proposals q JOIN proposals w ON w.spotify_user_id=q.spotify_user_id
+                   AND w.track_id=q.track_id AND w.source_playlist_id=q.source_playlist_id WHERE q.id=?""", (decided,))}
     except decisions.DecisionError as error:
         raise HTTPException(error.status, error.detail) from error
-    return {"ok": True, "proposal_id": decided}
+    return {"ok": True, "proposal_id": decided, "revisions": revisions}
 
 
 @router.get("/proposals/apply/preview")
