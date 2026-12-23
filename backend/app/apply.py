@@ -33,6 +33,8 @@ class Plan:
     unfinished: list[sqlite3.Row]     # removals an earlier apply wrote down and did not get to
     playlists: dict[int, sqlite3.Row]
     leaving: set[tuple[str, int]]     # (track, source) pairs the approved proposals take out of their source
+    rejects: list[sqlite3.Row]        # rejections that also take their track out of its source (D055)
+    staying: set[tuple[str, int]]     # places an approval explicitly keeps: it wins over such a rejection
 
 
 def plan(db: sqlite3.Connection, user_id: str) -> Plan:
@@ -40,12 +42,15 @@ def plan(db: sqlite3.Connection, user_id: str) -> Plan:
     approved = db.execute("""SELECT * FROM proposals WHERE spotify_user_id=? AND status='approved'
                              ORDER BY target_playlist_id, id""", (user_id,)).fetchall()
     unfinished = db.execute("SELECT * FROM proposals WHERE spotify_user_id=? AND removal='queued' ORDER BY id", (user_id,)).fetchall()
+    rejects = [r for r in unfinished if r["status"] == "rejected"]
+    unfinished = [r for r in unfinished if r["status"] != "rejected"]
     playlists = {r["id"]: r for r in db.execute("SELECT * FROM playlists WHERE spotify_user_id=?", (user_id,))}
     overrides: dict[tuple[str, int], list] = defaultdict(list)
     for row in approved:
         overrides[_place(row)].append(row["keep_in_source"])
     leaving = {place for place, keeps in overrides.items() if prefs.leaves(keeps, playlists[place[1]])}
-    return Plan(approved, unfinished, playlists, leaving)
+    staying = {place for place, keeps in overrides.items() if 1 in keeps}
+    return Plan(approved, unfinished, playlists, leaving, rejects, staying)
 
 
 def _place(row: sqlite3.Row) -> tuple[str, int]:
@@ -99,14 +104,19 @@ def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> d
     for row in todo.approved:
         by_target[row["target_playlist_id"]].append(row)
     summary["targets"] = len(by_target)
+    held = {_place(r) for r in todo.rejects} & todo.staying
+    kept = [r for r in todo.rejects if _place(r) in held]
+    _settle_removals(database, user_id, kept, "skipped", "KEPT_BY_APPROVAL")
+    unlanded: set[tuple[str, int]] = set()  # approved but not written: the source may be the track's only place
     for target_id in list(by_target):
         target = playlists[target_id]
         if not _can_modify(target) or target["kind"] != "playlist":
             with database.session() as db:
                 for row in by_target[target_id]:
                     _skip(db, user_id, row, "NOT_OWNED", target_id, target=target["name"])
+            unlanded |= {_place(r) for r in by_target[target_id]}
             summary["skipped"] += len(by_target.pop(target_id))
-    present = _read_sources(client, playlists, [r for rows in by_target.values() for r in rows] + todo.unfinished)
+    present = _read_sources(client, playlists, [r for rows in by_target.values() for r in rows] + todo.unfinished + todo.rejects)
     for target_id, candidates in by_target.items():
         target = playlists[target_id]
         pending: list[sqlite3.Row] = []
@@ -151,7 +161,7 @@ def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> d
                 added |= {r["track_id"] for r in to_add}
                 summary["applied"] += len(to_add)
             _mark_applied(database, to_add + twins, leaving)
-    _remove_from_sources(database, client, user_id, playlists, present, summary)
+    _remove_from_sources(database, client, user_id, playlists, present, unlanded, summary)
     return summary
 
 
@@ -178,11 +188,13 @@ def _mark_applied(database: Database, rows: list[sqlite3.Row], leaving: set[tupl
 
 
 def _remove_from_sources(database: Database, client: SpotifyClient, user_id: str, playlists: dict,
-                         present: set[tuple[str, int]], summary: dict) -> None:
+                         present: set[tuple[str, int]], unlanded: set[tuple[str, int]], summary: dict) -> None:
     with database.session() as db:
         rows = db.execute("SELECT * FROM proposals WHERE spotify_user_id=? AND removal='queued' ORDER BY id", (user_id,)).fetchall()
     by_source: dict[int, dict[str, list[sqlite3.Row]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
+        if row["status"] == "rejected" and _place(row) in unlanded:
+            continue  # stays queued, and in the preview, until the user sorts out the approval
         by_source[row["source_playlist_id"]][row["track_id"]].append(row)
     for source_id, tracks in by_source.items():
         source = playlists[source_id]
@@ -221,6 +233,9 @@ def _settle_removals(database: Database, user_id: str, rows: list[sqlite3.Row], 
     with database.session() as db:
         stamp = now()
         db.executemany("UPDATE proposals SET removal=?, updated_at=? WHERE id=?", [(state, stamp, r["id"]) for r in rows])
+        for row in rows:
+            if row["status"] == "rejected" and state != "queued":
+                decision_events.record(db, row, "rejected", "apply", removal=state, note=conflict)
         for row in rows if conflict else []:
             _log(db, user_id, row["id"], row["source_playlist_id"], row["track_id"], conflict,
                  "RETRY" if state == "queued" else "SKIPPED", action="remove", **detail)
@@ -229,4 +244,4 @@ def _settle_removals(database: Database, user_id: str, rows: list[sqlite3.Row], 
             # says so now instead of at the next sync, which re-reads the playlist anyway: its snapshot changed.
             places = list({(r["source_playlist_id"], r["track_id"]) for r in rows})
             db.executemany("DELETE FROM playlist_items WHERE playlist_id=? AND track_id=?", places)
-            db.executemany("DELETE FROM proposals WHERE source_playlist_id=? AND track_id=? AND status='pending'", places)
+            db.executemany("DELETE FROM proposals WHERE source_playlist_id=? AND track_id=? AND status IN ('pending', 'ignored')", places)

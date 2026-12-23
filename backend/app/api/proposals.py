@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from .. import apply as apply_mod
-from .. import decision_events, decisions, prefs
+from .. import decision_events, decisions, prefs, suppression
 from .. import proposals as proposals_mod
 from ..db import now
 from .deps import active_user_id, client_of, db_of
@@ -22,11 +22,18 @@ class ProposalPatch(BaseModel):
     target_playlist_id: int | None = None
     keep_in_source: bool | None = None  # explicit null clears the override (D042)
     origin: Literal["deck", "history", "undo"] = "deck"
+    reject_scope: Literal["proposal", "track"] | None = None  # for a rejection; missing follows the default (D055)
+    reject_source: Literal["keep", "remove"] | None = None
     revision: int | None = None  # the one on the card; a decision made elsewhere since then is not overwritten (D054)
 
 
 class ApplyDefault(BaseModel):
     move: bool
+
+
+class RejectDefault(BaseModel):
+    scope: Literal["proposal", "track"]
+    source: Literal["keep", "remove"]
 
 
 class ChoicesDefault(BaseModel):
@@ -35,7 +42,7 @@ class ChoicesDefault(BaseModel):
 
 CARD_SELECT = """
 SELECT q.id, q.track_id, q.source_playlist_id, q.target_playlist_id, q.choice, q.confidence, q.match_reasons, q.alternatives,
-       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note, q.keep_in_source, q.revision, q.removal,
+       q.status, q.created_at, q.decided_at, q.applied_at, q.apply_note, q.keep_in_source, q.revision, q.removal, q.reject_scope,
        t.title, t.artists, t.album_name, t.album_artwork_url, t.duration_ms, t.release_date,
        t.ytdlp_video_id IS NOT NULL AS has_snippet,
        f.bpm, f.camelot_key, f.musical_key, f.scale, f.loudness_lufs, f.danceability, f.instrumentalness,
@@ -156,19 +163,40 @@ def list_decisions(request: Request, state: Literal["all", "approved", "rejected
         return decision_events.history(db, uid, state, q, source, target, before, limit)
 
 
+def _ignored(db, uid: str, proposal_id: int) -> bool:
+    return bool(db.execute("""SELECT 1 FROM proposals q JOIN track_suppressions x ON x.spotify_user_id=q.spotify_user_id AND x.track_id=q.track_id
+                              WHERE q.id=? AND q.spotify_user_id=?""", (proposal_id, uid)).fetchone())
+
+
+@router.delete("/tracks/{track_id}/ignore")
+def stop_ignoring(track_id: str, request: Request, background: BackgroundTasks) -> dict:
+    """Propose the track again, also when the rejection that ignored it is no longer there to be reopened (D055)."""
+    uid = active_user_id(request)
+    with db_of(request).session() as db:
+        db.execute("UPDATE proposals SET reject_scope='proposal' WHERE spotify_user_id=? AND track_id=? AND reject_scope='track'", (uid, track_id))
+        suppression.resume(db, uid, track_id)
+    background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
+    return {"ok": True}
+
+
 @router.patch("/proposals/{proposal_id}")
-def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request) -> dict:
+def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request, background: BackgroundTasks) -> dict:
     """Decide one pair. ``proposal_id`` in the answer is the pair that carries it: another one if the Target changed."""
     uid = active_user_id(request)
     keep = body.keep_in_source if "keep_in_source" in body.model_fields_set else decisions.UNSET
     try:
         with db_of(request).session() as db:
-            decided = decisions.decide(db, uid, proposal_id, body.status, body.target_playlist_id, keep, body.origin, body.revision)
+            was_ignored = _ignored(db, uid, proposal_id)
+            decided = decisions.decide(db, uid, proposal_id, body.status, body.target_playlist_id, keep, body.origin, body.revision,
+                                       decisions.Reject(body.reject_scope, body.reject_source))
+            resumed = was_ignored and not _ignored(db, uid, proposal_id)
             revisions = {r["id"]: r["revision"] for r in db.execute(  # one gesture can move several of the track's cards
                 """SELECT w.id, w.revision FROM proposals q JOIN proposals w ON w.spotify_user_id=q.spotify_user_id
-                   AND w.track_id=q.track_id AND w.source_playlist_id=q.source_playlist_id WHERE q.id=?""", (decided,))}
+                   AND w.track_id=q.track_id WHERE q.id=?""", (decided,))}
     except decisions.DecisionError as error:
         raise HTTPException(error.status, error.detail) from error
+    if resumed:  # its Inboxes may have changed while it was ignored
+        background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
     return {"ok": True, "proposal_id": decided, "revisions": revisions}
 
 
@@ -189,8 +217,18 @@ def apply_preview(request: Request) -> dict:
                FROM proposals q JOIN playlists t ON t.id=q.target_playlist_id JOIN tracks tr ON tr.id=q.track_id
                JOIN playlists s ON s.id=q.source_playlist_id
                WHERE q.spotify_user_id=? AND q.status='approved' ORDER BY t.name, q.id""", (uid,)).fetchall()
+        doomed = {(r["track_id"], r["source_playlist_id"]) for r in plan.rejects} - plan.staying
+        rejects = [{"proposal_id": c["id"], "track_id": c["track_id"], "title": c["title"], "artists": c["artists"],
+                    "source": c["source"]["name"], "target_playlist_id": c["target_playlist_id"], "revision": c["revision"],
+                    "stays": (c["track_id"], c["source_playlist_id"]) not in doomed}
+                   for c in cards(db, [r["id"] for r in plan.rejects])]
+        waiting = {(r["track_id"], r["source_playlist_id"]): r["n"] for r in db.execute(
+            """SELECT track_id, source_playlist_id, COUNT(*) AS n FROM proposals WHERE spotify_user_id=? AND status='pending'
+               AND (track_id, source_playlist_id) IN (SELECT track_id, source_playlist_id FROM proposals
+                                                      WHERE spotify_user_id=? AND status='rejected' AND removal='queued')
+               GROUP BY 1, 2""", (uid, uid))}
     groups: dict[int, dict] = {}
-    closing: dict[tuple, int] = {}
+    closing: dict[tuple, int] = {place: n for place, n in waiting.items() if place in doomed}
     for r in rows:
         place = (r["track_id"], r["source_playlist_id"])
         moves = place in plan.leaving
@@ -201,7 +239,7 @@ def apply_preview(request: Request) -> dict:
             closing[place] = r["waiting"]
     out = [{**g, "approvals": len(g["items"]), "tracks": len({i["track_id"] for i in g["items"]}),
             "removals": sum(1 for i in g["items"] if i["source"]["moves"])} for g in groups.values()]
-    return {"groups": out, "total": len(rows), "unfinished_removals": len(plan.unfinished),
+    return {"groups": out, "total": len(rows), "unfinished_removals": len(plan.unfinished), "rejects": rejects,
             "closing": {"tracks": len(closing), "choices": sum(closing.values())}}
 
 
@@ -222,7 +260,7 @@ def preferences(request: Request) -> dict:
     active_user_id(request)
     with db_of(request).session() as db:
         return {"move_by_default": prefs.move_by_default(db), "choices_per_track": prefs.choices_per_track(db),
-                "max_choices": prefs.MAX_CHOICES}
+                "max_choices": prefs.MAX_CHOICES, **prefs.reject_defaults(db)}
 
 
 @router.put("/preferences/apply")
@@ -245,3 +283,13 @@ def set_choices(body: ChoicesDefault, request: Request, background: BackgroundTa
         prefs.put(db, prefs.CHOICES, str(body.choices))
     background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
     return {"choices_per_track": body.choices}
+
+
+@router.put("/preferences/reject")
+def set_reject_default(body: RejectDefault, request: Request) -> dict:
+    """What the next rejections do. Those already made keep what they were made with."""
+    active_user_id(request)
+    with db_of(request).session() as db:
+        prefs.put(db, prefs.REJECT_SCOPE, body.scope)
+        prefs.put(db, prefs.REJECT_SOURCE, body.source)
+        return prefs.reject_defaults(db)
