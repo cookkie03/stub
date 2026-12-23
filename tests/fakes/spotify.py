@@ -100,6 +100,8 @@ class FakeSpotify:
         self.writes: list[tuple[str, str, object]] = []
         self.delete_bodies: list[dict] = []
         self.page_limit_cap = 50
+        self.lost: list[str] = []  # paths whose next write is done, but its answer never arrives
+        self.unavailable: set[str] = set()  # track ids no playlist accepts
         self.after_write = None  # callable(method, path, payload) run after a successful write
         self._clock = 0
 
@@ -192,7 +194,11 @@ class FakeSpotify:
         if url.netloc == ACCOUNTS:
             return self._accounts(request, url, body)
         if url.netloc == API:
-            return self._api(request, method, url, body)
+            answer = self._api(request, method, url, body)
+            if method == "POST" and any(url.path.endswith(p) for p in self.lost):
+                self.lost = [p for p in self.lost if not url.path.endswith(p)]
+                raise TimeoutError("the answer was lost")
+            return answer
         raise AssertionError(f"unexpected host {url.netloc}")
 
     def _raise(self, request, status: int, payload: dict, headers: dict | None = None):
@@ -279,6 +285,7 @@ class FakeSpotify:
             new_id = "pl-" + secrets.token_hex(4)
             playlist = self.add_playlist(new_id, payload["name"])
             playlist.description = payload.get("description", "")
+            playlist.public = payload.get("public", True)  # like Spotify: public unless told otherwise
             self.writes.append((method, path, payload))
             return _Response(201, self._playlist_json(playlist))
         parts = path.strip("/").split("/")
@@ -299,6 +306,8 @@ class FakeSpotify:
                     uris = payload.get("uris", [])
                     if len(uris) > 100:
                         self._raise(request, 400, {"error": {"status": 400, "message": "Too many ids"}})
+                    if self.unavailable & {u.rsplit(":", 1)[-1] for u in uris}:
+                        self._raise(request, 400, {"error": {"status": 400, "message": "Invalid track uri"}})
                     at = payload.get("position")
                     for n, uri in enumerate(uris):
                         track_id = uri.rsplit(":", 1)[-1]

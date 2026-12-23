@@ -58,8 +58,10 @@ def _error_detail(error: HTTPError) -> str:
 
 
 def call(url: str, token: str | None = None, form: dict | None = None, json_body: object | None = None,
-         method: str | None = None) -> dict:
-    """One request with retries for 429 and transient failures. 401 is raised to the caller."""
+         method: str | None = None, retry: bool = True) -> dict:
+    """One request with retries for 429 and transient failures. 401 is raised to the caller.
+    ``retry=False`` is for writes that must not happen twice: a 5xx or a lost answer is raised at once, because Spotify may
+    have done the work. A 429 was refused before doing any, so waiting and sending it again stays safe."""
     method = method or ("POST" if form is not None or json_body is not None else "GET")
     backoff = 0.5
     for attempt in range(MAX_RETRIES + 1):
@@ -75,7 +77,7 @@ def call(url: str, token: str | None = None, form: dict | None = None, json_body
                     raise SpotifyError(429, "Spotify is rate limiting requests: try again shortly", retry_after, 429) from error
                 sleep(retry_after)
                 continue
-            if error.code >= 500 and not last:
+            if error.code >= 500 and retry and not last:
                 sleep(backoff)
                 backoff *= 2
                 continue
@@ -86,7 +88,7 @@ def call(url: str, token: str | None = None, form: dict | None = None, json_body
                 raise SpotifyError(error.code, f"Spotify ha risposto {error.code}: {detail}".rstrip(": "), upstream=error.code) from error
             raise SpotifyError(502, f"Spotify ha risposto {error.code}", upstream=error.code) from error
         except (URLError, TimeoutError, ConnectionError) as error:
-            if last:
+            if last or not retry:
                 raise SpotifyError(502, "Spotify did not complete the request") from error
             sleep(backoff)
             backoff *= 2
@@ -99,14 +101,14 @@ class SpotifyClient:
     def __init__(self, token_source: Callable[[bool], str]):
         self._token_source = token_source
 
-    def request(self, method: str, path: str, json_body: object | None = None) -> dict:
+    def request(self, method: str, path: str, json_body: object | None = None, retry: bool = True) -> dict:
         url = path if path.startswith("https://") else f"{API_BASE}{path}"
         try:
-            return call(url, token=self._token_source(False), json_body=json_body, method=method)
+            return call(url, token=self._token_source(False), json_body=json_body, method=method, retry=retry)
         except SpotifyError as error:
             if error.upstream != 401:
                 raise
-            return call(url, token=self._token_source(True), json_body=json_body, method=method)
+            return call(url, token=self._token_source(True), json_body=json_body, method=method, retry=retry)
 
     def get(self, path: str) -> dict:
         return self.request("GET", path)
