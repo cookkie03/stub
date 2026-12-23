@@ -160,12 +160,16 @@ textarea.field { padding: 12px 18px; border-radius: 22px; min-height: 76px; resi
 .grip { position: relative; display: grid; place-items: center; width: 44px; height: 64px; border: 0; background: none; color: var(--muted); cursor: grab; touch-action: none; }
 .gap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 4px 6px 12px; border: 0; background: none; text-align: left; font-weight: 700; } .gap small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; } .gap u { padding: 0 12px; text-underline-offset: 4px; text-decoration-color: var(--line-strong); }
 .meters { margin: 4px 0 12px; border-top: 1.5px solid var(--text); } .meters li { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 46px; border-bottom: 1px solid var(--line); font-weight: 700; } .meters p { color: var(--muted); font-weight: 400; } .meters .num { font-size: 15px; }
-.pair { display: grid; gap: 8px; margin: 12px 0; } .pair div { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.pair { display: grid; gap: 8px; margin: 12px 0; } .pair > div { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; }
+.sheet-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.listen { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(18, 18, 18, 0.82); color: #fff; } .listen.on { background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 3px var(--text); }
+.run-head .link { margin-left: -12px; }
 .cand { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 60px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; } .cand b { font-size: 15px; } .cand p { color: var(--muted); font-size: 13px; }
 .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; } .acts .choice { justify-content: center; padding: 0 12px; }
 .versus { width: 100%; border-collapse: collapse; margin-bottom: 8px; } .versus th, .versus td { height: 46px; border-bottom: 1px solid var(--line); text-align: right; } .versus th:first-child { text-align: left; font-weight: 400; color: var(--muted); } .versus thead th { font-weight: 800; border-bottom: 1.5px solid var(--text); } .versus td { font-size: 18px; }
 .bpm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .bpm label, .lab { font-weight: 700; }
 .steps { counter-reset: s; border-top: 1px solid var(--line); } .steps li { counter-increment: s; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--line); } .steps li::before { content: counter(s); font-size: 24px; font-weight: 700; font-stretch: 72%; }
+.review { padding-top: 8px; } .review > div > .info { max-width: none; color: var(--text); margin-top: 16px; }
 .review .lab { display: block; margin-top: 18px; } .review .seg { margin-top: 10px; }
 .dock.show .cta.ghost { padding: 0 14px; }
 .spacer { height: 12px; }

@@ -8,7 +8,7 @@ const time = ms => `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 6
 const long = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
 const hue = p => `--hue:${HUES[PL[p].hue][0]};--ink:${HUES[PL[p].hue][1]}`
 const svg = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
-const I = { next: '<path d="M10 7l5 5-5 5"/>', back: '<path d="M14 7l-5 5 5 5"/>', grip: '<path d="M5 9h14M5 15h14"/>' }
+const I = { next: '<path d="M10 7l5 5-5 5"/>', back: '<path d="M14 7l-5 5 5 5"/>', ear: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>', grip: '<path d="M5 9h14M5 15h14"/>' }
 const camelot = t => `${t.num}${t.mode}`
 
 const brief = () => ({ from: new Set(['bus', 'disco']), words: '', shape: 'night', joins: 'smooth', minutes: 90, bpm: [90, 140], perArtist: 2, only: false, outArtists: new Set(), out: new Set() })
@@ -142,6 +142,7 @@ const close = () => sheet.close()
 
 /* ---------- sheets ---------- */
 const line = t => `${art(t)}<div style="min-width:0"><b class="ell" style="display:block">${t.title}</b><p class="muted ell">${esc(t.artist)}</p></div><span class="num">${Math.round(t.bpm)} · ${camelot(t)}</span>`
+const listen = t => `<button type="button" class="listen ${S.playing === t.id ? 'on' : ''}" data-act="listen" data-v="${t.id}" aria-pressed="${S.playing === t.id}" aria-label="Listen to ${t.title}">${svg(I.ear)}</button>`
 const said = (v, words) => words[v < 0.25 ? 0 : v < 0.65 ? 1 : 2]
 function meters(j) {
   const pct = ((j.t.bpm / j.a.bpm - 1) * 100).toFixed(1)
@@ -156,13 +157,13 @@ function options(i, insert) { // best tracks to stand after i: between i and i+1
 const cands = (list, act, i) => list.map(t => `<button type="button" class="cand" data-act="${act}" data-v="${t.id}" data-i="${i}">${line(t)}</button>`).join('') || '<p class="muted">No other track fits this brief.</p>'
 function joinSheet(i) {
   const j = joinsOf(V())[i]
-  open(`<h1>From ${i + 1} to ${i + 2}</h1><div class="pair"><div>${line(j.a)}</div><div>${line(j.t)}</div></div>${meters(j)}
+  open(`<h1>From ${i + 1} to ${i + 2}</h1><div class="pair"><div>${line(j.a)}${listen(j.a)}</div><div>${line(j.t)}${listen(j.t)}</div></div>${meters(j)}
     <h2>Put one of these in between</h2>${cands(options(i, true), 'bridge', i)}<h2>Or replace ${j.t.title}</h2>${V().pins.has(j.t.id) ? '<p class="muted">It is pinned. Unpin it first.</p>' : cands(options(i, false), 'swap', i + 1)}
     <div class="sheet-foot"><button type="button" class="cta ghost" data-act="okjoin" data-v="${okKey(j)}">Keep it, I like the jump</button></div>`)
 }
 function trackSheet(id) {
   const v = V(), t = TRACKS[id], i = v.order.indexOf(id), pin = v.pins.has(id), js = joinsOf(v), near = PLAYLISTS.filter(p => v.b.from.has(p.id)).sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0]
-  open(`<h1>${t.title}</h1><p>${esc(t.artist)} · ${time(t.ms)} · ${t.genre}, ${t.mood}</p>
+  open(`<div class="sheet-top"><div><h1>${t.title}</h1><p class="muted">${esc(t.artist)} · ${time(t.ms)} · ${t.genre}, ${t.mood}</p></div>${listen(t)}</div>
     <p><b style="color:var(--text)">Why it is here.</b> ${near ? `It sounds close to ${near.name}` : 'It fits the brief'}, and its intensity suits place ${i + 1}.${t.sure ? '' : ' Its key is a weak guess, so key counts less here.'}</p>
     <div class="acts"><button type="button" class="choice plain ${pin ? 'on' : ''}" data-act="pin" data-v="${id}" aria-pressed="${pin}">${pin ? `Pinned at ${i + 1}` : `Pin at ${i + 1}`}</button><button type="button" class="choice plain" data-act="drop" data-v="${id}">Leave it out</button>
       <button type="button" class="choice plain" data-act="step" data-v="-1" data-i="${i}" ${i ? '' : 'disabled'}>Move up</button><button type="button" class="choice plain" data-act="step" data-v="1" data-i="${i}" ${i < v.order.length - 1 ? '' : 'disabled'}>Move down</button></div>
@@ -184,7 +185,7 @@ function compareSheet() {
     <div class="acts" style="grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:1fr">${list.map((v, i) => `<button type="button" class="choice plain ${v === V() ? 'on' : ''}" data-act="version" data-v="${from + i}">Open ${from + i + 1}</button>`).join('')}</div>`)
 }
 function rateSheet(i = 0) {
-  const j = joinsOf(V())[i]
+  const all = joinsOf(V()), j = all[Math.round(i * (all.length - 1) / 4)]
   if (!j || i > 4) { close(); return toast('Thanks. Five joins rated') }
   open(`<h1>Did this join work?</h1><p>${i + 1} of 5, picked across the set. Listen in Spotify, then answer.</p><div class="pair"><div>${line(j.a)}</div><div>${line(j.t)}</div></div>
     <div class="acts"><button type="button" class="choice plain" data-act="rated" data-v="${i}">Yes</button><button type="button" class="choice plain" data-act="rated" data-v="${i}">No</button></div><button type="button" class="cta ghost" data-act="rated" data-v="${i}">Skip</button><div class="spacer"></div>`)
@@ -207,6 +208,7 @@ function move(from, to) {
   v.order.splice(from, 1); v.order.splice(to, 0, id); v.pins.set(id, to); repin(v)
 }
 const act = {
+  listen: (v, el) => { S.playing = S.playing === +v ? null : +v; sheetBody.querySelectorAll('.listen').forEach(b => { const on = +b.dataset.v === S.playing; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) }) },
   from: v => { S.b.from.has(v) ? S.b.from.delete(v) : S.b.from.add(v) }, shape: v => { S.b.shape = v }, joins: v => { S.b.joins = v }, minutes: v => { S.b.minutes = +v }, limits: () => limitsSheet(),
   per: v => { S.b.perArtist = +v; limitsSheet() }, only: v => { S.b.only = !!v; limitsSheet() }, artist: v => { S.b.outArtists.has(v) ? S.b.outArtists.delete(v) : S.b.outArtists.add(v); limitsSheet() }, done: () => close(),
   build: () => { addVersion(V() ? V().pins : new Map()); S.view = 'run'; $('.shelf').scrollTop = 0 }, rebuild: () => { addVersion(V().pins); toast(`Version ${S.versions.length} is ready. The others are still here`) },

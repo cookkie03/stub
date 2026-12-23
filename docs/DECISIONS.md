@@ -401,3 +401,16 @@ background without holding the write lock: 24 s for 7,200 synthetic memberships 
 **Profile strategies compared** in `docs/eval/membership-review.md`: learning a Target only from its undoubted members
 found a few more misplaced tracks but roughly doubled the wrong moves, so profiles keep using every member.
 **Migration 014** adds `proposals.kind` and the view. No existing row changes.
+
+## D058 — Sets are built from the analyzed library, in a searched order (proposed, revises D001)
+**Status: proposed on 2026-12-23, not approved.** Issue #15. Full design in `docs/SETS.md`, measurements in `docs/eval/sequencing/`.
+
+- D001 kept the generator out until the library was in order. It is now, so D058 lifts that for sets made from tracks
+  already in the library. Discovering new music stays out of scope.
+- Choosing and ordering are one search. With the same tracks, a richer cost gave no smoother joins than BPM and key; it
+  followed the requested shape. Joins improved only when the search could trade tracks for others in reserve.
+- Tracks the user pins never move. Rebuilding makes a new version and keeps the old ones.
+- Stub creates a normal playlist after a confirmation (D004) and reads it back. Spotify's Web API has nothing for Mix,
+  transitions or Smart Reorder, so those stay manual.
+- A playlist edited on Spotify is never overwritten, and a set does not feed the matching engine.
+- The weights are provisional until a blind listening test.

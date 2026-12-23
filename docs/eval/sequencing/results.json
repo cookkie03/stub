@@ -1,0 +1,480 @@
+{
+ "tracks": 18096,
+ "sound_scale": [
+  0.176,
+  0.865
+ ],
+ "sizes": {
+  "25": {
+   "pools": 40,
+   "seconds": {
+    "matrix": 0.0007,
+    "bpm": 0.0,
+    "bpm_key": 0.5007,
+    "greedy": 0.0001,
+    "search": 0.5006
+   },
+   "wins_over_greedy": {
+    "smooth": 0.975,
+    "journey": 1.0
+   },
+   "wins_over_bpm_key": {
+    "smooth": 1.0,
+    "journey": 1.0
+   },
+   "smooth": {
+    "random": {
+     "cost": 0.815,
+     "join": 0.492,
+     "worst_join": 0.688,
+     "tempo_jumps": 0.646,
+     "key_clashes": 0.649,
+     "sound_alike": 0.88,
+     "curve_fit": 0.013,
+     "artist_near": 0.023
+    },
+    "bpm": {
+     "cost": 0.559,
+     "join": 0.306,
+     "worst_join": 0.587,
+     "tempo_jumps": 0.122,
+     "key_clashes": 0.667,
+     "sound_alike": 0.881,
+     "curve_fit": -0.074,
+     "artist_near": 0.025
+    },
+    "bpm_key": {
+     "cost": 0.483,
+     "join": 0.262,
+     "worst_join": 0.498,
+     "tempo_jumps": 0.129,
+     "key_clashes": 0.309,
+     "sound_alike": 0.88,
+     "curve_fit": -0.001,
+     "artist_near": 0.017
+    },
+    "greedy": {
+     "cost": 0.497,
+     "join": 0.275,
+     "worst_join": 0.59,
+     "tempo_jumps": 0.189,
+     "key_clashes": 0.328,
+     "sound_alike": 0.884,
+     "curve_fit": 0.145,
+     "artist_near": 0.022
+    },
+    "search": {
+     "cost": 0.453,
+     "join": 0.267,
+     "worst_join": 0.508,
+     "tempo_jumps": 0.173,
+     "key_clashes": 0.299,
+     "sound_alike": 0.883,
+     "curve_fit": 0.597,
+     "artist_near": 0.014
+    },
+    "search_reserve": {
+     "cost": 0.395,
+     "join": 0.218,
+     "worst_join": 0.456,
+     "tempo_jumps": 0.113,
+     "key_clashes": 0.243,
+     "sound_alike": 0.882,
+     "curve_fit": 0.681,
+     "artist_near": 0.01
+    }
+   },
+   "journey": {
+    "random": {
+     "cost": 0.734,
+     "join": 0.358,
+     "worst_join": 0.535,
+     "tempo_jumps": 0.642,
+     "key_clashes": 0.648,
+     "sound_alike": 0.879,
+     "curve_fit": -0.005,
+     "artist_near": 0.022
+    },
+    "bpm": {
+     "cost": 0.594,
+     "join": 0.244,
+     "worst_join": 0.436,
+     "tempo_jumps": 0.122,
+     "key_clashes": 0.667,
+     "sound_alike": 0.881,
+     "curve_fit": -0.074,
+     "artist_near": 0.025
+    },
+    "bpm_key": {
+     "cost": 0.544,
+     "join": 0.217,
+     "worst_join": 0.391,
+     "tempo_jumps": 0.122,
+     "key_clashes": 0.314,
+     "sound_alike": 0.881,
+     "curve_fit": -0.037,
+     "artist_near": 0.019
+    },
+    "greedy": {
+     "cost": 0.513,
+     "join": 0.217,
+     "worst_join": 0.449,
+     "tempo_jumps": 0.228,
+     "key_clashes": 0.35,
+     "sound_alike": 0.886,
+     "curve_fit": 0.232,
+     "artist_near": 0.018
+    },
+    "search": {
+     "cost": 0.414,
+     "join": 0.225,
+     "worst_join": 0.403,
+     "tempo_jumps": 0.304,
+     "key_clashes": 0.379,
+     "sound_alike": 0.887,
+     "curve_fit": 0.903,
+     "artist_near": 0.015
+    },
+    "search_reserve": {
+     "cost": 0.362,
+     "join": 0.187,
+     "worst_join": 0.333,
+     "tempo_jumps": 0.2,
+     "key_clashes": 0.324,
+     "sound_alike": 0.886,
+     "curve_fit": 0.915,
+     "artist_near": 0.009
+    }
+   }
+  },
+  "50": {
+   "pools": 25,
+   "seconds": {
+    "matrix": 0.0017,
+    "bpm": 0.0,
+    "bpm_key": 1.0009,
+    "greedy": 0.0004,
+    "search": 1.0011
+   },
+   "wins_over_greedy": {
+    "smooth": 1.0,
+    "journey": 1.0
+   },
+   "wins_over_bpm_key": {
+    "smooth": 0.92,
+    "journey": 1.0
+   },
+   "smooth": {
+    "random": {
+     "cost": 0.84,
+     "join": 0.514,
+     "worst_join": 0.712,
+     "tempo_jumps": 0.721,
+     "key_clashes": 0.636,
+     "sound_alike": 0.868,
+     "curve_fit": -0.007,
+     "artist_near": 0.016
+    },
+    "bpm": {
+     "cost": 0.512,
+     "join": 0.272,
+     "worst_join": 0.605,
+     "tempo_jumps": 0.043,
+     "key_clashes": 0.632,
+     "sound_alike": 0.871,
+     "curve_fit": -0.103,
+     "artist_near": 0.026
+    },
+    "bpm_key": {
+     "cost": 0.435,
+     "join": 0.229,
+     "worst_join": 0.481,
+     "tempo_jumps": 0.056,
+     "key_clashes": 0.26,
+     "sound_alike": 0.871,
+     "curve_fit": 0.031,
+     "artist_near": 0.016
+    },
+    "greedy": {
+     "cost": 0.447,
+     "join": 0.239,
+     "worst_join": 0.58,
+     "tempo_jumps": 0.117,
+     "key_clashes": 0.247,
+     "sound_alike": 0.874,
+     "curve_fit": 0.149,
+     "artist_near": 0.017
+    },
+    "search": {
+     "cost": 0.414,
+     "join": 0.236,
+     "worst_join": 0.514,
+     "tempo_jumps": 0.1,
+     "key_clashes": 0.255,
+     "sound_alike": 0.874,
+     "curve_fit": 0.55,
+     "artist_near": 0.011
+    },
+    "search_reserve": {
+     "cost": 0.366,
+     "join": 0.195,
+     "worst_join": 0.47,
+     "tempo_jumps": 0.071,
+     "key_clashes": 0.214,
+     "sound_alike": 0.871,
+     "curve_fit": 0.637,
+     "artist_near": 0.009
+    }
+   },
+   "journey": {
+    "random": {
+     "cost": 0.74,
+     "join": 0.369,
+     "worst_join": 0.555,
+     "tempo_jumps": 0.723,
+     "key_clashes": 0.631,
+     "sound_alike": 0.868,
+     "curve_fit": -0.004,
+     "artist_near": 0.015
+    },
+    "bpm": {
+     "cost": 0.569,
+     "join": 0.224,
+     "worst_join": 0.454,
+     "tempo_jumps": 0.043,
+     "key_clashes": 0.632,
+     "sound_alike": 0.871,
+     "curve_fit": -0.103,
+     "artist_near": 0.026
+    },
+    "bpm_key": {
+     "cost": 0.511,
+     "join": 0.199,
+     "worst_join": 0.403,
+     "tempo_jumps": 0.056,
+     "key_clashes": 0.258,
+     "sound_alike": 0.87,
+     "curve_fit": 0.015,
+     "artist_near": 0.013
+    },
+    "greedy": {
+     "cost": 0.483,
+     "join": 0.194,
+     "worst_join": 0.457,
+     "tempo_jumps": 0.164,
+     "key_clashes": 0.302,
+     "sound_alike": 0.879,
+     "curve_fit": 0.198,
+     "artist_near": 0.017
+    },
+    "search": {
+     "cost": 0.389,
+     "join": 0.207,
+     "worst_join": 0.388,
+     "tempo_jumps": 0.257,
+     "key_clashes": 0.313,
+     "sound_alike": 0.88,
+     "curve_fit": 0.899,
+     "artist_near": 0.008
+    },
+    "search_reserve": {
+     "cost": 0.34,
+     "join": 0.175,
+     "worst_join": 0.351,
+     "tempo_jumps": 0.159,
+     "key_clashes": 0.302,
+     "sound_alike": 0.876,
+     "curve_fit": 0.934,
+     "artist_near": 0.004
+    }
+   }
+  },
+  "100": {
+   "pools": 15,
+   "seconds": {
+    "matrix": 0.0059,
+    "bpm": 0.0,
+    "bpm_key": 2.0012,
+    "greedy": 0.0015,
+    "search": 2.0022
+   },
+   "wins_over_greedy": {
+    "smooth": 0.9333333333333333,
+    "journey": 1.0
+   },
+   "wins_over_bpm_key": {
+    "smooth": 0.9333333333333333,
+    "journey": 1.0
+   },
+   "smooth": {
+    "random": {
+     "cost": 0.837,
+     "join": 0.515,
+     "worst_join": 0.743,
+     "tempo_jumps": 0.661,
+     "key_clashes": 0.638,
+     "sound_alike": 0.834,
+     "curve_fit": 0.005,
+     "artist_near": 0.008
+    },
+    "bpm": {
+     "cost": 0.476,
+     "join": 0.263,
+     "worst_join": 0.568,
+     "tempo_jumps": 0.014,
+     "key_clashes": 0.642,
+     "sound_alike": 0.838,
+     "curve_fit": 0.077,
+     "artist_near": 0.01
+    },
+    "bpm_key": {
+     "cost": 0.399,
+     "join": 0.199,
+     "worst_join": 0.49,
+     "tempo_jumps": 0.017,
+     "key_clashes": 0.168,
+     "sound_alike": 0.839,
+     "curve_fit": -0.035,
+     "artist_near": 0.007
+    },
+    "greedy": {
+     "cost": 0.398,
+     "join": 0.199,
+     "worst_join": 0.614,
+     "tempo_jumps": 0.048,
+     "key_clashes": 0.173,
+     "sound_alike": 0.848,
+     "curve_fit": 0.079,
+     "artist_near": 0.009
+    },
+    "search": {
+     "cost": 0.376,
+     "join": 0.206,
+     "worst_join": 0.522,
+     "tempo_jumps": 0.057,
+     "key_clashes": 0.195,
+     "sound_alike": 0.848,
+     "curve_fit": 0.566,
+     "artist_near": 0.005
+    },
+    "search_reserve": {
+     "cost": 0.336,
+     "join": 0.173,
+     "worst_join": 0.495,
+     "tempo_jumps": 0.04,
+     "key_clashes": 0.134,
+     "sound_alike": 0.847,
+     "curve_fit": 0.69,
+     "artist_near": 0.004
+    }
+   },
+   "journey": {
+    "random": {
+     "cost": 0.766,
+     "join": 0.391,
+     "worst_join": 0.617,
+     "tempo_jumps": 0.659,
+     "key_clashes": 0.639,
+     "sound_alike": 0.834,
+     "curve_fit": 0.008,
+     "artist_near": 0.008
+    },
+    "bpm": {
+     "cost": 0.555,
+     "join": 0.239,
+     "worst_join": 0.474,
+     "tempo_jumps": 0.014,
+     "key_clashes": 0.642,
+     "sound_alike": 0.838,
+     "curve_fit": 0.077,
+     "artist_near": 0.01
+    },
+    "bpm_key": {
+     "cost": 0.506,
+     "join": 0.201,
+     "worst_join": 0.456,
+     "tempo_jumps": 0.021,
+     "key_clashes": 0.18,
+     "sound_alike": 0.838,
+     "curve_fit": 0.049,
+     "artist_near": 0.007
+    },
+    "greedy": {
+     "cost": 0.477,
+     "join": 0.18,
+     "worst_join": 0.5,
+     "tempo_jumps": 0.085,
+     "key_clashes": 0.228,
+     "sound_alike": 0.856,
+     "curve_fit": 0.106,
+     "artist_near": 0.01
+    },
+    "search": {
+     "cost": 0.383,
+     "join": 0.198,
+     "worst_join": 0.428,
+     "tempo_jumps": 0.167,
+     "key_clashes": 0.286,
+     "sound_alike": 0.856,
+     "curve_fit": 0.888,
+     "artist_near": 0.006
+    },
+    "search_reserve": {
+     "cost": 0.333,
+     "join": 0.169,
+     "worst_join": 0.38,
+     "tempo_jumps": 0.125,
+     "key_clashes": 0.243,
+     "sound_alike": 0.854,
+     "curve_fit": 0.931,
+     "artist_near": 0.004
+    }
+   }
+  }
+ },
+ "gap_to_best_12": {
+  "search": {
+   "mean": 0.0026,
+   "max": 0.019
+  },
+  "greedy": {
+   "mean": 0.0674,
+   "max": 0.1516
+  }
+ },
+ "time_100": {
+  "0.5": 0.3197,
+  "1": 0.3127,
+  "2": 0.3055,
+  "4": 0.3027,
+  "8": 0.2978,
+  "16": 0.2943
+ },
+ "neighbours_vs_random_in_others_playlists": {
+  "playlists": 61,
+  "tempo": {
+   "mean_change": -0.038,
+   "lower_in": 0.607
+  },
+  "key": {
+   "mean_change": -0.003,
+   "lower_in": 0.557
+  },
+  "sound": {
+   "mean_change": -0.069,
+   "lower_in": 0.705
+  },
+  "mood": {
+   "mean_change": -0.008,
+   "lower_in": 0.541
+  },
+  "genre": {
+   "mean_change": -0.056,
+   "lower_in": 0.738
+  },
+  "all": {
+   "mean_change": -0.031,
+   "lower_in": 0.672
+  }
+ }
+}

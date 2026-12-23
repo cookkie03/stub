@@ -13,8 +13,14 @@ OBJECTIVES = {  # weights of tempo, key, sound, intensity step, genre; then the 
     "smooth": ((0.35, 0.25, 0.20, 0.10, 0.10), 0.25),
     "journey": ((0.20, 0.15, 0.30, 0.15, 0.20), 0.60),
 }
+SIGNALS = ("tempo", "key", "sound", "mood", "genre")
 SAME_ARTIST = 0.5     # added to a join between two tracks that share an artist
 DOUBLE_TIME = 0.25    # added to the tempo cost when it only fits at half or double time
+
+
+def rank(values):
+    v = np.array(values, float)
+    return np.argsort(np.argsort(np.nan_to_num(v, nan=np.nanmedian(v)))) / max(1, len(v) - 1)
 
 
 def load(path):
@@ -24,7 +30,6 @@ def load(path):
         JOIN track_audio_features f ON f.track_id = t.id JOIN track_embeddings e ON e.track_id = t.id
         WHERE f.bpm > 0 AND f.camelot_key IS NOT NULL ORDER BY t.id""").fetchall()
     moods = [json.loads(r["moods_json"]) for r in rows]
-    rank = lambda v: np.argsort(np.argsort(np.nan_to_num(np.array(v, float), nan=np.nanmedian(np.array(v, float))))) / (len(v) - 1)
     raw = (rank([r["loudness_lufs"] for r in rows]) + rank([m.get("aggressive", np.nan) for m in moods])
            + rank([m.get("party", np.nan) for m in moods]) + 1 - rank([m.get("relaxed", np.nan) for m in moods]))
     labels = sorted({g["label"] for r in rows for g in json.loads(r["genres_json"])})
@@ -48,7 +53,10 @@ def parts(d, ix, sound_scale):
     """Every pair of the pool, one matrix per signal, each from 0 (easy) to 1 (hard)."""
     lg = np.log2(d["bpm"][ix])
     gap = lg[:, None] - lg[None]
-    ramp = lambda g: np.clip((2 ** np.abs(g) - 1 - 0.01) / 0.07, 0, 1)  # free up to 1%, worst from 8%
+
+    def ramp(g):  # free up to 1%, worst from 8%
+        return np.clip((2 ** np.abs(g) - 1 - 0.01) / 0.07, 0, 1)
+
     tempo = np.minimum(ramp(gap), np.minimum(ramp(gap - 1), ramp(gap + 1)) + DOUBLE_TIME).clip(0, 1)
     step = np.abs(d["num"][ix][:, None] - d["num"][ix][None])
     step = np.minimum(step, 12 - step)
@@ -71,19 +79,15 @@ def curve(n):
 
 
 class Problem:
-    def __init__(self, p, level, weights, bend, n=None, theme=None, pins=()):
-        m = sum(w * p[k] for w, k in zip(weights, ("tempo", "key", "sound", "mood", "genre")))
+    def __init__(self, p, level, weights, bend, n=None, theme=None):
+        m = sum(w * p[k] for w, k in zip(weights, SIGNALS, strict=True))
         self.join = m + 0.5 * m * m  # a rough join costs more than two half-rough ones
         self.raw, self.size, self.n = m, len(level), n or len(level)
         self.pair = self.join + SAME_ARTIST * p["artist"]
         self.pair2 = 0.3 * SAME_ARTIST * p["artist"]
-        r = np.argsort(np.argsort(level)) / max(1, len(level) - 1)
-        self.place = bend * np.abs(r[:, None] - curve(self.n)[None])
+        self.place = bend * np.abs(rank(level)[:, None] - curve(self.n)[None])
         if theme is not None:
             self.place = self.place + theme[:, None]
-        for track, pos in pins:
-            self.place[track] += 10
-            self.place[track, pos] -= 10
 
     def cost(self, orders):
         o = np.atleast_2d(orders)[:, :self.n]
@@ -186,12 +190,15 @@ def measure(d, ix, p, pr, o):
     gap = np.abs(np.diff(lg))
     gap = 2 ** np.minimum(gap, np.abs(gap - 1)) - 1
     level = d["intensity"][ix][o]
-    r = lambda v: np.argsort(np.argsort(v))
     near = np.mean([p["artist"][o[i], o[j]] for i in range(pr.n) for j in range(i + 1, min(i + 4, pr.n))])
     return {"cost": float(pr.cost(o)[0]), "join": float(pr.raw[a, b].mean()), "worst_join": float(pr.raw[a, b].max()),
             "tempo_jumps": float((gap > 0.06).mean()), "key_clashes": float((p["clash"][a, b] >= 1).mean()),
-            "sound_alike": float(p["cos"][a, b].mean()), "curve_fit": float(np.corrcoef(r(level), r(curve(pr.n)))[0, 1]),
+            "sound_alike": float(p["cos"][a, b].mean()), "curve_fit": float(np.corrcoef(rank(level), rank(curve(pr.n)))[0, 1]),
             "artist_near": float(near)}
+
+
+def wins(r, other):
+    return np.mean([a["cost"] < b["cost"] for a, b in zip(r["search"], r[other], strict=True)])
 
 
 def main(path):
@@ -212,15 +219,14 @@ def main(path):
                 p = parts(d, core, scale)
                 pr = Problem(p, d["intensity"][core], w, bend, theme=theme[:size])
                 clock.setdefault("matrix", []).append(time.perf_counter() - t)
-                bk = 0.6 * p["tempo"] + 0.4 * p["key"]
                 low = int(np.argmin(d["intensity"][core]))
-                orders = {"random": [rng.permutation(size) for _ in range(20)]}
-                for label, make in (("bpm", lambda: np.argsort(d["bpm"][core])),
-                                    ("bpm_key", lambda: search(Problem(p, d["intensity"][core], (.6, .4, 0, 0, 0), 0), np.argsort(d["bpm"][core]), seconds, rng)),
-                                    ("greedy", lambda: greedy(pr.pair, low)),
-                                    ("search", lambda: search(pr, greedy(pr.pair, low), seconds, rng))):
+                by_bpm = np.argsort(d["bpm"][core])
+                two = Problem(p, d["intensity"][core], (.6, .4, 0, 0, 0), 0)  # like Smart Reorder: BPM and key only
+                orders = {"random": [rng.permutation(size) for _ in range(20)], "bpm": [by_bpm]}
+                for label, fn, args in (("bpm_key", search, (two, by_bpm, seconds, rng)), ("greedy", greedy, (pr.pair, low)),
+                                        ("search", search, (pr, greedy(pr.pair, low), seconds, rng))):
                     t = time.perf_counter()
-                    orders[label] = [make()]
+                    orders[label] = [fn(*args)]
                     clock.setdefault(label, []).append(time.perf_counter() - t)
                 for label, os_ in orders.items():
                     ms = [measure(d, core, p, pr, o) for o in os_]
@@ -230,8 +236,8 @@ def main(path):
                 o = search(wide, np.concatenate([orders["search"][0], np.arange(size, len(ix))]), seconds, rng)
                 res[name].setdefault("search_reserve", []).append(measure(d, ix, pw, wide, o))
         out["sizes"][size] = {"pools": pools, "seconds": {k: round(float(np.median(v)), 4) for k, v in clock.items()},
-                              "wins_over_greedy": {o: float(np.mean([a["cost"] < b["cost"] for a, b in zip(r["search"], r["greedy"])])) for o, r in res.items()},
-                              "wins_over_bpm_key": {o: float(np.mean([a["cost"] < b["cost"] for a, b in zip(r["search"], r["bpm_key"])])) for o, r in res.items()},
+                              "wins_over_greedy": {o: float(wins(r, "greedy")) for o, r in res.items()},
+                              "wins_over_bpm_key": {o: float(wins(r, "bpm_key")) for o, r in res.items()},
                               **{o: {m: {k: round(float(np.mean([x[k] for x in v])), 3) for k in v[0]} for m, v in r.items()} for o, r in res.items()}}
         print(size, "done", file=sys.stderr)
 
@@ -254,7 +260,7 @@ def main(path):
 
     # Does the join cost know anything it was not told? Neighbours in other people's playlists against random pairs of the same list.
     at = {t: i for i, t in enumerate(d["id"])}
-    wins, lists = {k: [] for k in ("tempo", "key", "sound", "mood", "genre", "all")}, 0
+    change, lists = {k: [] for k in (*SIGNALS, "all")}, 0
     for (pid,) in db.execute("SELECT id FROM playlists WHERE is_owned = 0 AND kind = 'playlist' AND removed_remotely_at IS NULL"):
         o = [at.get(r[0]) for r in db.execute("SELECT track_id FROM playlist_items WHERE playlist_id = ? ORDER BY position", (pid,))][:150]
         pos = [k for k, v in enumerate(o) if v is not None]
@@ -262,16 +268,16 @@ def main(path):
             continue
         ix = np.array([o[k] for k in pos])
         p = parts(d, ix, scale)
-        m = {k: p[k] for k in ("tempo", "key", "sound", "mood", "genre")}
-        m["all"] = sum(w * m[k] for w, k in zip(OBJECTIVES["smooth"][0], ("tempo", "key", "sound", "mood", "genre")))
+        m = {k: p[k] for k in SIGNALS}
+        m["all"] = sum(w * m[k] for w, k in zip(OBJECTIVES["smooth"][0], SIGNALS, strict=True))
         adj = [k for k in range(len(pos) - 1) if pos[k + 1] == pos[k] + 1 and not p["artist"][k, k + 1]]
         off = ~p["artist"] & ~np.eye(len(ix), dtype=bool)
         if len(adj) < 10:
             continue
         lists += 1
         for k, v in m.items():
-            wins[k].append(float(np.mean([v[a, a + 1] for a in adj]) / v[off].mean() - 1))
-    out["neighbours_vs_random_in_others_playlists"] = {"playlists": lists, **{k: {"mean_change": round(float(np.mean(v)), 3), "lower_in": round(float(np.mean(np.array(v) < 0)), 3)} for k, v in wins.items()}}
+            change[k].append(float(np.mean([v[a, a + 1] for a in adj]) / v[off].mean() - 1))
+    out["neighbours_vs_random_in_others_playlists"] = {"playlists": lists, **{k: {"mean_change": round(float(np.mean(v)), 3), "lower_in": round(float(np.mean(np.array(v) < 0)), 3)} for k, v in change.items()}}
     print(json.dumps(out, indent=1))
 
 

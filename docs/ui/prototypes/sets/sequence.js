@@ -44,18 +44,22 @@ function build(b, pins = new Map(), salt = 1) {
   const ranked = [...chosen].sort((x, y) => x.t.level - y.t.level), rank = new Map(ranked.map((c, i) => [c.t.id, i / Math.max(1, ranked.length - 1)]))
   const J = chosen.map(a => chosen.map(c => { const v = join(a.t, c.t, b.joins).raw; return v + v * v / 2 + (a.t.artist === c.t.artist ? 0.5 : 0) }))
   const bend = SHAPES[b.shape].at ? JOINS[b.joins].bend : 0
-  const P = chosen.map(c => Array.from({ length: size }, (_, i) => (bend ? bend * Math.abs(rank.get(c.t.id) - target(b.shape, i / Math.max(1, size - 1))) : 0) + c.off * 0.4 + (pins.has(c.t.id) ? (pins.get(c.t.id) === i ? -10 : 10) : 0)))
+  const P = chosen.map(c => Array.from({ length: size }, (_, i) => (bend ? bend * Math.abs(rank.get(c.t.id) - target(b.shape, i / Math.max(1, size - 1))) : 0) + c.off * 0.4))
   const cost = o => { let s = 0; for (let i = 0; i < size; i++) { s += P[o[i]][i]; if (i) s += J[o[i - 1]][o[i]] } return s }
   let r = salt * 7919 % 2147483646 + 1; const R = () => (r = (r * 48271) % 2147483647) / 2147483647, I = m => Math.floor(R() * m)
-  let o = chosen.map((_, i) => i), c = cost(o), best = o, bc = c
-  for (let k = 0; k < 26000; k++) {
-    const q = [...o], kind = I(4), i = I(size), j = I(size)
+  // Pinned tracks never move: the search only reorders the others, then drops the pins back into their places.
+  const at = new Map([...pins].map(([id, i]) => [i, chosen.findIndex(c => c.t.id === id)])), open = size - at.size
+  const whole = f => { let k = 0; return Array.from({ length: size }, (_, i) => at.has(i) ? at.get(i) : f[k++]) }
+  let o = chosen.map((_, i) => i).filter(i => !pins.has(chosen[i].t.id)), c = cost(whole(o)), best = o, bc = c
+  for (let k = 0; open > 1 && k < 40000; k++) {
+    const q = [...o], kind = I(4), i = I(open), j = I(open)
     if (kind === 0) { const [x, y] = i < j ? [i, j] : [j, i]; q.splice(x, y - x + 1, ...q.slice(x, y + 1).reverse()) }
     else if (kind === 1) { const [m] = q.splice(i, 1); q.splice(j, 0, m) }
-    else if (kind === 2 || chosen.length === size) [q[i], q[j]] = [q[j], q[i]]
-    else { const z = size + I(chosen.length - size); [q[i], q[z]] = [q[z], q[i]] }
-    const v = cost(q), T = 0.4 * (1 - k / 26000) ** 2
+    else if (kind === 2 || q.length === open) [q[i], q[j]] = [q[j], q[i]]
+    else { const z = open + I(q.length - open); [q[i], q[z]] = [q[z], q[i]] }
+    const v = cost(whole(q)), T = 0.4 * (1 - k / 40000) ** 2
     if (v < c || R() < Math.exp((c - v) / (T + 1e-6))) { o = q; c = v; if (c < bc) { bc = c; best = o } }
   }
+  best = whole(best)
   return best.slice(0, size).map(i => chosen[i].t.id)
 }
