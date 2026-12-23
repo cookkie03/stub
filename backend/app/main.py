@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import runtime
+from . import mcp_server, runtime
 from .api import (
     audio_source,
     auth_routes,
@@ -37,7 +37,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.db.initialize()
         if settings.scheduler_enabled:
             runtime.start(settings, app.state.db, app.state.jobs)
-        yield
+        async with agents.run(app):
+            yield
         app.state.jobs.stop()
 
     app = FastAPI(title="Spotify Curator", version="1.0.0", lifespan=lifespan)
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_error_handlers(app)
     for module in (health, auth_routes, library, library_facets, proposals, matches, feedback, classification, audio_source, snippet, doubles):
         app.include_router(module.router)
+    agents = mcp_server.install(app, settings.data_dir)
     if settings.static_dir.exists():
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="web")
     return app

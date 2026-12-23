@@ -15,12 +15,13 @@ from .auth import AuthError
 from .spotify_client import SpotifyError
 
 SAFE = {"GET", "HEAD", "OPTIONS"}
+BEARER_ONLY = "/mcp"  # never reads the session cookie: a bearer token no browser sends by itself guards it (D060)
 HEADER = "x-curator-csrf"
 
 
 class CsrfMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        if request.method not in SAFE and request.headers.get(HEADER) != "1":
+        if request.method not in SAFE and request.url.path != BEARER_ONLY and request.headers.get(HEADER) != "1":
             return JSONResponse({"detail": "Richiesta rifiutata: header CSRF mancante"}, status_code=403)
         return await call_next(request)
 
