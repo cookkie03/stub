@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { IconX } from './icons.jsx'
 
 const RELEASE = {
-  id: '2026-12-20-manual-youtube-source',
-  date: '2026-12-20',
-  label: 'Dec 20',
+  id: '2026-12-23-doubles',
+  date: '2026-12-23',
+  label: 'Dec 23',
   notes: [
-    'Open a track in the Library to preview a YouTube link and queue audio analysis using the video you choose.',
-    'You can retry a saved YouTube source, replace it, or remove it to return to automatic matching.',
+    'The new Doubles tab finds tracks that sit in more than one playlist, or twice in the same one. You choose which copies stay.',
+    'Nothing leaves Spotify before you review it, and removed copies can be put back.',
   ],
 }
 const DISMISSED_RELEASE = 'stub.release.dismissed'

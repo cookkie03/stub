@@ -17,7 +17,7 @@ import uvicorn  # noqa: E402
 from fastapi import APIRouter, Request  # noqa: E402
 from fastapi.responses import RedirectResponse  # noqa: E402
 
-from backend.app import auth, spotify_client  # noqa: E402
+from backend.app import auth, matching, spotify_client  # noqa: E402
 from backend.app.audio import snippet, streamer  # noqa: E402
 from backend.app.config import Settings  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
@@ -35,6 +35,10 @@ def build(port: int):
     data_dir = Path(tempfile.mkdtemp(prefix="curator-e2e-"))
     settings = Settings(data_dir=data_dir, static_dir=Path(os.environ.get("CURATOR_STATIC_DIR", ROOT / "dist")), spotify_client_id="e2e-client",
                         spotify_redirect_uri=f"http://127.0.0.1:{port}/auth/callback", session_secret="e2e")  # noqa: S106
+    # The seeded Targets sound nothing alike, so every track would get one card. The Deck specs need three: here any Target
+    # is likely enough. The real rule is covered by tests/test_pairs.py.
+    fitted = matching.load_weights()
+    matching.load_weights = lambda: {**fitted, "admission": 0.0}
     app = create_app(settings)
     snippet.cache = snippet.UrlCache(_offline)  # never reach YouTube from the e2e; the browser stubs snippets
     e2e = APIRouter()
@@ -118,6 +122,24 @@ def build(port: int):
         entries = [*fake.saved, *(e for pl in fake.playlists.values() for e in pl.items)]
         track = next(e["track"] for e in entries if e["track"]["id"] == row["track_id"])
         fake.remote_add(row["spotify_id"], track)
+        return {"ok": True}
+
+    @e2e.post("/__e2e/doubles/{action}", include_in_schema=False)
+    def e2e_doubles(action: str):
+        """Two more playlists that share tracks, one with the same track twice; 'clear' takes them away again."""
+        from tests.fakes.spotify import make_track
+
+        if action == "clear":
+            for pid in ("p-warm", "p-late"):
+                fake.playlists.pop(pid, None)
+        elif action == "lose":  # someone removes a track from the playlist that was going to keep it
+            fake.remote_remove("p-warm", "tr0002")
+        else:
+            known = [e["track"] for e in fake.playlists["p-inbox"].items[:1] + fake.playlists["p-mainstage"].items[:5]]
+            twins = [make_track("twin-a", "Paper Lanterns", ["Osei"], isrc="TWIN1", album="Corner Light", duration_ms=221_000),
+                     make_track("twin-b", "Paper Lanterns", ["Osei"], isrc="TWIN2", album="Corner Light (Deluxe)", duration_ms=222_000)]
+            fake.add_playlist("p-warm", "Warm-up", [*known, twins[0]])
+            fake.add_playlist("p-late", "Late set", [known[5], *known[:5], twins[1], known[5]])
         return {"ok": True}
 
     @e2e.get("/__e2e/state", include_in_schema=False)

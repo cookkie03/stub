@@ -1,4 +1,4 @@
-"""Proposal queue (D053): one proposal per (track, source, Target), for each track's first N Targets."""
+"""Proposal queue (D053): one proposal per (track, source, Target), for the likely Targets of each track, N at most."""
 from __future__ import annotations
 
 import json
@@ -70,7 +70,7 @@ def regenerate(database: Database, user_id: str) -> int:
     that actually change are then written in one short transaction, which re-checks ``status='pending'`` so a
     decision made in the meantime always wins. The Board's writes never wait behind the matching engine.
 
-    Each track is ranked once and its first N Targets are offered from every Inbox it sits in. A decided pair keeps
+    Each track is ranked once and its likely Targets, N at most, are offered from every Inbox it sits in. A decided pair keeps
     its place among the N, so rejecting one never pulls in a longer and longer tail; only a higher N adds choices.
     """
     with database.session() as db:  # reads only: no write transaction is opened
@@ -129,19 +129,18 @@ def regenerate(database: Database, user_id: str) -> int:
 
 
 def _choices(engine: matching.Engine, track_id: str, limit: int) -> list[tuple]:
-    """``(target, choice, confidence, reasons, alternatives)`` for the track's first ``limit`` Targets.
+    """``(target, choice, confidence, reasons, alternatives)`` for the Targets a track is proposed for, at most ``limit``.
 
-    The first choice needs some confidence, as it always did. The others only need a signal of their own: the engine
-    splits what the first choice leaves among every other Target, so theirs can round to zero.
+    The first choice is always offered, or the track would silently never be sorted. The others have to be likely enough on
+    their own (``Engine.admitted``, D051), so a track often gets fewer cards than the setting allows.
     """
     ranked = engine.rank(track_id)
     if not ranked or ranked[0].confidence < MIN_CONFIDENCE:
         return []
+    chosen = [ranked[0], *(r for r in engine.admitted(ranked) if r is not ranked[0])][:limit]
     out = []
-    for place, best in enumerate(ranked[:limit]):
-        if place and best.score <= 0:
-            break
+    for place, best in enumerate(chosen, 1):
         others = [r for r in ranked[:ALTERNATIVES + 1] if r is not best][:ALTERNATIVES]
-        out.append((best.playlist_id, place + 1, best.confidence, json.dumps(best.reasons, ensure_ascii=False),
+        out.append((best.playlist_id, place, best.confidence, json.dumps(best.reasons, ensure_ascii=False),
                     json.dumps([{"playlist_id": r.playlist_id, "confidence": r.confidence} for r in others])))
     return out

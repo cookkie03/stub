@@ -1,0 +1,663 @@
+{
+  "date": "2026-12-23",
+  "recordings": 2920,
+  "targets": 26,
+  "targets_per_recording": 2.88,
+  "ranking": {
+    "before (hand-set weighted mean)": {
+      "hit1": 0.568,
+      "hit3": 0.792,
+      "macro_mrr": 0.698,
+      "n": 2920,
+      "ndcg5": 0.746,
+      "recall3": 0.616
+    },
+    "same signals, one-vs-rest": {
+      "hit1": 0.597,
+      "hit3": 0.804,
+      "macro_mrr": 0.717,
+      "n": 2920,
+      "ndcg5": 0.771,
+      "recall3": 0.641,
+      "mrr_delta_95": [
+        0.0132,
+        0.0258
+      ]
+    },
+    "same signals, listwise": {
+      "hit1": 0.591,
+      "hit3": 0.802,
+      "macro_mrr": 0.713,
+      "n": 2920,
+      "ndcg5": 0.762,
+      "recall3": 0.628,
+      "mrr_delta_95": [
+        0.0094,
+        0.0215
+      ]
+    },
+    "new signals, one-vs-rest": {
+      "hit1": 0.599,
+      "hit3": 0.813,
+      "macro_mrr": 0.722,
+      "n": 2920,
+      "ndcg5": 0.739,
+      "recall3": 0.603,
+      "mrr_delta_95": [
+        0.014,
+        0.0374
+      ]
+    },
+    "new signals, listwise (chosen)": {
+      "hit1": 0.63,
+      "hit3": 0.834,
+      "macro_mrr": 0.745,
+      "n": 2920,
+      "ndcg5": 0.801,
+      "recall3": 0.676,
+      "mrr_delta_95": [
+        0.0366,
+        0.0594
+      ]
+    },
+    "chosen plus genre and key": {
+      "hit1": 0.631,
+      "hit3": 0.83,
+      "macro_mrr": 0.744,
+      "n": 2920,
+      "ndcg5": 0.8,
+      "recall3": 0.676,
+      "mrr_delta_95": [
+        -0.0026,
+        0.0015
+      ]
+    }
+  },
+  "without": {
+    "artist": {
+      "hit1": 0.482,
+      "hit3": 0.739,
+      "macro_mrr": 0.636,
+      "n": 2920,
+      "ndcg5": 0.673,
+      "recall3": 0.543,
+      "mrr_delta_95": [
+        -0.1228,
+        -0.0954
+      ]
+    },
+    "sound": {
+      "hit1": 0.619,
+      "hit3": 0.816,
+      "macro_mrr": 0.734,
+      "n": 2920,
+      "ndcg5": 0.78,
+      "recall3": 0.656,
+      "mrr_delta_95": [
+        -0.0171,
+        -0.0013
+      ]
+    },
+    "tags": {
+      "hit1": 0.63,
+      "hit3": 0.823,
+      "macro_mrr": 0.743,
+      "n": 2920,
+      "ndcg5": 0.801,
+      "recall3": 0.681,
+      "mrr_delta_95": [
+        -0.0048,
+        0.0022
+      ]
+    },
+    "tempo": {
+      "hit1": 0.632,
+      "hit3": 0.83,
+      "macro_mrr": 0.746,
+      "n": 2920,
+      "ndcg5": 0.799,
+      "recall3": 0.672,
+      "mrr_delta_95": [
+        -0.0023,
+        0.0043
+      ]
+    },
+    "year": {
+      "hit1": 0.617,
+      "hit3": 0.817,
+      "macro_mrr": 0.732,
+      "n": 2920,
+      "ndcg5": 0.794,
+      "recall3": 0.67,
+      "mrr_delta_95": [
+        -0.0225,
+        -0.0061
+      ]
+    }
+  },
+  "calibration": {
+    "always the Target's base rate": {
+      "brier": 0.046,
+      "log_loss": 0.1792,
+      "ece": 0.0,
+      "ece_per_target": 0.0,
+      "first_choice_said": 0.2297,
+      "first_choice_was": 0.6644
+    },
+    "before: softmax share": {
+      "brier": 0.061,
+      "log_loss": 0.2062,
+      "ece": 0.046,
+      "ece_per_target": 0.0614,
+      "first_choice_said": 0.4073,
+      "first_choice_was": 0.5372
+    },
+    "one curve on affinity (Platt)": {
+      "brier": 0.0564,
+      "log_loss": 0.1936,
+      "ece": 0.006,
+      "ece_per_target": 0.0713,
+      "first_choice_said": 0.3923,
+      "first_choice_was": 0.6644
+    },
+    "isotonic on affinity": {
+      "brier": 0.0562,
+      "log_loss": 0.1931,
+      "ece": 0.0021,
+      "ece_per_target": 0.0715,
+      "first_choice_said": 0.4008,
+      "first_choice_was": 0.6644
+    },
+    "affinity and distance from the track's best": {
+      "brier": 0.0469,
+      "log_loss": 0.1553,
+      "ece": 0.0082,
+      "ece_per_target": 0.0572,
+      "first_choice_said": 0.6536,
+      "first_choice_was": 0.6644,
+      "reliability": [
+        {
+          "from": 0.0,
+          "pairs": 59468,
+          "said": 0.011,
+          "was": 0.012
+        },
+        {
+          "from": 0.1,
+          "pairs": 4688,
+          "said": 0.144,
+          "was": 0.11
+        },
+        {
+          "from": 0.2,
+          "pairs": 3266,
+          "said": 0.248,
+          "was": 0.24
+        },
+        {
+          "from": 0.3,
+          "pairs": 2775,
+          "said": 0.349,
+          "was": 0.331
+        },
+        {
+          "from": 0.4,
+          "pairs": 2373,
+          "said": 0.445,
+          "was": 0.494
+        },
+        {
+          "from": 0.5,
+          "pairs": 1469,
+          "said": 0.545,
+          "was": 0.607
+        },
+        {
+          "from": 0.6,
+          "pairs": 714,
+          "said": 0.648,
+          "was": 0.699
+        },
+        {
+          "from": 0.7,
+          "pairs": 431,
+          "said": 0.745,
+          "was": 0.733
+        },
+        {
+          "from": 0.8,
+          "pairs": 458,
+          "said": 0.848,
+          "was": 0.954
+        },
+        {
+          "from": 0.9,
+          "pairs": 278,
+          "said": 0.938,
+          "was": 0.622
+        }
+      ]
+    },
+    "the same with a ceiling (confidence)": {
+      "brier": 0.0467,
+      "log_loss": 0.1541,
+      "ece": 0.0067,
+      "ece_per_target": 0.0571,
+      "first_choice_said": 0.6406,
+      "first_choice_was": 0.6644,
+      "reliability": [
+        {
+          "from": 0.0,
+          "pairs": 59468,
+          "said": 0.011,
+          "was": 0.012
+        },
+        {
+          "from": 0.1,
+          "pairs": 4688,
+          "said": 0.144,
+          "was": 0.11
+        },
+        {
+          "from": 0.2,
+          "pairs": 3266,
+          "said": 0.248,
+          "was": 0.24
+        },
+        {
+          "from": 0.3,
+          "pairs": 2775,
+          "said": 0.349,
+          "was": 0.331
+        },
+        {
+          "from": 0.4,
+          "pairs": 2373,
+          "said": 0.445,
+          "was": 0.494
+        },
+        {
+          "from": 0.5,
+          "pairs": 1469,
+          "said": 0.545,
+          "was": 0.607
+        },
+        {
+          "from": 0.6,
+          "pairs": 714,
+          "said": 0.648,
+          "was": 0.699
+        },
+        {
+          "from": 0.7,
+          "pairs": 431,
+          "said": 0.745,
+          "was": 0.733
+        },
+        {
+          "from": 0.8,
+          "pairs": 736,
+          "said": 0.823,
+          "was": 0.826
+        }
+      ]
+    },
+    "the same with Target size (probability)": {
+      "brier": 0.0305,
+      "log_loss": 0.1036,
+      "ece": 0.0098,
+      "ece_per_target": 0.0234,
+      "first_choice_said": 0.6251,
+      "first_choice_was": 0.6644,
+      "reliability": [
+        {
+          "from": 0.0,
+          "pairs": 63284,
+          "said": 0.009,
+          "was": 0.007
+        },
+        {
+          "from": 0.1,
+          "pairs": 2870,
+          "said": 0.143,
+          "was": 0.113
+        },
+        {
+          "from": 0.2,
+          "pairs": 1840,
+          "said": 0.248,
+          "was": 0.273
+        },
+        {
+          "from": 0.3,
+          "pairs": 1720,
+          "said": 0.348,
+          "was": 0.449
+        },
+        {
+          "from": 0.4,
+          "pairs": 1299,
+          "said": 0.445,
+          "was": 0.668
+        },
+        {
+          "from": 0.5,
+          "pairs": 913,
+          "said": 0.548,
+          "was": 0.58
+        },
+        {
+          "from": 0.6,
+          "pairs": 744,
+          "said": 0.647,
+          "was": 0.652
+        },
+        {
+          "from": 0.7,
+          "pairs": 748,
+          "said": 0.752,
+          "was": 0.603
+        },
+        {
+          "from": 0.8,
+          "pairs": 836,
+          "said": 0.852,
+          "was": 0.787
+        },
+        {
+          "from": 0.9,
+          "pairs": 1666,
+          "said": 0.957,
+          "was": 0.951
+        }
+      ]
+    },
+    "the same with one offset per Target": {
+      "brier": 0.0275,
+      "log_loss": 0.097,
+      "ece": 0.0056,
+      "ece_per_target": 0.0136,
+      "first_choice_said": 0.6185,
+      "first_choice_was": 0.6644
+    }
+  },
+  "admission": {
+    "before: first 3": {
+      "precision": 0.446,
+      "recall": 0.624,
+      "precision_per_target": 0.341,
+      "recall_per_target": 0.651,
+      "f1_per_target": 0.406,
+      "targets_per_track": 3.0,
+      "no_target": 0.0,
+      "targets_used": 26.0
+    },
+    "first 1": {
+      "precision": 0.664,
+      "recall": 0.31,
+      "precision_per_target": 0.535,
+      "recall_per_target": 0.437,
+      "f1_per_target": 0.409,
+      "targets_per_track": 1.0,
+      "no_target": 0.0,
+      "targets_used": 26.0
+    },
+    "first 2": {
+      "precision": 0.587,
+      "recall": 0.547,
+      "precision_per_target": 0.437,
+      "recall_per_target": 0.573,
+      "f1_per_target": 0.449,
+      "targets_per_track": 2.0,
+      "no_target": 0.0,
+      "targets_used": 26.0
+    },
+    "first 3": {
+      "precision": 0.498,
+      "recall": 0.696,
+      "precision_per_target": 0.367,
+      "recall_per_target": 0.689,
+      "f1_per_target": 0.439,
+      "targets_per_track": 3.0,
+      "no_target": 0.0,
+      "targets_used": 26.0
+    },
+    "probability >= 0.2": {
+      "precision": 0.634,
+      "recall": 0.877,
+      "precision_per_target": 0.555,
+      "recall_per_target": 0.599,
+      "f1_per_target": 0.504,
+      "targets_per_track": 2.963,
+      "no_target": 0.001,
+      "targets_used": 25.0
+    },
+    "probability >= 0.3": {
+      "precision": 0.711,
+      "recall": 0.811,
+      "precision_per_target": 0.644,
+      "recall_per_target": 0.497,
+      "f1_per_target": 0.482,
+      "targets_per_track": 2.445,
+      "no_target": 0.005,
+      "targets_used": 25.0
+    },
+    "probability >= 0.4": {
+      "precision": 0.769,
+      "recall": 0.718,
+      "precision_per_target": 0.743,
+      "recall_per_target": 0.38,
+      "f1_per_target": 0.411,
+      "targets_per_track": 2.001,
+      "no_target": 0.017,
+      "targets_used": 23.0
+    },
+    "probability >= 0.5": {
+      "precision": 0.785,
+      "recall": 0.634,
+      "precision_per_target": 0.786,
+      "recall_per_target": 0.277,
+      "f1_per_target": 0.304,
+      "targets_per_track": 1.733,
+      "no_target": 0.035,
+      "targets_used": 20.0
+    },
+    "probability >= 0.6": {
+      "precision": 0.819,
+      "recall": 0.568,
+      "precision_per_target": 0.812,
+      "recall_per_target": 0.215,
+      "f1_per_target": 0.244,
+      "targets_per_track": 1.487,
+      "no_target": 0.074,
+      "targets_used": 14.0
+    },
+    "confidence >= 0.3": {
+      "precision": 0.522,
+      "recall": 0.685,
+      "precision_per_target": 0.408,
+      "recall_per_target": 0.712,
+      "f1_per_target": 0.487,
+      "targets_per_track": 2.815,
+      "no_target": 0.007,
+      "targets_used": 26.0
+    },
+    "confidence >= 0.4": {
+      "precision": 0.612,
+      "recall": 0.546,
+      "precision_per_target": 0.481,
+      "recall_per_target": 0.584,
+      "f1_per_target": 0.49,
+      "targets_per_track": 1.911,
+      "no_target": 0.066,
+      "targets_used": 26.0
+    },
+    "confidence >= 0.5": {
+      "precision": 0.69,
+      "recall": 0.37,
+      "precision_per_target": 0.559,
+      "recall_per_target": 0.446,
+      "f1_per_target": 0.434,
+      "targets_per_track": 1.149,
+      "no_target": 0.186,
+      "targets_used": 26.0
+    },
+    "one offset per Target >= 0.3": {
+      "precision": 0.712,
+      "recall": 0.838,
+      "precision_per_target": 0.58,
+      "recall_per_target": 0.557,
+      "f1_per_target": 0.52,
+      "targets_per_track": 2.524,
+      "no_target": 0.004,
+      "targets_used": 25.0
+    },
+    "one offset per Target >= 0.5": {
+      "precision": 0.823,
+      "recall": 0.703,
+      "precision_per_target": 0.676,
+      "recall_per_target": 0.386,
+      "f1_per_target": 0.431,
+      "targets_per_track": 1.831,
+      "no_target": 0.022,
+      "targets_used": 22.0
+    }
+  },
+  "segments": {
+    "artist already in some Target": {
+      "recordings": 2600,
+      "hit1_before": 0.577,
+      "hit1": 0.645,
+      "mrr_before": 0.705,
+      "mrr": 0.756,
+      "confidence_ece": 0.0067
+    },
+    "artist in no Target": {
+      "recordings": 320,
+      "hit1_before": 0.374,
+      "hit1": 0.387,
+      "mrr_before": 0.534,
+      "mrr": 0.56,
+      "confidence_ece": 0.0173
+    },
+    "Targets under 100 tracks": {
+      "recordings": 494,
+      "hit1_before": 0.591,
+      "hit1": 0.682,
+      "mrr_before": 0.687,
+      "mrr": 0.755,
+      "confidence_ece": 0.0248
+    },
+    "Targets of 100 to 500": {
+      "recordings": 1429,
+      "hit1_before": 0.471,
+      "hit1": 0.476,
+      "mrr_before": 0.629,
+      "mrr": 0.644,
+      "confidence_ece": 0.0487
+    },
+    "Targets over 500": {
+      "recordings": 2728,
+      "hit1_before": 0.644,
+      "hit1": 0.737,
+      "mrr_before": 0.776,
+      "mrr": 0.837,
+      "confidence_ece": 0.0705
+    },
+    "Targets that sound alike inside": {
+      "recordings": 1546,
+      "hit1_before": 0.667,
+      "hit1": 0.762,
+      "mrr_before": 0.776,
+      "mrr": 0.837,
+      "confidence_ece": 0.0189
+    },
+    "Targets that sound mixed": {
+      "recordings": 2611,
+      "hit1_before": 0.469,
+      "hit1": 0.498,
+      "mrr_before": 0.62,
+      "mrr": 0.652,
+      "confidence_ece": 0.0178
+    }
+  },
+  "metadata_only": {
+    "hit1": 0.568,
+    "hit3": 0.759,
+    "macro_mrr": 0.69,
+    "n": 2920,
+    "ndcg5": 0.763,
+    "recall3": 0.655,
+    "confidence": {
+      "brier": 0.0475,
+      "log_loss": 0.1572,
+      "ece": 0.007,
+      "ece_per_target": 0.0569,
+      "first_choice_said": 0.6567,
+      "first_choice_was": 0.6403
+    }
+  },
+  "first_choices": {
+    "before": {
+      "targets_ever_first": 26,
+      "largest_share": 0.088
+    },
+    "now": {
+      "targets_ever_first": 26,
+      "largest_share": 0.133
+    }
+  },
+  "weights_across_folds": {
+    "sound_nearest": {
+      "mean": 0.71,
+      "sd": 0.059
+    },
+    "sound_center": {
+      "mean": 0.878,
+      "sd": 0.039
+    },
+    "artist_lead": {
+      "mean": 0.492,
+      "sd": 0.037
+    },
+    "artist_guest": {
+      "mean": 0.161,
+      "sd": 0.025
+    },
+    "artist_share": {
+      "mean": 1.087,
+      "sd": 0.028
+    },
+    "tags": {
+      "mean": 0.976,
+      "sd": 0.064
+    },
+    "tempo": {
+      "mean": 0.188,
+      "sd": 0.041
+    },
+    "year": {
+      "mean": 0.722,
+      "sd": 0.051
+    }
+  },
+  "fitted_on_older_additions": {
+    "tested_on": 882,
+    "before": {
+      "hit1": 0.595,
+      "hit3": 0.808,
+      "macro_mrr": 0.715,
+      "n": 882,
+      "ndcg5": 0.809,
+      "recall3": 0.651
+    },
+    "now": {
+      "hit1": 0.646,
+      "hit3": 0.833,
+      "macro_mrr": 0.751,
+      "n": 882,
+      "ndcg5": 0.858,
+      "recall3": 0.714
+    }
+  }
+}

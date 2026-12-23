@@ -422,6 +422,7 @@ test('sorting and filters on library and settings lists, persisted across reload
   // Settings: role filter and vocabulary state filter.
   await page.goto('/#settings')
   const roles = page.locator('section', { has: page.getByRole('heading', { name: 'Playlists and roles' }) })
+  await roles.getByRole('button', { name: 'Filters' }).click()
   await roles.getByRole('group', { name: 'Filter by role' }).getByRole('button', { name: 'Target' }).click()
   for (const row of await roles.locator('.pls .pl').all()) {
     await expect(row.getByRole('button', { name: 'Target', pressed: true })).toBeVisible()
@@ -440,6 +441,7 @@ test('sorting and filters on library and settings lists, persisted across reload
   await expect(credit(mixRow)).toHaveText('Made for Luca · Spotify')
   await expect(mixRow.getByRole('button', { name: 'Inbox', pressed: true })).toBeVisible()
   await expect(credit(roles.locator('.pl', { hasText: 'x Mati' }))).toHaveText('Luca, Mati')
+  await roles.getByRole('button', { name: 'Filters' }).click()
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Several authors' }).click()
   await expect(roles.locator('.pls .pl')).toHaveCount(1)
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Any authors' }).click()
@@ -457,6 +459,8 @@ test('deck: decisions never wait for a slow server', async ({ page }) => {
     if (route.request().method() === 'PATCH') await new Promise(r => setTimeout(r, 1500))
     await route.continue()
   })
+  let saved = 0
+  page.on('response', r => { if (r.request().method() === 'PATCH' && r.url().includes('/api/proposals/')) saved++ })
   await expect(page.locator('.card.top')).toBeVisible()
   const total = await remaining(page)
   const started = Date.now()
@@ -467,7 +471,7 @@ test('deck: decisions never wait for a slow server', async ({ page }) => {
   await page.keyboard.press('u')
   await page.keyboard.press('u')
   await expect.poll(() => remaining(page)).toBe(total)
-  await page.waitForTimeout(6500)  // let the ordered writes drain
+  await expect.poll(() => saved, { timeout: 15000 }).toBe(4)  // the ordered writes have drained: 1.5 s each, one after the other
   await page.reload()  // the server agrees: nothing was lost or doubled
   await expect(page.locator('.card.top')).toBeVisible()
   expect(await remaining(page)).toBe(total)
