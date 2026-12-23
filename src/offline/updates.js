@@ -7,7 +7,7 @@ const HOUR = 3600_000
 
 /** Whether the page the server has now is built from other files than the one that is open. */
 async function outdated() {
-  const mine = document.querySelector('script[type="module"][src]')
+  const mine = /** @type {HTMLScriptElement} */ (document.querySelector('script[type="module"][src]'))
   const html = await fetch('/', { cache: 'no-cache' }).then(r => (r.ok ? r.text() : null)).catch(() => null)
   return Boolean(mine && html && !html.includes(new URL(mine.src).pathname))
 }

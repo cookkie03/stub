@@ -5,16 +5,16 @@ const VERSION = 'stub-__VERSION__'
 const FILES = __FILES__
 const PATIENCE = 3000  // a phone with signal but no way to the server waits for ever: open what is here instead
 
-self.addEventListener('install', event => {
+self.addEventListener('install', /** @param {any} event */ event => {
   // All or nothing: until every file of the new build is here, the old one keeps working offline.
-  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()))
+  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => /** @type {any} */ (self).skipWaiting()))
 })
 
-self.addEventListener('activate', event => {
+self.addEventListener('activate', /** @param {any} event */ event => {
   // The build before this one stays: a page still open on it may ask for one of its files.
   event.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k.startsWith('stub-') && k !== VERSION).slice(0, -1).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()))
+    .then(() => /** @type {any} */ (self).clients.claim()))
 })
 
 const mine = file => caches.open(VERSION).then(cache => cache.match(file))
@@ -29,7 +29,7 @@ async function open(req, url) {
   return (await mine('/')) || live
 }
 
-self.addEventListener('fetch', event => {
+self.addEventListener('fetch', /** @param {any} event */ event => {
   const req = event.request
   const url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== self.location.origin) return

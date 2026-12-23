@@ -33,15 +33,17 @@ const intakeName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 // What a decision does to the deck, for as long as the server has not heard of it, and the way back (offline/overlay.js).
 const effectOf = e => ({ from: e.prev, to: e.status, target: e.target, name: e.name, after: e.after, gone: [e.item.id, ...(e.other ? [e.other.id] : [])],
   track: e.options?.reject_scope === 'track', counts: countsOf(e.prev, e.item.target_playlist_id, e.status, e.target),
+  // @ts-expect-error -- yes counts as 1, no as 0
   removals: (e.options?.reject_source === 'remove') - (e.item.removal === 'queued') })
 const undoOf = e => ({ from: e.status, to: e.prev, after: e.before, gone: e.prev === 'pending' ? [] : [e.item.id], ...(e.prev === 'pending' ? { card: e.item, back: true } : {}),
   counts: countsOf(e.prev, e.item.target_playlist_id, e.status, e.target).map(([id, n]) => [id, -n]),
+  // @ts-expect-error -- as above
   removals: (e.item.removal === 'queued') - (e.options?.reject_source === 'remove') })
 
 export default function Deck({ notify, onApplied, onSync, syncing, overview }) {
   const { up } = useNet()
-  const [playlists, setPlaylists] = useState(null)
-  const [targets, setTargets] = useState([])
+  const [playlists, setPlaylists] = useState(/** @type {import('../answers').Playlist[] | null} */ (null))
+  const [targets, setTargets] = useState(/** @type {import('../answers').Target[]} */ ([]))
   const [items, setItems] = useState(null)
   const [total, setTotal] = useState(0)          // every card waiting, loaded or not
   const [source, setSource] = useState('')
@@ -351,6 +353,7 @@ export default function Deck({ notify, onApplied, onSync, syncing, overview }) {
     show(options, before)
     redraw(n => n + 1)
     send(entry.item, { status: 'rejected', ...options }, { ...effectOf(entry), counts: [],
+      // @ts-expect-error -- yes counts as 1, no as 0
       removals: (options.reject_source === 'remove') - (before.reject_source === 'remove') }, () => { show(before, options); redraw(n => n + 1) })
     if (options.reject_scope !== before.reject_scope) recount()
   }, [slip, send, hideTrack, showTrack, recount])

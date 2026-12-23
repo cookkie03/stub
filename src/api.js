@@ -18,11 +18,20 @@ const KEPT = [/^\/api\/(session|overview|playlists|targets|preferences|vocabular
   /^\/api\/proposals\?(?!.*(sort=shuffle|limit=1(&|$)))/, /^\/api\/tracks(\?|\/[^/]+(\/classification)?$)/, /^\/api\/library\/facets\//,
   /^\/api\/sets(\/(\d+(\?version=\d+)?|options))?$/]
 
-/** `live`: only what the server says now will do, as before writing to Spotify. A kept answer carries `saved_at`. */
+/** @typedef {{ method?: string, body?: unknown, signal?: AbortSignal }} RequestOptions */
+
+/**
+ * `live`: only what the server says now will do, as before writing to Spotify. A kept answer carries `saved_at`.
+ * @template {string} Path
+ * @param {Path} path
+ * @param {RequestOptions & { live?: boolean }} [options]
+ * @returns {Promise<import('./answers').AnswerOf<Path>>}
+ */
 export function api(path, { live, ...options } = {}) {
   return !live && !options.method && KEPT.some(k => k.test(path)) ? kept(path, options) : request(path, options)
 }
 
+/** @param {string} path @param {RequestOptions} [options] @returns {Promise<any>} */
 export async function request(path, { method = 'GET', body, signal } = {}) {
   const headers = { Accept: 'application/json' }
   if (method !== 'GET') headers['X-Curator-CSRF'] = '1'
@@ -50,6 +59,7 @@ async function kept(path, options) {
     return now
   })
   const late = new Promise(done => { setTimeout(done, net.up ? 5000 : 1500) })
+  /** @type {ApiError | null} */
   let failure = null
   const answer = await Promise.race([live, late]).catch(err => { failure = err })
   if (answer) return answer
