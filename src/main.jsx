@@ -61,7 +61,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    api('/api/session').then(setSession).catch(err => setError(`Backend unreachable: ${err.message}`))
+    api('/api/session').then(setSession).catch(err => setError(err.message))
     const params = new URLSearchParams(window.location.search)
     if (params.get('spotify_error')) {
       setError('Spotify denied access. Try again whenever you like.')
@@ -111,16 +111,18 @@ function App() {
           <IconSync size={20} /><i className="sync-dot" aria-hidden="true" /></button>
       </div>}
     </header>
-    <main className={`main ${route === 'library' && connected ? 'library-route' : route !== 'library' && route !== 'settings' ? 'deck-route' : ''}`}>
-      {!online && <div className="banner info" role="status"><span>You’re offline. Decisions and syncs wait for the connection.</span></div>}
+    <div className="notices">
+      {!online && <div className="banner info" role="status"><span>You’re offline. Nothing can be saved until the connection is back.</span></div>}
       {error && online && <div className="banner" role="alert"><span>{error}</span><button className="btn ghost" onClick={() => setError(null)}>Close</button></div>}
+    </div>
+    <main className={`main ${route === 'library' && connected ? 'library-route' : route !== 'library' && route !== 'settings' ? 'deck-route' : ''}`}>
       {session === null && !error ? <div className="empty"><div className="skeleton" style={{ width: 280, height: 18 }} /></div>
         : !connected && session ? <Connect session={session} onConnected={() => window.location.reload()} notify={notify} />
           : route === 'library' ? <Library notify={notify} syncVersion={syncVersion} />
             : route === 'settings' ? <Settings notify={notify} session={session} syncVersion={syncVersion} onChange={() => setRevision(r => r + 1)} />
               : <Deck key={revision} notify={notify} onApplied={() => setRevision(r => r + 1)} onSync={runSync} syncing={syncing} />}
     </main>
-    <ReleaseBanner />
+    {connected && (route === 'library' || route === 'settings') && <ReleaseBanner />}
     {toast && <div className={`toast ${toast.tone}`} role="status" key={toast.id}>{toast.message}</div>}
   </div>
 }

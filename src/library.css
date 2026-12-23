@@ -1,7 +1,7 @@
 /* ---------- library: the cloakroom's ledger ----------
    Ink on Tyvek, tabular Archivo numerals, wristband slivers for the Targets a track wears.
    Phone: rows + sheets. Desktop (≥1000px): columns + a side detail. */
-.library { grid-row: 2; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
+.library { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
 .library.with-detail { grid-template-columns: minmax(0, 1fr) 400px; }
 .lib-main { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
 
@@ -84,7 +84,7 @@
 .cell-figs .state { font-size: 14px; font-weight: 600; }
 .state.none { color: var(--faint); }
 .rows-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 16px; color: var(--muted); }
-.rows-failed .btn, .viewport .empty .btn { min-height: 44px; }
+.rows-failed .btn { min-height: 44px; }
 .rows-skeleton { display: grid; padding-top: 4px; }
 .srow { display: flex; align-items: center; gap: 12px; margin: 0 8px; padding: 0 10px; }
 .srow .ph { width: 48px; height: 48px; flex: none; border-radius: 6px; }
@@ -114,6 +114,12 @@
   .sub { font-size: 14px; }
   .tagline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 14px; }
   .trow .state { font-size: 14px; font-weight: 600; }
+  /* Beside the detail there is no room for every column: the panel already shows these. */
+  @media (max-width: 1239px) {
+    .library.with-detail { grid-template-columns: minmax(0, 1fr) 360px; }
+    .with-detail :is(.thead, .trow) { grid-template-columns: minmax(0, 1fr) 64px 48px; }
+    .with-detail :is(.thead, .trow) > :nth-child(n + 4) { display: none; }
+  }
   .trow .state.analyzed { color: var(--muted); font-weight: 500; }  /* the normal case stays quiet; problems speak */
 }
 .lib-search kbd { flex: none; }

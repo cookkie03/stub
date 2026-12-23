@@ -333,9 +333,51 @@ dialog.sheet::backdrop { background: transparent; }
 @media (max-width: 420px) { .deck-bar { gap: 8px; } .deck-bar .stubs { padding-left: 2px; } .source select { padding: 0 34px 0 14px; } .source svg { right: 11px; } }
 @media (max-width: 360px) { .deck-bar { gap: 6px; } .deck-bar .stubs { padding-left: 2px; gap: 6px; } }
 
-/* Short screens: while the slip is up the artwork gives way, never the title of the card being decided. */
+/* Short screens: the artwork gives way, never the title of the card being decided or its other Targets. */
 @media (max-height: 700px) {
-  .keys { display: none; }
-  .deck:has(.slip) .card-art { min-height: 48px; }
+  .keys, .up-hint { display: none; }
+  .card-art { min-height: 56px; }
+  .listen { bottom: 4px; }
   .slip { margin-top: 8px; gap: 2px 8px; }
+}
+@media (max-height: 600px) {
+  .rail { margin: 4px 0 6px; }
+  .band { min-height: 52px; padding-block: 6px; }
+  .card-meta { padding-top: 10px; }
+  .card-meta .specs { margin-top: 4px; }
+  .alts { padding-block: 6px 10px; }
+  .tb { width: 52px; height: 52px; }
+  .tb.small { width: 46px; height: 46px; }
+  .tb.approve { width: 62px; height: 62px; }
+  .thumbs { padding-top: 8px; }
+}
+/* A phone on its side: artwork beside the text, buttons beside the card. The slip opens above the buttons, which stay put. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .deck { max-width: 860px; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; column-gap: 16px; }
+  .deck-bar { grid-column: 1 / -1; margin-bottom: 6px; }
+  .rail { display: none; }
+  .stack { grid-area: 2 / 1 / 4 / 2; }
+  .card { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 38%) minmax(0, 1fr); height: 100%; }
+  .card-art { grid-row: 1 / -1; aspect-ratio: auto; max-height: none; }
+  .band, .card-meta, .alts { grid-column: 2; }
+  .alts { align-self: end; }
+  .thumbs { grid-area: 3 / 2; gap: 10px; padding: 0 0 6px; }
+  .slip { grid-area: 2 / 2; align-self: end; width: 236px; margin: 0 0 8px; }
+  .slip-picks { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 740px) {
+  .card { grid-template-columns: 72px minmax(0, 1fr); }
+  .listen { right: 12px; }
+  .band { min-height: 44px; }
+  .card-meta { padding: 6px 12px 0; }
+  .card-meta .artist { margin-top: 0; }
+  .card-meta .specs { gap: 8px; margin-top: 2px; }
+  .alts { padding: 4px 12px 6px; }
+  .alt { min-height: 44px; }
+  .thumbs { gap: 5px; }
+  .tb, .tb.small { width: 44px; height: 44px; }
+  .tb.approve { width: 54px; height: 54px; }
+  .slip { width: 201px; }
+  .alt i { width: 8px; height: 22px; }
+  .alt-fit { display: none; }
 }
