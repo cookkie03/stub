@@ -65,7 +65,7 @@ Checked on 2026-12-22 against the official documentation.
 | Topic | Documented behaviour | Consequence |
 |---|---|---|
 | Endpoint | `DELETE /playlists/{id}/items`, body `items: [{uri}]`, up to 100 per request. `/tracks` was removed in February 2026 | Same call `apply.py` already uses |
-| One occurrence | The reference lists **only `uri`** in each item. The playlists guide still speaks of `positions`, and requires them for local files | Two official pages disagree. Stub does not rely on `positions` |
+| One occurrence | The reference lists **only `uri`** in each item. The playlists guide still speaks of `positions`, and requires them for local files | Two official pages disagree. In practice it removed nothing (see the trial below). Stub does not use `positions` |
 | Snapshot | Sent with a removal, the change is applied to that version and merged into the latest. Works up to 20 changes back, then the request fails | Always send the snapshot that was just read |
 | Positions and snapshots | Positions are read from the **latest** version even when a snapshot is sent | Removing by position could hit the wrong track if the playlist changed. Another reason to avoid it |
 | Adding | `POST /playlists/{id}/items` with `position`, up to 100. No field for the date added | A re-added copy gets today's date and the user as adder |
@@ -88,9 +88,22 @@ Reported by others, not in Spotify's documentation: Utilify's source calls remov
 work", and Spotify Dedup says apps cannot remove tracks past a playlist's first 10,000 positions. The largest playlist
 measured has about 6,100.
 
-**Not verified:** what `positions` really does today. Testing it needs writes to a real account, which this phase
-excludes. If it works, it would preserve the date added for the 25 identical repeats. It is an optional experiment on a
-throwaway playlist, only with the user's go-ahead, and the design does not depend on it.
+### Tried on Spotify
+
+On 2026-12-23, with the user's go-ahead, on a throwaway private playlist holding A, B, A, C, A. After each write the
+playlist was read at growing intervals, for one or two minutes.
+
+| Request | Items returned | `snapshot_id` returned |
+|---|---|---|
+| `DELETE` of A with `positions: [2]` | Accepted, but all five entries were still there after 120 s | Previous one at 35 s, new one at 60 s |
+| `DELETE` of A by URI | B, C from the first read, 0.3 s later | Previous one at 35 s, new one at 60 s |
+| `POST` of A with `position: 0` | A, B, C from the first read, 0.4 s later; A has a new date added | Previous one at 35 s, new one at 60 s |
+
+- **The items are current at once, the snapshot is not.** A matching `snapshot_id` does not prove that a stored list is
+  current, so a run always reads the items.
+- **`positions` removed nothing**, in this trial and in a shorter one before it. Both sent the `snapshot_id` Spotify
+  was reporting, which was probably an older one, so this does not prove that `positions` never works.
+- This is one small playlist on one day, not a documented guarantee.
 
 ### Two facts about Stub's own data
 
@@ -190,9 +203,9 @@ A run holds the existing `apply:{user}` lock, so it never overlaps a Deck apply,
 rewrite rows halfway through.
 
 1. **Freeze the plan.** `plan_hash` covers the choices, the scope and the stored snapshots. What runs is what was shown.
-2. **Read again.** For every playlist involved, including those that only keep a copy, ask for its snapshot. If it
-   matches the stored one, the stored contents are current. Otherwise read all its items, then the snapshot once more,
-   and repeat if it moved during the read.
+2. **Read again.** For every playlist involved, including those that only keep a copy, read all its items, with the
+   snapshot before and after, and repeat if it moved during the read. A snapshot that matches the stored one is not
+   enough: Spotify can report the previous one for up to a minute (section 3).
 3. **Check every item.**
 
    | Found | Result |
@@ -243,7 +256,7 @@ second. Choices show at once and save in the background.
 
 ## 10. Not done yet
 
-- **`positions` has not been tried on Spotify.** Until it is, keeping one of two identical copies resets its date added.
+- Keeping one of two identical copies resets its date added: removing by `positions` had no effect when tried (section 3).
 - A look-alike is only offered between tracks that are not already certain doubles of something else.
 - Local files are ignored without a mention, because the sync does not record them. When a playlist holds one, a copy
   put back may land a few places off, since the stored position skips local files.
