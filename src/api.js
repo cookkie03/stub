@@ -21,9 +21,10 @@ const KEPT = [/^\/api\/(session|overview|playlists|targets|preferences|vocabular
 
 /**
  * `live`: only what the server says now will do, as before writing to Spotify. A kept answer carries `saved_at`.
- * @param {string} path
+ * @template {string} Path
+ * @param {Path} path
  * @param {RequestOptions & { live?: boolean }} [options]
- * @returns {Promise<any>}
+ * @returns {Promise<import('./answers').AnswerOf<Path>>}
  */
 export function api(path, { live, ...options } = {}) {
   return !live && !options.method && KEPT.some(k => k.test(path)) ? kept(path, options) : request(path, options)

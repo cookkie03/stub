@@ -18,6 +18,7 @@ const day = iso => {
 }
 
 // `show`: the figure a row prints while the list is in this order, for orders whose value has no place of its own.
+/** @type {Record<string, { label: string, head?: string, dir?: 'asc' | 'desc', unit?: string, show?: (t: import('./answers').TrackRow) => any }>} */
 export const SORTS = {
   title: { label: 'Title' },
   artists: { label: 'Artist' },

@@ -37,6 +37,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: pip install -r backend/requirements-dev.txt
+      - name: The types generated from the API are current
+        run: npm run types && git diff --exit-code src/api-types.d.ts
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Keep the Playwright traces of a failed run
