@@ -293,7 +293,7 @@ test('settings subtabs: every category is visible on open, one panel at a time, 
   await page.goto('/__e2e/login')
   await page.goto('/#settings')
   const tabs = page.getByRole('tablist', { name: 'Settings sections' })
-  for (const name of ['Playlists', 'Tags', 'Jobs', 'Account']) {
+  for (const name of ['Playlists', 'Tags', 'Feedback', 'Jobs', 'Account']) {
     const t = tabs.getByRole('tab', { name })
     await expect(t).toBeVisible()
     await expect(t).toBeInViewport({ ratio: 1 })  // no scrolling needed to discover it

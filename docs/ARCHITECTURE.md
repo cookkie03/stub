@@ -132,6 +132,7 @@ The system makes every playlist's role explicit:
   - Each has a semantic profile and a taxonomy of expected tags (with weights and confidence thresholds).
   - `GET /api/targets/{id}/profile` gives its spread: indicators as percentiles, tag and artist shares, decades (D050).
   - A track is judged against each Target on its own: `affinity` orders, `confidence` is shown, `probability` admits (D051). `GET /api/tracks/{id}/matches` explains all three.
+  - Feedback (D052, `docs/FEEDBACK.md`) is an append-only log. What is said of a pair is followed as it is; `POST /api/tracks/{id}/matches/what-if` shows the effect without saving.
 - **INTAKE playlists ("to reorganize / temporary / to discard")**:
   - Ingestion playlists: *Liked Songs*, *Release Radar*, *Discover Weekly*, playlists saved from other people, or "Inbox" folders.
   - Tracks in these playlists are candidates for sorting into Target playlists.

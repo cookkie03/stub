@@ -348,3 +348,20 @@ score (D049).
 **Consequence**: hit@1 per Target goes from 0.568 to 0.630, MRR from 0.698 to 0.745. The numbers on proposals change meaning:
 alternatives can score as high as the first choice, and nothing reads above 83. Pending proposals are recomputed at the next regeneration.
 Supersedes the scoring of D023 and the calibration of D033.
+
+## D052 — Feedback is a separate, append-only record, and a judgement on a pair is followed, not weighed
+
+**Context**: only Deck decisions existed. They cannot say "I like it, but not here", "wrong tag" or "not sure" (#17).
+**Decision** (design and case matrix in `docs/FEEDBACK.md`, measures in `docs/eval/feedback-2026-12-23.md`):
+- Seven kinds with three scopes: the track (`liking`, `familiarity`), one of its tags (`tag`, `quality`) and the track in one Target (`fit`,
+  `reason`). A `note` goes with the track or the pair. Nothing is inferred from a skip, a rejection or silence.
+- `feedback_events` only grows. The current state is the last event of each subject; withdrawing one returns it to *not rated*.
+  Statements hold for the recording (ISRC), so the album and single versions share them and a remix does not.
+- "It fits" puts the Target first at 100 and counts the track as a member of its profile. "It does not" puts it last at 0 and keeps
+  the track out of the profile. "Not sure" takes one logit away. A wrong tag stops counting, a right one counts in full.
+- Taste never changes the fit. `preference` and `variety` are separate outputs of `/matches`, for features that want them.
+- Reasons, qualities and notes are collected and shown but do not rank: no data yet says how much they should weigh.
+- Proposals pick feedback up at the next sync, not at every tap. A switch in Settings ranks without it and deletes nothing.
+**Not done**: letting refused tracks count against others that sound like them. In the simulation it added at most 0.005 to hit@1 on the
+real library, for two more constants set by hand.
+**Consequence**: a single answer changes its own pair for sure and other tracks hardly ever. Migration `016`.

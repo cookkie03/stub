@@ -7,16 +7,18 @@ so the simulated "no" is harsher than a person's. Nothing here is stored as feed
 
     python -m backend.scripts.eval_feedback --synthetic
     python -m backend.scripts.eval_feedback --db /path/to/a/copy.db
+    python -m backend.scripts.eval_feedback --db /path/to/a/copy.db --real      # agreement with what the user really said
 """
 from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 from collections import defaultdict
 
 import numpy as np
 
-from backend.app.feedback import Given
+from backend.app.feedback import Given, current
 from backend.app.matching import Engine, build_profile
 from backend.scripts.eval_matching import HARD, real_engine, synthetic_engine
 
@@ -92,15 +94,38 @@ def simulate(engine: Engine, hidden: int, seed: int = 0, wrong: float = 0.15) ->
     return out
 
 
+def agreement(engine: Engine, fits: dict[tuple[str, int], str]) -> dict:
+    """How the ranking without feedback judged the pairs the user has judged. Only totals: meaningless below some dozens."""
+    ids = {t.recording: t.id for t in engine.tracks.values()}
+    seen: dict[str, list] = {"yes": [], "unsure": [], "no": []}
+    for (recording, target), value in fits.items():
+        for place, r in enumerate(engine.rank(ids[recording]) if recording in ids else [], 1):
+            if r.playlist_id == target:
+                seen[value].append((place, r.confidence))
+    pairs = [(y[1] > n[1]) + 0.5 * (y[1] == n[1]) for y in seen["yes"] for n in seen["no"]]
+    return {"answers": {k: {"n": len(v), "median_place": float(np.median([p for p, _ in v])) if v else None,
+                            "mean_confidence": round(float(np.mean([c for _, c in v])), 1) if v else None} for k, v in seen.items()},
+            "yes_scored_above_no": round(float(np.mean(pairs)), 3) if pairs else None}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--db", help="a COPY of the database")
     parser.add_argument("--user")
     parser.add_argument("--synthetic", action="store_true")
+    parser.add_argument("--real", action="store_true", help="use the stored feedback instead of simulating it")
     parser.add_argument("--hidden", type=int, default=1200)
     parser.add_argument("--seeds", type=int, default=3)
     args = parser.parse_args()
     engine = real_engine(args.db, args.user) if args.db else synthetic_engine(HARD)
+    if args.real:
+        if not args.db:
+            parser.error("--real needs --db")
+        db = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
+        db.row_factory = sqlite3.Row
+        user = args.user or db.execute("SELECT spotify_id FROM spotify_users LIMIT 1").fetchone()[0]
+        print(json.dumps(agreement(engine, current(db, user).fits), indent=1))
+        return
     runs = [simulate(engine, args.hidden, seed) for seed in range(args.seeds)]
     mean = {name: {k: round(float(np.mean([r["arms"][name][k] for r in runs])), 3) for k in runs[0]["arms"][name]} for name in runs[0]["arms"]}
     print(json.dumps({**{k: round(float(np.mean([r[k] for r in runs]))) for k in ("judged_tracks", "test_tracks", "yes", "no")},

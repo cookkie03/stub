@@ -27,6 +27,7 @@ Spotify Curator is a personal assistant for the ongoing organization of a Spotif
 ### 4. Audio and Classification (Pipeline 2)
 - **Zero-Storage Audio Pipeline**: ephemeral streaming audio processing: `yt-dlp` streams the audio straight into memory (stdout piped to an in-RAM decoder); features are extracted and the audio buffer is freed without writing files to disk.
 - **Acoustic Features**: deterministic attributes extracted with Essentia (BPM, Camelot key, scale, LUFS loudness, danceability, energy, acousticness, valence).
+- **Feedback**: what the user says about a track, one of its tags, or how it fits one Target (D052). Taste ("I like it") and fit ("it belongs here") are separate, and *not rated* is not neutral. Different from a **decision**, which is about one proposal in the Deck.
 - **Zero-Shot Audio Tagging**: semantic classification enabled by multimodal models (CLAP) that map text and audio into the same embedding space, so free-text tags can be assigned by *cosine similarity*.
 - **Vector Embedding**: a dense numeric vector (512 or 768 dimensions) produced by CLAP or MERT that represents a track's timbral and harmonic identity, for similarity search and clustering.
 - **PENN Pitch / Voicing**: high-rate neural measurement of the fundamental pitch ($f_0$) to quantify the vocal component and the melody.
