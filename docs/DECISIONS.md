@@ -207,6 +207,9 @@ without a snippet is gone (changes D038).
 
 ## D042 — One card per track; move or copy at three levels
 
+> **Changed by D053**: a card is one track, Inbox and Target, and a decision no longer spreads to the track's other
+> proposals. The three levels of move or copy still hold; the narrowest one is now the card's.
+
 **Context**: a track waiting in two Inboxes showed up twice on the deck, and the user wants to choose move or copy
 both as a setting and for a single track.
 **Decision**: the deck lists one card per track; the card names its Inboxes and a decision applies to every open
@@ -295,3 +298,29 @@ mobile sheets scroll independently of the track list. The filter heading takes f
 **Measured** on a synthetic library of 20,000 tracks and 140,000 tags: 150–230 ms for a page in any order, deep pages
 included, about 500 ms with 500 artists chosen, 110–310 ms per facet. An extra tag index saved roughly 100 ms on the tag facets
 only, so there is no migration.
+
+## D053 — A proposal is one track, one source and one Target, decided on its own (changes D042)
+
+**Context**: a track got a single proposal per Inbox and D042 spread one decision over all of them. A song that belongs
+in two Targets could not be approved for both, and a rejection in one Inbox silently settled the others (#22).
+**Decision**:
+- `proposals` is unique per (user, track, source, Target). The engine's ranking is unchanged: its first N Targets each
+  become a card, `choice` holding the place (1 to N). N is `choices_per_track` in Settings > Deck, 3 by default, 1 to 5.
+  Admission thresholds and calibrated per-pair figures are left to #4 and #17, which can replace "first N" in
+  `proposals._choices` without touching the rest.
+- A decision touches its own card only. One gesture names two: sending a card to another Target approves that pair and
+  closes the card as `replaced`; undo restores both.
+- The deck shows every track's first choice before any second one. A later choice says so on its band and names the
+  Targets the track is already approved for. The figure shown is the card's own share of the ranking, never copied from
+  the first choice: second and third choices are often a few percent even when their raw match is nearly as good.
+- Changing N, or regenerating, only adds and removes undecided cards. A decided pair keeps its place among the N.
+- A track in a Target is settled there. Its other choices from the same Inbox stay open until it leaves that Inbox.
+- Two cards may disagree on moving or copying out of the same Inbox. An explicit copy wins, then an explicit move, then
+  the Inbox's switch. The apply adds to every Target first and removes from the source last, once, and only if the
+  additions landed. A removal that fails is kept (`removal='queued'`) and finished by the next apply.
+- The apply preview says how many undecided choices close because their track leaves its Inbox.
+**Migration 011** rebuilds `proposals` and `decisions` keeping ids, statuses and dates. An old decision, which had no
+source, is attached to the proposals it matches; with no match it keeps a NULL source and holds for every Inbox.
+
+**Measured** on a synthetic library of 10,700 waiting tracks, 26 Targets and 32,100 cards: 0.1 s to open or shuffle the
+deck, 6 ms per decision, 15 to 17 s to regenerate in the background, nearly all of it spent ranking each track once.
