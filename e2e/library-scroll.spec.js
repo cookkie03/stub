@@ -22,9 +22,14 @@ for (const width of [1024, 390]) {
 
     await page.getByRole('button', { name: 'Filters (F)' }).click()
     const filters = page.getByRole('dialog', { name: 'Filters' })
-    await expect(filters.getByRole('heading', { name: 'Filters' })).toBeFocused()
-    await filters.getByRole('textbox', { name: 'Tag', exact: true }).pressSequentially('house', { delay: 50 })
-    await expect(filters.getByRole('textbox', { name: 'Tag', exact: true })).toHaveValue('house')
+    await expect(filters.getByRole('heading', { name: 'Sort and filter' })).toBeFocused()
+    // Typing keeps the focus and every letter while the results refresh underneath.
+    await filters.getByRole('button', { name: /^Artist/ }).click()
+    const find = filters.getByRole('searchbox', { name: 'Find in artists' })
+    await find.pressSequentially('olafur', { delay: 50 })
+    await expect(find).toHaveValue('olafur')
+    await expect(find).toBeFocused()
+    await filters.getByRole('button', { name: /^Ólafur Arnalds/ }).click()
     await expect.poll(scrollTop).toBe(0)
     await filters.getByRole('button', { name: 'Clear all' }).click()
     await filters.getByRole('button', { name: /^Show/ }).click()

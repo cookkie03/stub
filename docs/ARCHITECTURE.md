@@ -143,7 +143,7 @@ Tags on tracks and playlists are organized into orthogonal categories:
 4. **Context & feel**: `peak-time-festival`, `sunset-session`, `night-drive`, `deep-focus`, `afterhours`.
 
 ### User Interface (React SPA)
-- **DB browser view (Library)**: a table/grid of every synced track, with instant filters by tag, BPM range, key and classification status.
+- **DB browser view (Library)**: a table/grid of every synced track, sorted and filtered on the server (D048): a main and a secondary order, combinable multi-choice filters, and `GET /api/library/facets/{facet}` for the options that exist and their counts.
 - **Curation deck** (mobile-first; it replaced the three-column curation board, see `PRODUCT.md` and `DESIGN.md`):
   - One proposal at a time as a card: cover art, the suggested Target with its fit, two alternative Targets.
   - Gestures: right approves into the suggested Target, left rejects, up opens every Target ranked by fit, down postpones to the end of the deck; undo is always available.

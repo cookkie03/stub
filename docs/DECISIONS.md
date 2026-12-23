@@ -275,3 +275,23 @@ and a sync remounted the Library. The regression specs scroll into the catalog, 
 the filter and sync from the scrolled list. Changing search, filters or ordering scrolls to the top once per query.
 Pagination and sync keep the list visible, and requests from previous queries are cancelled. Desktop detail and
 mobile sheets scroll independently of the track list. The filter heading takes focus once when the sheet opens.
+
+## D048 — The Library sorts and filters on the server, with options drawn from the library
+
+**Context**: the Library had single-value filters typed by hand, one order at a time, and forgot them on leaving (#6).
+**Decision**: `backend/app/track_query.py` is the one reading of the criteria, shared by `GET /api/tracks` and
+`GET /api/library/facets/{facet}`.
+- Values of one filter are alternatives; different filters narrow each other. Genre, mood and other tags are three
+  filters, so "house or techno, and dark" can be asked. Lists are repeated parameters: names contain commas.
+- A facet lists only values the library holds, counted under every *other* active filter. An option with no track is
+  disabled unless it is chosen. `126bpm` tags are left out because tempo has its own range.
+- A track has one curation state even with proposals from several Inboxes: the most open one (pending, approved,
+  rejected, applied, skipped), or none.
+- Two orders (`sort`, `then`), empty values last both ways, then title and id, so pages never overlap. Keys follow the
+  Camelot wheel. The analysis does not produce an "energy" value, so none is offered: loudness, dynamic range and
+  danceability are what it measures.
+- Order and filters persist in the browser; the search text lasts as long as the tab.
+
+**Measured** on a synthetic library of 20,000 tracks and 140,000 tags: 150–230 ms for a page in any order, deep pages
+included, about 500 ms with 500 artists chosen, 110–310 ms per facet. An extra tag index saved roughly 100 ms on the tag facets
+only, so there is no migration.
