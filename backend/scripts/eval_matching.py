@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from backend.app import matching  # noqa: E402
+from backend.app.feedback import Given  # noqa: E402
 from backend.app.matching import (  # noqa: E402
     Engine,
     TrackData,
@@ -112,7 +113,7 @@ def real_engine(db_path: str, user: str | None) -> Engine:
     db = sqlite3.connect(db_path)
     db.row_factory = sqlite3.Row
     uid = user or db.execute("SELECT spotify_id FROM spotify_users ORDER BY updated_at DESC LIMIT 1").fetchone()[0]
-    return Engine.load(db, uid)
+    return Engine.load(db, uid, given=Given())  # playlists as they are, not what was said about them
 
 
 def ablation(engine: Engine, sample: int | None = None) -> dict[str, dict]:
