@@ -42,6 +42,7 @@ test('desktop: no sideways scrolling or blocks cut off on any page, with very lo
       ['library detail', async () => { await page.locator('.trow').first().click(); await page.locator('.detail').waitFor() }],
       ['library filters', async () => { await page.goto('/#library'); await page.reload(); await page.locator('.trow').first().waitFor(); await page.keyboard.press('f'); await page.getByRole('dialog', { name: 'Filters' }).waitFor() }],
       ['doubles', async () => { await page.goto('/#doubles'); await page.reload(); await page.locator('.doubles .lede, .doubles .none').first().waitFor() }],
+      ['sets', async () => { await page.goto('/#sets'); await page.reload(); await page.locator('.sets .shapes').waitFor() }],
       ...['Playlists', 'Tags', 'Jobs', 'Account'].map(t => [`settings ${t}`, async () => { await page.goto('/#settings'); await page.reload(); await page.getByRole('tab', { name: t }).click() }]),
     ]
     for (const [label, open] of views) {

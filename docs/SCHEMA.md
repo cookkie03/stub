@@ -51,6 +51,16 @@ oauth_pending (PKCE in progress)   tag_vocabulary (CLAP prompts)   job_locks
 | `sync_conflicts_log` | Apply audit: ALREADY_IN_TARGET, REMOVED_FROM_SOURCE, SNAPSHOT_CHANGED, NOT_OWNED, REMOTE_ERROR | `resolution` SKIPPED/APPLIED/RETRY, `detail` JSON | `apply.apply_approved` |
 | `job_locks` | Cross-process locks with expiry | PK `name` | scheduler |
 
+## Sets (v18, D058)
+
+| Table | Contents |
+|---|---|
+| `sets` | One row per set: name, description, `status` draft/creating/paused/created, the playlist it became, `revision` against edits from two windows |
+| `set_versions` | Number, brief as JSON, seed, engine version. A new one per rebuild, and per edit of an older or already created version |
+| `set_items` | Position, track, pinned, `how` (chosen/swapped/added), and a copy of title and artist, so a set stays readable without its tracks |
+| `set_runs` | The audit log of each creation: the frozen plan, items done, tracks Spotify refused, note, times |
+| `set_join_ratings` | Two tracks, whether the join worked, and its cost parts at that moment |
+
 ## Doubles (v15, D057)
 
 | Table | Contents |

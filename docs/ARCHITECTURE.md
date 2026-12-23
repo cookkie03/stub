@@ -151,6 +151,7 @@ Numbers are indicators, not tags, and artists and dates are metadata (D050). Tag
 ### User Interface (React SPA)
 - **DB browser view (Library)**: a table/grid of every synced track, sorted and filtered on the server (D048): a main and a secondary order, combinable multi-choice filters, and `GET /api/library/facets/{facet}` for the options that exist and their counts.
 - **Doubles**: tracks that sit in more than one playlist or twice in one (D057, `docs/DOUBLES.md`). `doubles.py` finds and plans from the local database; `doubles_apply.py` is the only part that writes to Spotify.
+- **Sets**: playlists built from the analyzed library in a searched order (D058, `docs/SETS.md`). `sets_engine.py` chooses and orders with numpy only, `sets.py` holds versions and edits, `sets_text.py` reads the free sentence in the background, and `sets_create.py` is the only part that writes to Spotify.
 - **Curation deck** (mobile-first; it replaced the three-column curation board, see `PRODUCT.md` and `DESIGN.md`):
   - One proposal (track, Intake, Target) at a time as a card: cover art, the suggested Target with its fit, two alternative Targets. A track has up to N cards, first choices first (D053).
   - Gestures: right approves into the suggested Target, left rejects, up opens every Target ranked by fit, down postpones to the end of the deck; undo is always available.

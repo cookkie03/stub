@@ -20,6 +20,7 @@ from .api import (
     library_facets,
     matches,
     proposals,
+    sets,
     snippet,
 )
 from .config import Settings, load_settings
@@ -49,7 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.allowed_hosts:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
     install_error_handlers(app)
-    for module in (health, auth_routes, library, library_facets, proposals, matches, feedback, classification, audio_source, snippet, doubles):
+    for module in (health, auth_routes, library, library_facets, proposals, matches, feedback, classification, audio_source, snippet, doubles, sets):
         app.include_router(module.router)
     agents = mcp_server.install(app, settings.data_dir)
     if settings.static_dir.exists():

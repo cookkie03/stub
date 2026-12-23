@@ -22,6 +22,11 @@ Spotify Curator is a personal assistant for the ongoing organization of a Spotif
 - **Review**: a proposal about a track already in a Target: move it to one that fits better, or keep it.
 - **Applied Proposal**: an approved proposal that has actually been written to Spotify through the API.
 
+- **Set**: a playlist Stub builds from the analyzed library in a deliberate order (D058). It lives in Stub until the user creates it on Spotify. _Avoid_: mix (Spotify's own feature), generated playlist.
+- **Brief**: what a set is asked to be: Targets, tags, a sentence, shape, joins, length and limits.
+- **Join**: the passage from one track of a set to the next. It is *rough* when tempo, key, sound, intensity or genre are too far apart. _Avoid_: transition (what Spotify plays).
+- **Pin**: a track of a set the user fixed in its place. Rebuilding never moves it.
+
 ### 3. Sync and Reconciliation (Pipeline 1)
 - **Snapshot ID**: an opaque, sequential identifier Spotify provides that pins the immutable state of a given remote playlist.
 - **Bidirectional Sync**: the process that aligns changes made on Spotify with changes made in the local DB.
