@@ -164,9 +164,9 @@ def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request) -> d
     try:
         with db_of(request).session() as db:
             decided = decisions.decide(db, uid, proposal_id, body.status, body.target_playlist_id, keep, body.origin, body.revision)
-            touched = {proposal_id, decided}
-            revisions = {r["id"]: r["revision"] for r in db.execute(
-                f"SELECT id, revision FROM proposals WHERE id IN ({','.join('?' * len(touched))})", tuple(touched))}
+            revisions = {r["id"]: r["revision"] for r in db.execute(  # one gesture can move several of the track's cards
+                """SELECT w.id, w.revision FROM proposals q JOIN proposals w ON w.spotify_user_id=q.spotify_user_id
+                   AND w.track_id=q.track_id AND w.source_playlist_id=q.source_playlist_id WHERE q.id=?""", (decided,))}
     except decisions.DecisionError as error:
         raise HTTPException(error.status, error.detail) from error
     return {"ok": True, "proposal_id": decided, "revisions": revisions}

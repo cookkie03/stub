@@ -1,15 +1,17 @@
 import { useMotionValue } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt } from '../api.js'
-import { IconCheck, IconChevron, IconLater, IconRewind, IconShuffle, IconUp, IconX } from '../icons.jsx'
+import { IconCheck, IconChevron, IconHistory, IconLater, IconRewind, IconShuffle, IconUp, IconX } from '../icons.jsx'
 import { hueMap, NO_HUE } from './hues.js'
 import { PlaylistCover } from '../PlaylistCover.jsx'
+import History from './History.jsx'
 import Sheet from './Sheet.jsx'
 import { FromInbox, LeavingCard, NextCard, SwipeCard } from './SwipeCard.jsx'
 import { useSnippet } from './useSnippet.js'
 
 // The Deck: one proposal on top, decided with a gesture.
-// right approve · left reject · up pick a Target · down later. Keys: ← → ↑ ↓, Enter, X, 1–9, U, A, Space, I.
+// right approve · left reject · up pick a Target · down later. Keys: ← → ↑ ↓, Enter, X, 1–9, U, A, H, Space, I.
+// A decision reopened from the history is the same card on top of the same queue, which waits untouched (D054).
 
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th']
@@ -27,7 +29,8 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   const [history, setHistory] = useState([])
   const [groups, setGroups] = useState({})       // target id -> approved, not yet applied
   const [unfinished, setUnfinished] = useState(0) // removals a past apply could not complete
-  const [sheet, setSheet] = useState(null)       // 'targets' | 'details' | 'counter'
+  const [sheet, setSheet] = useState(null)       // 'targets' | 'details' | 'counter' | 'history'
+  const [review, setReview] = useState(null)     // a decided card reopened from the history
   const [leaving, setLeaving] = useState([])
   const [enterFrom, setEnterFrom] = useState(null)
   const [upLearned, setUpLearned] = useState(() => Number(localStorage.getItem('deck.upSwipes') || 0) >= 3)
@@ -42,6 +45,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     setGroups(Object.fromEntries((pv.groups || []).map(g => [g.target_id, g.approvals])))
     setUnfinished(pv.unfinished_removals || 0)
   }, [])
+  const refresh = useRef(null)
   const order = useRef('deck')          // 'deck' | 'shuffle': what the queue is refilled with
   const gone = useRef(new Set())        // cards decided here: an answer already on its way must not bring them back
   const queue = useCallback(extra => {
@@ -53,9 +57,11 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     order.current = 'deck'
     const data = await queue({ sort: 'deck' })
     gone.current.clear()
+    revisions.current = {}
     setItems(data.proposals)
     setTotal(data.total)
   }, [queue])
+  refresh.current = () => Promise.all([loadMeta(), loadQueue()]).catch(err => notify(err.message, 'error'))
   useEffect(() => { loadMeta().catch(err => notify(err.message, 'error')) }, [loadMeta, notify])
   useEffect(() => { loadQueue().catch(err => notify(err.message, 'error')) }, [loadQueue, notify])
 
@@ -64,8 +70,8 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   const intakes = useMemo(() => (playlists || []).filter(p => p.role === 'intake'), [playlists])
   const keyed = useMemo(() => [...targets].sort((a, b) => a.id - b.id), [targets]) // 1–9 follow the wheel
   const approved = Object.values(groups).reduce((n, v) => n + v, 0)
-  const current = items?.[0] || null
-  const next = items?.[1] || null
+  const current = review || items?.[0] || null
+  const next = (review ? items?.[0] : items?.[1]) || null
 
   const bandFor = useCallback(item => {
     const t = byId[item?.target_playlist_id]
@@ -92,10 +98,18 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
 
   // Optimistic writes, sent in order. A refused write puts the card back where it was.
   const writes = useRef(Promise.resolve())
-  const send = useCallback((id, body, onFail) => {
+  const revisions = useRef({})  // what the server last said of each card: a write from an older view is refused
+  const send = useCallback((item, body, onFail) => {
     writes.current = writes.current
-      .then(() => api(`/api/proposals/${id}`, { method: 'PATCH', body }))
-      .catch(err => { onFail(); notify(err.message, 'error') })
+      .then(() => api(`/api/proposals/${item.id}`, { method: 'PATCH', body: { ...body, revision: revisions.current[item.id] ?? item.revision } }))
+      .then(r => { Object.assign(revisions.current, r.revisions) })
+      .catch(err => {
+        onFail()
+        notify(err.message, 'error')
+        if (err.status !== 409) return
+        setHistory([])  // decided on another screen: what is shown here is out of date
+        return refresh.current()
+      })
     return writes.current
   }, [notify])
 
@@ -117,8 +131,12 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   const toggleKeep = useCallback(() => {
     if (!current?.source?.editable) return
     const before = current, keep = current.source.moves
-    setItems(list => list.map(p => p.id !== before.id ? p : { ...p, keep_in_source: keep, source: { ...p.source, keep_in_source: keep, moves: !keep } }))
-    send(before.id, { keep_in_source: keep }, () => setItems(list => list.map(p => p.id === before.id ? before : p)))
+    const show = card => {
+      setItems(list => list.map(p => p.id === before.id ? card : p))
+      setReview(r => r?.id === before.id ? card : r)
+    }
+    show({ ...before, keep_in_source: keep, source: { ...before.source, keep_in_source: keep, moves: !keep } })
+    send(before, { keep_in_source: keep }, () => show(before))
   }, [current, send])
 
   const fly = useCallback((item, dir, velocity, band) => {
@@ -130,14 +148,21 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
 
   // What a decision does to the queue on screen, and how to take it back. Only the decided card leaves: the same track's
   // other choices stay. Picking another Target also settles that Target's own card, if it was waiting.
+  const count = useCallback((e, sign) => setGroups(g => {
+    const out = { ...g }
+    const add = (id, n) => { out[id] = Math.max(0, (out[id] || 0) + n * sign) }
+    if (e.prev === 'approved') add(e.item.target_playlist_id, -1)
+    if (e.status === 'approved') add(e.target, 1)
+    return out
+  }), [])
   const settle = useCallback(e => {
     gone.current.add(e.item.id)
     if (e.other) gone.current.add(e.other.id)
     setItems(list => list.filter(p => p.id !== e.item.id && p.id !== e.other?.id).map(p => !samePlace(p, e.item) ? p
       : { ...p, siblings: p.siblings.map(s => ({ ...s, status: e.after[s.target_playlist_id] || s.status })) }))
     setTotal(n => Math.max(0, n - e.cards))
-    if (e.status === 'approved') setGroups(g => ({ ...g, [e.target]: (g[e.target] || 0) + 1 }))
-  }, [])
+    count(e, 1)
+  }, [count])
   const restore = useCallback(e => {
     gone.current.delete(e.item.id)
     if (e.other) gone.current.delete(e.other.id)
@@ -145,11 +170,11 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       const back = list.filter(p => p.id !== e.item.id).map(p => !samePlace(p, e.item) ? p
         : { ...p, siblings: p.siblings.map(s => ({ ...s, status: e.before[s.target_playlist_id] || s.status })) })
       if (e.other) back.splice(Math.min(e.otherAt, back.length), 0, e.other)
-      return [e.item, ...back]
+      return e.prev === 'pending' ? [e.item, ...back] : back
     })
     setTotal(n => n + e.cards)
-    if (e.status === 'approved') setGroups(g => ({ ...g, [e.target]: Math.max(0, (g[e.target] || 1) - 1) }))
-  }, [])
+    count(e, -1)
+  }, [count])
 
   const decide = useCallback((status, targetId, velocity) => {
     if (!current) return
@@ -160,8 +185,9 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     if (redirected && taken[target]) { notify(`${taken[target]}: ${byId[target].name}`); return }
     const isOther = p => redirected && samePlace(p, item) && p.target_playlist_id === target
     const was = redirected ? item.siblings?.find(s => s.target_playlist_id === target)?.status : null
-    const entry = { kind: 'decision', item, status, target, dir: status === 'approved' ? 'right' : 'left', cards: was === 'pending' ? 2 : 1,
-      before: { [item.target_playlist_id]: 'pending', ...(was ? { [target]: was } : {}) },
+    const entry = { kind: 'decision', item, status, target, dir: status === 'approved' ? 'right' : 'left',
+      prev: item.status, cards: (item.status === 'pending' ? 1 : 0) + (was === 'pending' ? 1 : 0),
+      before: { [item.target_playlist_id]: item.status, ...(was ? { [target]: was } : {}) },
       after: { [item.target_playlist_id]: redirected ? 'replaced' : status, ...(redirected ? { [target]: status } : {}) },
       other: items.find(isOther), otherAt: Math.max(0, items.findIndex(isOther) - 1) }
     navigator.vibrate?.(status === 'approved' ? 10 : 6)  // a tick on Android; iOS has no web haptics
@@ -169,24 +195,49 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     setHistory(h => [...h.slice(-49), entry])
     setEnterFrom(null)
     settle(entry)
-    send(item.id, redirected ? { status, target_playlist_id: target } : { status }, () => {
+    setReview(null)
+    const origin = review ? 'history' : 'deck'
+    send(item, redirected ? { status, origin, target_playlist_id: target } : { status, origin }, () => {
       setHistory(h => h.filter(e => e !== entry))
       restore(entry)
     })
-  }, [current, items, taken, fly, hues, byId, fitFor, bandFor, send, settle, restore, notify])
+  }, [current, review, items, taken, fly, hues, byId, fitFor, bandFor, send, settle, restore, notify])
+
+  // Review: open a decided card over the queue, change it with the Deck's own gestures, or put it back undecided.
+  const openReview = useCallback(async d => {
+    try {
+      const { proposal } = await api(`/api/proposals/${d.proposal_id}`)
+      if (proposal.locked) { notify('Spotify already has this one', 'error'); return }
+      setEnterFrom(null)
+      if (proposal.status === 'pending') {  // undecided already: it simply comes to the top of the deck
+        setItems(list => [proposal, ...list.filter(p => p.id !== proposal.id)])
+        return
+      }
+      setReview(proposal)
+    } catch (err) { notify(err.message, 'error') }
+  }, [notify])
+  const putBack = useCallback(() => {
+    const item = review
+    if (!item) return
+    setReview(null)
+    setHistory([])  // the queue is read again, so older undo steps no longer describe it
+    send(item, { status: 'pending', origin: 'history' }, () => {}).then(() => refresh.current())
+    notify(`Back in the deck · ${item.title}`)
+  }, [review, send, notify])
 
   const later = useCallback(velocity => {
+    if (review) { setReview(null); return }  // nothing changes: the queue is where it was
     if (!current || items.length < 2) { notify('This is the last card in the deck'); return }
     const item = current
     fly(item, 'down', velocity, bandFor(item))
     setHistory(h => [...h.slice(-49), { kind: 'later', item, dir: 'down' }])
     setItems(list => [...list.slice(1), item])
     setEnterFrom(null)
-  }, [current, items, fly, bandFor, notify])
+  }, [current, review, items, fly, bandFor, notify])
 
   const undo = useCallback(() => {
     const last = history[history.length - 1]
-    if (!last) return
+    if (!last || review) return
     setHistory(h => h.slice(0, -1))
     setEnterFrom(last.dir)
     if (last.kind === 'later') {
@@ -195,11 +246,11 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     }
     restore(last)
     notify(`Undone · ${last.item.title}`)
-    send(last.item.id, { status: 'pending' }, () => {
+    send(last.item, { status: last.prev, origin: 'undo' }, () => {
       settle(last)
       setHistory(h => [...h, last])
     })
-  }, [history, notify, send, settle, restore])
+  }, [history, review, notify, send, settle, restore])
 
   const onCommit = useCallback((dir, velocity) => {
     if (dir === 'right') decide('approved', undefined, velocity)
@@ -220,7 +271,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
   // every other candidate, so a new pass does not replay them; decisions already made are not pending, so never return.
   const [shuffling, setShuffling] = useState(false)
   const shuffle = useCallback(async () => {
-    if (shuffling || !items) return
+    if (shuffling || !items || review) return
     setShuffling(true)
     try {
       await writes.current  // decisions still on their way to the server would otherwise come back as pending
@@ -234,9 +285,11 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       setEnterFrom(null)
       notify(fresh ? `Shuffled: ${fresh} other ${fresh === 1 ? 'card comes' : 'cards come'} first` : 'Nothing else to show: same cards, new order')
     } catch (err) { notify(err.message, 'error') } finally { setShuffling(false) }
-  }, [shuffling, items, queue, notify])
+  }, [shuffling, items, review, queue, notify])
 
   const openCounter = useCallback(() => { writes.current.then(() => setSheet('counter')) }, [])
+
+  const openHistory = useCallback(() => { writes.current.then(() => setSheet('history')) }, [])
 
   useEffect(() => {
     if (sheet) return undefined
@@ -250,6 +303,8 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
       else if (k === 'ArrowUp') { if (current) hit(() => setSheet('targets')) }
       else if (k === 'ArrowDown') { if (current) hit(() => later()) }
       else if (k === 'u' || k === 'U') hit(undo)
+      else if (k === 'Escape' && review) hit(() => setReview(null))
+      else if ((k === 'h' || k === 'H') && !review) hit(openHistory)
       else if (k === 's' || k === 'S') hit(shuffle)
       else if ((k === 'a' || k === 'A') && (approved || unfinished)) hit(openCounter)
       else if (k === ' ') { if (current) hit(onListen) }
@@ -258,22 +313,26 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheet, keyed, current, decide, later, undo, shuffle, approved, unfinished, openCounter, onListen, toggleKeep])
+  }, [sheet, keyed, current, decide, later, undo, shuffle, approved, unfinished, openCounter, openHistory, review, onListen, toggleKeep])
 
   const finishApply = useCallback(summary => {
     setGroups({})
     setHistory([])
     // The apply may have closed other cards: tracks that left their Inbox have nothing left to decide there.
-    Promise.all([loadMeta(), loadQueue()]).catch(err => notify(err.message, 'error'))
+    refresh.current()
     notify(`Applied ${summary.applied} proposals${summary.conflicts ? ` · ${summary.conflicts} conflicts` : ''}`, summary.conflicts ? 'error' : 'info')
-  }, [notify, loadMeta, loadQueue])
+  }, [notify])
 
   if (!playlists || !items) return <div className="deck" aria-busy="true"><DeckSkeleton /></div>
 
   const rail = keyed.filter(t => groups[t.id]).map(t => ({ id: t.id, n: groups[t.id], bg: hues[t.id].bg, name: t.name }))
 
   return <div className="deck">
-    <div className="deck-bar">
+    {review ? <div className="deck-bar review-bar">
+      <button type="button" className="deck-tool icon" onClick={() => setReview(null)} aria-label="Back to the deck (Esc)"><IconX size={20} /></button>
+      <span className="review-what"><b>Reviewing</b><span className="muted">{review.status === 'approved' ? 'Approved' : 'Rejected'} {fmt.ago(review.decided_at)}</span></span>
+      <button type="button" className="deck-tool put-back" onClick={putBack}>Undecide</button>
+    </div> : <div className="deck-bar">
       <label className="source">
         <span className="sr-only">Source</span>
         <select value={source} onChange={e => setSource(e.target.value)}>
@@ -282,7 +341,9 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
         </select>
         <IconChevron size={18} />
       </label>
-      <button type="button" className={`shuffle ${shuffling ? 'busy' : ''}`} onClick={shuffle} disabled={items.length < 2 || shuffling}
+      <button type="button" className="deck-tool icon history-open" onClick={openHistory} aria-label="Decision history (H)" title="Decision history">
+        <IconHistory size={20} /></button>
+      <button type="button" className={`deck-tool shuffle ${shuffling ? 'busy' : ''}`} onClick={shuffle} disabled={items.length < 2 || shuffling}
         aria-label="Shuffle the deck (S)" title="Shuffle: draw a new set of cards to sort">
         <IconShuffle size={20} /><span>Shuffle</span>
       </button>
@@ -294,7 +355,7 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
           <span className="stub num">{String(approved).padStart(3, '0')}</span>
         </span>
       </button>
-    </div>
+    </div>}
 
     <div className="rail" aria-hidden="true">
       {rail.map(r => <i key={r.id} style={{ flexGrow: r.n, background: r.bg }} />)}
@@ -317,15 +378,16 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
 
     {current && !upLearned ? <p className="up-hint" aria-hidden="true"><IconUp size={16} /> Drag up for another Target</p> : null}
     <div className="thumbs" role="toolbar" aria-label="Decision">
-      <button type="button" className="tb small" onClick={undo} disabled={!history.length} aria-label="Undo last decision (U)"><IconRewind size={20} /></button>
+      <button type="button" className="tb small" onClick={undo} disabled={!history.length || Boolean(review)} aria-label="Undo last decision (U)"><IconRewind size={20} /></button>
       <button type="button" className="tb reject" onClick={() => decide('rejected')} disabled={!current} aria-label="Reject (←)"><IconX size={28} /></button>
       <button type="button" className="tb approve" onClick={() => decide('approved')} disabled={!current}
         aria-label={current?.target_playlist_id ? `Approve into ${byId[current.target_playlist_id]?.name} (→)` : 'Pick a Target'}>
         <IconCheck size={34} /></button>
-      <button type="button" className="tb small" onClick={() => later()} disabled={!current || items.length < 2} aria-label="Move to the end of the deck (↓)"><IconLater size={20} /></button>
+      <button type="button" className="tb small" onClick={() => later()} disabled={!review && (!current || items.length < 2)}
+        aria-label={review ? 'Leave it as it is (↓)' : 'Move to the end of the deck (↓)'}><IconLater size={20} /></button>
     </div>
     <p className="keys" aria-hidden="true"><span><kbd>←</kbd><kbd>→</kbd> decide</span><span><kbd>↑</kbd> Target</span>
-      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>K</kbd> move/copy</span><span><kbd>U</kbd> undo</span><span><kbd>S</kbd> shuffle</span></p>
+      <span><kbd>↓</kbd> later</span><span><kbd>1</kbd>–<kbd>9</kbd> send</span><span><kbd>Space</kbd> sound</span><span><kbd>K</kbd> move/copy</span><span><kbd>U</kbd> undo</span><span><kbd>S</kbd> shuffle</span><span><kbd>H</kbd> history</span></p>
 
     <Sheet open={sheet === 'targets'} onClose={() => setSheet(null)} label="Pick a Target">
       {close => <TargetList targets={targets} keyed={keyed} hues={hues} fitFor={fitFor} groups={groups} taken={taken}
@@ -333,6 +395,9 @@ export default function Deck({ notify, onApplied, onSync, syncing }) {
     </Sheet>
     <Sheet open={sheet === 'details'} onClose={() => setSheet(null)} label="Track details">
       {current && <Details item={current} band={bandFor(current)} hasMore={(current.siblings || []).length > 0} />}
+    </Sheet>
+    <Sheet open={sheet === 'history'} onClose={() => setSheet(null)} label="Decision history">
+      {close => <History hues={hues} byId={byId} notify={notify} onReview={d => { close(); openReview(d) }} />}
     </Sheet>
     <Sheet open={sheet === 'counter'} onClose={() => setSheet(null)} label="Apply on Spotify" className="counter-sheet">
       {close => <Counter hues={hues} notify={notify} onApplied={finishApply} onClose={() => close()}
