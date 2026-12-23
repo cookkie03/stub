@@ -153,3 +153,13 @@ Weak spots: tracks whose artist is in no Target yet, and middle-sized or mixed T
 The default is 0.2. It proposes as many Targets per track as "first 3" and is better on the rest except recall per Target (and one track in a thousand gets none): small Targets
 are admitted less often, because a track is less likely to belong there. Raise it for fewer, surer proposals. A rule on
 `confidence` treats small and large Targets alike and is less precise. The Deck uses the first N for now (#22).
+
+### On real Inbox tracks
+
+Held-out tracks are easier than the Inbox: 93% of them (weighted) have an artist some Target already knows. On 800 pending tracks that are in no
+Target it is 41%. Where the artist is unknown, held-out precision at 0.2 drops from 0.65 to 0.50 and recall from 0.90 to 0.64; the
+curves themselves stay true there (ECE 0.02).
+
+The rule admits a median of 3 Targets for those Inbox tracks, but **6 or more for 35% of them**. Six large Targets overlap and
+sound alike; held-out tracks admitted to six really are in four on average. So use `limit` wherever a person has to decide on
+each one, and read this as a hint that those Targets could be merged or told apart better.
