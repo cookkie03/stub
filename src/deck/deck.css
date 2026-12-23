@@ -332,3 +332,10 @@ dialog.sheet::backdrop { background: transparent; }
 .alt-text, .target-list, .claim-list, .claim-items ul, .ci-text { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 420px) { .deck-bar { gap: 8px; } .deck-bar .stubs { padding-left: 2px; } .source select { padding: 0 34px 0 14px; } .source svg { right: 11px; } }
 @media (max-width: 360px) { .deck-bar { gap: 6px; } .deck-bar .stubs { padding-left: 2px; gap: 6px; } }
+
+/* Short screens: while the slip is up the artwork gives way, never the title of the card being decided. */
+@media (max-height: 700px) {
+  .keys { display: none; }
+  .deck:has(.slip) .card-art { min-height: 48px; }
+  .slip { margin-top: 8px; gap: 2px 8px; }
+}
