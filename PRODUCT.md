@@ -25,7 +25,7 @@ A deck of real proposals backed by audio analysis of the user's own library, jud
 ## Operating Context
 
 - One card is one track, Inbox and Target. A track's second and third choices are cards of their own, shown after every first choice, and deciding one leaves the others (D053).
-- Gestures on the proposal card: **right** = approve into the suggested Target · **left** = reject · **up** = pick another Target from a sheet ranked by fit · **down** = postpone to the end of the deck (stays `pending`, client-side only). Undo (rewind) is always available.
+- Gestures on the proposal card: **right** = approve into the suggested Target · **left** = reject · **up** = pick another Target from a sheet ranked by fit · **down** = postpone to the end of the deck (stays `pending`, client-side only). Undo (rewind) is always available, and older decisions reopen as the same card from Decision history (D054).
 - The source (all Inbox or one Intake playlist) is chosen with a compact selector, not a column.
 - The front of the card shows artwork, title, artist and the suggested Target with its fit %. BPM, Camelot, LUFS, duration, tags and match reasons open on tap.
 - Listening: an audio snippet (~30 s, from the most energetic part) plays automatically when a card reaches the top, after the one tap the browser requires. The backend streams it through yt-dlp in memory, with no file on disk (new endpoint, not built yet).
