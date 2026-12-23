@@ -3,3 +3,5 @@ uvicorn[standard]==0.40.0
 itsdangerous==2.2.0
 python-dotenv==1.2.4
 numpy==1.26.4
+mcp==2.4.1
+httpx2==2.18.1
