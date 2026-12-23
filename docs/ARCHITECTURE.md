@@ -131,6 +131,7 @@ The system makes every playlist's role explicit:
   - The official, curated playlists of the personal library (e.g. *mīdnįght røōm*, *main room 2.0*, *garage club*, *slow tide*, *gold coast*).
   - Each has a semantic profile and a taxonomy of expected tags (with weights and confidence thresholds).
   - `GET /api/targets/{id}/profile` gives its spread: indicators as percentiles, tag and artist shares, decades (D050).
+  - A track is judged against each Target on its own: `affinity` orders, `confidence` is shown, `probability` admits (D051). `GET /api/tracks/{id}/matches` explains all three.
 - **INTAKE playlists ("to reorganize / temporary / to discard")**:
   - Ingestion playlists: *Liked Songs*, *Release Radar*, *Discover Weekly*, playlists saved from other people, or "Inbox" folders.
   - Tracks in these playlists are candidates for sorting into Target playlists.

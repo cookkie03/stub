@@ -148,6 +148,7 @@ decision is changed, the new one wins. Operating plan: `docs/PRODUCTION_PLAN.md`
 - **Decision**: a 429 with a `Retry-After` above the client's retry threshold (60 s) pauses that account's sync until it expires. During the pause no request goes out and no failed run is logged; the manual sync answers 429 with the resume time. The state lives in memory: after a restart, at most one attempt before the pause kicks in again.
 
 ## D033 — Confidence calibrated on the user's library
+*Superseded by D051.*
 - **Conflict**: confidence was the softmax share of the best Target. The score averages only the signals available, so a track with just a shared artist scored 1.0. Against other Targets at zero, the share reached 100%. On the first real sync 5% of proposals were at 99–100% with 21% accuracy, while proposals at 7% were right 89% of the time (ECE 0.506).
 - **Decision**: the best Target's confidence is a calibrated probability. A logistic regression on softmax share, score, margin over the runner-up, evidence coverage (share of the weights that have data) and score × coverage, fitted with leave-one-out on the user's Targets (`eval_matching.py --db … --calibrate`, 120 tracks per Target). The model is separate per evidence type (artist only: 59% accuracy; with audio: 12%) and the features are clamped to the p1–p99 range seen in training, so an unusual margin doesn't extrapolate to 100%. The alternatives share the rest in proportion to their score, capped at the best one's confidence. Out-of-sample ECE 0.041, maximum confidence 94%. It needs recalibrating as audio analysis advances, because coverage changes. Without a model in `matching_weights.json` it falls back to the softmax share.
 
@@ -329,3 +330,21 @@ its meaning changes with the source. Artists were matched by name, and only the 
 **Consequence**: migration `012` derives everything from stored data; no track needs a new analysis. Matching does not change
 here: artist roles and years are weighed in #4. MusicBrainz and Discogs could give a first release date; that is left out until
 #4 shows a signal that deserves a rate-limited external lookup.
+
+## D051 — Affinity orders, confidence informs, probability admits
+
+**Context**: one hand-set weighted mean did every job. The softmax made Targets compete for 100 points and gave alternatives the
+leftovers, so a track could not fit two Targets; genre and tempo lowered the ranking; a first approval of an artist could lower a
+score (D049).
+**Decision** (measured in `docs/eval/calibration-2026-12-23.md`):
+- Eight signals per pair: nearest members and centre of the sound, lead artist, guests, the artist's share of the Target, tags, tempo
+  and year. Tempo and year ask whether the value is more typical of the Target than of the library. Key and genre vector are out,
+  so a `camelot` profile override no longer affects the ranking.
+- A listwise logistic model fitted on held-out membership turns them into an `affinity`, which only orders.
+- `confidence` is calibrated for each pair on its own and replaces the "best Target is right" value of D033. `probability` adds the
+  Target's size and decides admission through `Engine.admitted`.
+- An approval adds up to 0.3 logits and can never subtract. The value is set by hand: nine decisions cannot fit it.
+- Weights, curves and the date they were fitted live in `matching_weights.json`, written by `backend/scripts/fit_matching.py --write`.
+**Consequence**: hit@1 per Target goes from 0.568 to 0.630, MRR from 0.698 to 0.745. The numbers on proposals change meaning:
+alternatives can score as high as the first choice, and nothing reads above 83. Pending proposals are recomputed at the next regeneration.
+Supersedes the scoring of D023 and the calibration of D033.
