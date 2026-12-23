@@ -457,6 +457,8 @@ test('deck: decisions never wait for a slow server', async ({ page }) => {
     if (route.request().method() === 'PATCH') await new Promise(r => setTimeout(r, 1500))
     await route.continue()
   })
+  let saved = 0
+  page.on('response', r => { if (r.request().method() === 'PATCH' && r.url().includes('/api/proposals/')) saved++ })
   await expect(page.locator('.card.top')).toBeVisible()
   const total = await remaining(page)
   const started = Date.now()
@@ -467,7 +469,7 @@ test('deck: decisions never wait for a slow server', async ({ page }) => {
   await page.keyboard.press('u')
   await page.keyboard.press('u')
   await expect.poll(() => remaining(page)).toBe(total)
-  await page.waitForTimeout(6500)  // let the ordered writes drain
+  await expect.poll(() => saved, { timeout: 15000 }).toBe(4)  // the ordered writes have drained: 1.5 s each, one after the other
   await page.reload()  // the server agrees: nothing was lost or doubled
   await expect(page.locator('.card.top')).toBeVisible()
   expect(await remaining(page)).toBe(total)
