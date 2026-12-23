@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import FeedbackSettings from './FeedbackSettings.jsx'
 import { api, fmt } from './api.js'
 import { hueMap } from './deck/hues.js'
 import { Logo } from './Logo.jsx'
@@ -11,7 +12,7 @@ const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom
 const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
 // Built from the id Spotify itself returned, never from a name; Liked Songs has a fixed address.
 const spotifyUrl = p => (p.kind === 'liked' ? 'https://open.spotify.com/collection/tracks' : /^[A-Za-z0-9_-]+$/.test(p.spotify_id || '') ? `https://open.spotify.com/playlist/${p.spotify_id}` : null)
-const SETTINGS_TABS = [['playlists', 'Playlists'], ['tags', 'Tags'], ['jobs', 'Jobs'], ['account', 'Account']]
+const SETTINGS_TABS = [['playlists', 'Playlists'], ['tags', 'Tags'], ['feedback', 'Feedback'], ['jobs', 'Jobs'], ['account', 'Account']]
 const plName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 const ORIGINS = ['mine', 'spotify', 'others']
 const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
@@ -441,6 +442,11 @@ export default function Settings({ notify, session, onChange, syncVersion }) {
       <h2>Tag vocabulary</h2>
       <p className="lede">Labels CLAP assigns zero-shot. Tap one to turn it on or off; the prompt describes the sound.</p>
       <Vocabulary notify={notify} />
+    </section> : null}
+    {tab === 'feedback' ? <section id="spanel-feedback" role="tabpanel" aria-labelledby="stab-feedback">
+      <h2>Your feedback</h2>
+      <p className="lede">What you said about tracks and where they fit. It never moves anything on Spotify by itself.</p>
+      <FeedbackSettings notify={notify} />
     </section> : null}
     {tab === 'jobs' ? <section id="spanel-jobs" role="tabpanel" aria-labelledby="stab-jobs">
       <h2>Background jobs</h2>

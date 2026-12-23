@@ -165,6 +165,21 @@
 .estimates .num { text-align: right; }
 .tag-groups { display: grid; gap: 14px; }
 .tag-groups dt { margin-bottom: 6px; }
+.feedback { display: grid; gap: 10px; }
+.feedback .note { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.feedback summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
+.feedback details[open] { padding-bottom: 8px; }
+.feedback details .chips { margin-top: 10px; }
+.feedback button.chip { min-height: 38px; cursor: pointer; }
+.feedback .chip.on { background: var(--text); color: var(--bg); }
+.feedback .chip.wrong { text-decoration: line-through; color: var(--muted); }
+.fits { display: grid; gap: 18px; margin: 12px 0; padding: 0; list-style: none; }
+.fits li { display: grid; gap: 8px; }
+.fits .fit-head { display: flex; justify-content: space-between; gap: 12px; }
+.fits .fit-head b { min-width: 0; overflow-wrap: anywhere; }
+.fb-note { display: grid; gap: 6px; justify-items: start; }
+.fb-note label { font-weight: 700; }
+.fb-note textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; font-size: 16px; resize: vertical; }
 .similar { display: grid; }
 .similar button {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 0;

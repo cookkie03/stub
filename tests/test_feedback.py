@@ -9,7 +9,7 @@ import pytest
 from backend.app import feedback, proposals
 from backend.app.feedback import Given
 from backend.app.matching import Engine, TrackData, build_profile
-from backend.scripts.eval_feedback import simulate
+from backend.scripts.eval_feedback import agreement, simulate
 from backend.scripts.eval_matching import HARD, synthetic_engine
 from tests.fakes.spotify import make_track
 from tests.test_matching import two_targets
@@ -78,6 +78,13 @@ def test_feedback_improves_the_hard_synthetic_library_and_noise_does_not_break_i
     assert arms["all judged"]["mrr"] >= arms["no feedback"]["mrr"]
     assert arms["1 judged"]["first_changed"] <= 0.02
     assert arms["all judged, 15% of answers wrong"]["mrr"] >= arms["no feedback"]["mrr"] - 0.02
+
+
+def test_agreement_compares_answers_with_the_ranking_that_ignored_them():
+    tracks, profiles = two_targets()
+    result = agreement(Engine(tracks, profiles), {("new", 1): "yes", ("new", 2): "no", ("gone", 1): "yes"})
+    assert result["yes_scored_above_no"] == 1.0 and result["answers"]["yes"] == {"n": 1, "median_place": 1.0, "mean_confidence": 83.0}
+    assert agreement(Engine(tracks, profiles), {})["yes_scored_above_no"] is None
 
 
 # ----- storage and API ------------------------------------------------------
