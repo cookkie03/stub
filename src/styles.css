@@ -121,7 +121,7 @@ kbd {
   border-radius: max(5px, calc(var(--cover, 40px) * 0.14)); background: var(--raise); color: var(--muted);
 }
 .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.cover.empty { box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; }
+.cover.empty { padding: 0; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px;
   border: 1.5px solid var(--line-strong); background: var(--panel); font-size: 12.5px; font-weight: 600; white-space: nowrap;

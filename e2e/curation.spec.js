@@ -413,7 +413,8 @@ test('sorting and filters on library and settings lists, persisted across reload
     return b.length > 3 && b.every((v, i) => i === 0 || v <= b[i - 1])
   }).toBe(true)
   await page.keyboard.press('f')
-  await page.getByRole('dialog', { name: 'Filters' }).getByLabel('Playlist', { exact: true }).selectOption({ index: 1 })
+  await page.getByRole('dialog', { name: 'Filters' }).getByRole('button', { name: /^Other playlists/ }).click()
+  await page.getByRole('dialog', { name: 'Filters' }).getByRole('button', { name: /^Release Radar/ }).click()
   await page.getByRole('dialog', { name: 'Filters' }).locator('.cta').click()
   await expect(page.locator('.lib-meta .total .num')).not.toHaveText('…')
 
