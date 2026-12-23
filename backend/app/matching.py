@@ -11,6 +11,9 @@ every track x Target pair the engine measures ``SIGNALS`` and turns them into th
 Weights and curves are fitted on held-out playlist membership by ``backend/scripts/fit_matching.py`` and stored, with a
 version, in ``matching_weights.json``. Membership is what the user filed, not proof of taste: a track missing from a
 Target may simply never have been considered.
+
+What the user says about a pair (``feedback``, D052) is not a signal to weigh: "it fits" puts the Target first and teaches
+its profile, "it does not" puts it last and keeps it out of the profile. "Not sure" takes a little away.
 """
 from __future__ import annotations
 
@@ -24,6 +27,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import feedback
+
 EMBEDDING_MODEL = "clap-laion-music"
 WEIGHTS_FILE = Path(__file__).with_name("matching_weights.json")
 KNN = 5
@@ -32,6 +37,7 @@ AUDIO = ("sound_nearest", "sound_center", "tags", "tempo")
 SMOOTHING = 5       # a Target's tempos, years and artist shares count as if this many average tracks were in it too
 TEMPO_WIDTH = 0.03  # in octaves: about 2.5 BPM at 120
 YEAR_WIDTH = 2.0
+UNSURE = 1.0        # logits for "maybe" on this very pair; set by hand (D052)
 HISTORY_BONUS = 0.3  # logits for three approvals of the artist in this Target; set by hand, too few decisions to fit it
 
 
@@ -122,6 +128,7 @@ class Ranked:
     probability: float = 0.0
     contributions: dict[str, float] = field(default_factory=dict)  # logits each signal adds, against an average pair
     audio: bool = False  # whether the sound was compared, or only metadata
+    said: str | None = None  # what the user said of this very pair: yes, no or unsure (D052)
 
 
 def build_profile(playlist_id: int, name: str, members: list[TrackData], override: dict | None = None) -> Profile:
@@ -200,12 +207,14 @@ def artist_score(profile: Profile, hits: list[tuple[str, str]]) -> float:
 
 class Engine:
     def __init__(self, tracks: dict[str, TrackData], profiles: list[Profile], weights: dict | None = None,
-                 rejected: set[tuple[str, int]] | None = None, approvals: dict[tuple[str, int], int] | None = None):
+                 rejected: set[tuple[str, int]] | None = None, approvals: dict[tuple[str, int], int] | None = None,
+                 said: dict[tuple[str, int], str] | None = None):
         self.tracks = tracks
         self.targets = profiles
         self.weights = weights or load_weights()
         self.rejected = rejected or set()
         self.approvals = approvals or {}
+        self.said = said or {}  # (recording, Target) -> yes, no or unsure
         self._usual: dict[tuple[str, float], float] = {}
 
     @cached_property
@@ -233,8 +242,13 @@ class Engine:
 
     # ----- loading ----------------------------------------------------------
     @classmethod
-    def load(cls, db: sqlite3.Connection, user_id: str, weights: dict | None = None) -> Engine:
+    def load(cls, db: sqlite3.Connection, user_id: str, weights: dict | None = None,
+             given: feedback.Given | None = None) -> Engine:
+        """``given`` replaces the stored feedback: ``feedback.Given()`` ranks as if there were none."""
         tracks = load_tracks(db)
+        if given is None:
+            given = feedback.current(db, user_id) if feedback.used(db) else feedback.Given()
+        given.correct_tags(tracks)
         targets = db.execute(
             "SELECT id, name, profile_override FROM playlists WHERE spotify_user_id=? AND role='target' AND removed_remotely_at IS NULL",
             (user_id,)).fetchall()
@@ -242,7 +256,8 @@ class Engine:
         for t in targets:
             ids = [r[0] for r in db.execute("SELECT DISTINCT track_id FROM playlist_items WHERE playlist_id=?", (t["id"],))]
             override = json.loads(t["profile_override"]) if t["profile_override"] else None
-            profiles.append(build_profile(t["id"], t["name"], [tracks[i] for i in ids if i in tracks], override))
+            members = given.teach(t["id"], [tracks[i] for i in ids if i in tracks], tracks)
+            profiles.append(build_profile(t["id"], t["name"], members, override))
         rejected = {(r[0], r[1]) for r in db.execute(
             "SELECT track_id, target_playlist_id FROM decisions WHERE spotify_user_id=? AND decision='rejected'", (user_id,))}
         approvals: dict[tuple[str, int], int] = Counter()
@@ -251,7 +266,7 @@ class Engine:
                    WHERE d.spotify_user_id=? AND d.decision='approved' GROUP BY d.track_id, d.target_playlist_id""", (user_id,)):
             for artist in json.loads(r[0] or "[]"):
                 approvals[(artist.get("id"), r[1])] += 1
-        return cls(tracks, profiles, weights, rejected, approvals)
+        return cls(tracks, profiles, weights, rejected, approvals, given.fits)
 
     # ----- scoring ----------------------------------------------------------
     def components(self, track: TrackData, profile: Profile) -> dict[str, float]:
@@ -296,6 +311,8 @@ class Engine:
                 out[name] = w["coef"] * (min(max(comp[name], w["lo"]), w["hi"]) - w["mean"]) / w["sd"]
         if comp.get("history"):
             out["history"] = HISTORY_BONUS * comp["history"]
+        if comp.get("unsure"):
+            out["unsure"] = -UNSURE
         return out
 
     def _reasons(self, track: TrackData, profile: Profile, comp: dict[str, float], parts: dict[str, float]) -> list[str]:
@@ -336,12 +353,15 @@ class Engine:
             if not ignore_history and (track_id, profile.playlist_id) in self.rejected:
                 continue
             comp = self.components(track, profile)
+            said = None if ignore_history else self.said.get((track.recording, profile.playlist_id))
             if ignore_history:
                 comp.pop("history", None)
+            if said == "unsure":
+                comp["unsure"] = 1.0
             parts = self.contributions(comp)
             affinity = sum(parts.values())
             ranked.append(Ranked(profile.playlist_id, profile.name, sigmoid(affinity) if parts else 0.0, 0,
-                                 self._reasons(track, profile, comp, parts), comp, affinity, 0.0, parts, any(a in comp for a in AUDIO)))
+                                 self._reasons(track, profile, comp, parts), comp, affinity, 0.0, parts, any(a in comp for a in AUDIO), said))
         ranked.sort(key=lambda r: (not r.contributions, -r.affinity))
         judged = [r for r in ranked if r.contributions]
         if judged:
@@ -349,19 +369,36 @@ class Engine:
             level = sum(r.affinity for r in judged[:3]) / len(judged[:3])
             sizes = {p.playlist_id: len(p.members) for p in profiles or self.targets}
             ceiling = round(100 * self.weights["ceiling"])
-            for r in judged:
+            for r in (r for r in judged if r.said not in ("yes", "no")):  # what is said of one leaves the others as they were
                 curve = self.weights["curves"]["audio" if r.audio else "metadata"]
                 prior = min(max(sizes[r.playlist_id] / max(1, self._filed), 0.001), 0.95)
                 ceiling = min(ceiling, round(100 * apply_curve(curve["confidence"], r.affinity - level, r.affinity)))
                 r.confidence = ceiling  # never above a Target ranked higher
                 r.probability = apply_curve(curve["probability"], r.affinity - level, r.affinity, logit(prior))
-        return ranked
+        for r in ranked:  # the user's word on this very pair is not estimated, it is followed
+            if r.said == "yes":
+                r.confidence, r.probability, r.score, r.reasons = 100, 1.0, 1.0, ["You said it fits here", *(r.reasons if r.contributions else [])]
+            elif r.said == "no":
+                r.confidence, r.probability, r.score, r.reasons = 0, 0.0, 0.0, ["You said it does not fit here"]
+        return sorted(ranked, key=lambda r: {"yes": 0, "no": 2}.get(r.said, 1))
+
+    def variety(self, track_id: str, profile: Profile, sample: int = 300) -> float | None:
+        """Share of the members that sit closer to the rest of the Target than this track does: 0 = more of the same, 1 =
+        farther out than any of them. Says nothing about whether it fits, and does not move the ranking."""
+        track, matrix = self.tracks.get(track_id), profile.matrix
+        if track is None or track.embedding is None or matrix is None or len(matrix) <= KNN + 1:
+            return None
+        rows = np.unique(np.linspace(0, len(matrix) - 1, min(sample, len(matrix))).astype(int))
+        own = np.sort(matrix[rows] @ matrix.T, axis=1)[:, -KNN - 1:-1].mean(axis=1)  # the closest one is the member itself
+        near = np.sort(matrix @ track.embedding)
+        near = near[:-1] if track_id in profile.members else near
+        return float((own > near[-KNN:].mean()).mean())
 
     def admitted(self, ranked: list[Ranked], minimum: float | None = None, limit: int | None = None) -> list[Ranked]:
         """The Targets worth proposing, however many: those with ``probability`` at or above ``minimum`` (default: the
         fitted ``admission``), in ranking order. Can be empty. What a cut costs is in docs/eval/calibration-*.md."""
         minimum = self.weights["admission"] if minimum is None else minimum
-        return [r for r in ranked if r.contributions and r.probability >= minimum][:limit]
+        return [r for r in ranked if (r.contributions or r.said == "yes") and r.said != "no" and r.probability >= minimum][:limit]
 
 
 def apply_curve(curve: list[float], relative: float, affinity: float, prior: float = 0.0) -> float:
