@@ -26,16 +26,16 @@ class Copy(BaseModel):
 
 class ChoiceBody(BaseModel):
     group: str
-    leave: list[Copy] | None = None
-    keep_in: int | None = None       # keep the copies in this playlist, the others leave
-    keep: Literal["first", "last"] | None = None
+    leave: list[Copy]
 
 
 class RuleBody(BaseModel):
     view: Literal["across", "inside"] = "across"
     set: str
-    keep_in: int | None = None
-    keep: Literal["first", "last"] | None = None
+    rule: Literal["only", "first", "last", "all", "clear"]
+    playlist_id: int | None = None
+    match: str | None = None
+    copies: int = 2
 
 
 class GroupBody(BaseModel):
@@ -44,6 +44,10 @@ class GroupBody(BaseModel):
 
 class RunBody(BaseModel):
     plan_hash: str
+
+
+def _levels(match: str | None) -> set[str] | None:
+    return set(match.split(",")) if match else None
 
 
 @contextmanager
@@ -63,17 +67,17 @@ def _exclusive(request: Request, uid: str):
 
 
 @router.get("/sets")
-def list_sets(request: Request, view: Literal["across", "inside"] = "across", level: str | None = None) -> dict:
+def list_sets(request: Request, view: Literal["across", "inside"] = "across", match: str | None = None, copies: int = 2) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
-        return doubles.sets(db, uid, view, level)
+        return {**doubles.sets(db, uid, view, _levels(match), copies), "unfinished": doubles_apply.unfinished(db, uid)}
 
 
 @router.get("/sets/{key}")
-def one_set(key: str, request: Request, view: Literal["across", "inside"] = "across", level: str | None = None) -> dict:
+def one_set(key: str, request: Request, view: Literal["across", "inside"] = "across", match: str | None = None, copies: int = 2) -> dict:
     uid = active_user_id(request)
     with db_of(request).session() as db:
-        return doubles.set_groups(db, uid, view, key, level)
+        return doubles.set_groups(db, uid, view, key, _levels(match), copies)
 
 
 @router.put("/scope")
@@ -90,10 +94,9 @@ def put_scope(body: ScopeBody, request: Request) -> dict:
 @router.put("/choices")
 def put_choices(body: ChoiceBody, request: Request) -> dict:
     uid = active_user_id(request)
-    rule = {"keep_in": body.keep_in} if "keep_in" in body.model_fields_set else {"keep": body.keep} if body.keep else None
     try:
         with db_of(request).session() as db:
-            doubles.apply_choices(db, uid, body.group, [c.model_dump() for c in body.leave or []], rule)
+            doubles.apply_choices(db, uid, body.group, [c.model_dump() for c in body.leave])
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
     except ValueError as error:
@@ -104,14 +107,10 @@ def put_choices(body: ChoiceBody, request: Request) -> dict:
 @router.put("/rule")
 def put_rule(body: RuleBody, request: Request) -> dict:
     uid = active_user_id(request)
-    rule = {"keep_in": body.keep_in} if "keep_in" in body.model_fields_set else {"keep": body.keep} if body.keep else None
-    if rule is None:
-        raise HTTPException(422, "Give keep_in or keep")
-    try:
-        with db_of(request).session() as db:
-            return doubles.apply_rule(db, uid, body.view, body.set, rule)
-    except ValueError as error:
-        raise HTTPException(422, str(error)) from error
+    if (body.rule == "only") != (body.playlist_id is not None):
+        raise HTTPException(422, "Only the rule 'only' takes a playlist")
+    with db_of(request).session() as db:
+        return doubles.apply_rule(db, uid, body.view, body.set, body.rule, body.playlist_id, _levels(body.match), body.copies)
 
 
 @router.put("/kept")
@@ -137,12 +136,12 @@ def start_run(body: RunBody, request: Request) -> dict:
     uid = active_user_id(request)
     with _exclusive(request, uid):
         with db_of(request).session() as db:
+            if doubles_apply.unfinished(db, uid):
+                raise HTTPException(409, "An earlier removal is not finished. Resume it first.")
             plan = doubles.plan(db, uid)
         if plan["plan_hash"] != body.plan_hash or not plan["playlists"]:
             raise HTTPException(409, "The doubles changed since the review. Review them again.")
-        client = client_of(request, uid)
-        doubles_apply.resume_unfinished(db_of(request), client, uid)
-        return doubles_apply.start(db_of(request), client, uid, plan)
+        return doubles_apply.start(db_of(request), client_of(request, uid), uid, plan)
 
 
 @router.get("/runs")
@@ -164,7 +163,10 @@ def run(run_id: str, request: Request) -> dict:
 def resume(run_id: str, request: Request) -> dict:
     uid = active_user_id(request)
     with _exclusive(request, uid):
-        return doubles_apply.execute(db_of(request), client_of(request, uid), uid, run_id)
+        try:
+            return doubles_apply.execute(db_of(request), client_of(request, uid), uid, run_id)
+        except LookupError as error:
+            raise HTTPException(404, str(error)) from error
 
 
 @router.post("/runs/{run_id}/restore")
