@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import Field
 
 from ..track_query import BASE, CURATION, JOINS, TrackFilters
+from . import contract
 from .deps import active_user_id, db_of
 
 router = APIRouter(prefix="/api/library")
@@ -42,7 +43,7 @@ def _fold(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).casefold()
 
 
-@router.get("/facets/{facet}")
+@router.get("/facets/{facet}", response_model=contract.FacetOptions, response_model_exclude_unset=True)
 def facet_options(facet: Facet, query: Annotated[FacetQuery, Query()], request: Request) -> dict:
     """Options most used first, counted under every other active filter: picking one never leads to an empty list."""
     uid = active_user_id(request)

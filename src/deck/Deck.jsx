@@ -42,8 +42,8 @@ const undoOf = e => ({ from: e.status, to: e.prev, after: e.before, gone: e.prev
 
 export default function Deck({ notify, onApplied, onSync, syncing, overview }) {
   const { up } = useNet()
-  const [playlists, setPlaylists] = useState(null)
-  const [targets, setTargets] = useState([])
+  const [playlists, setPlaylists] = useState(/** @type {import('../answers').Playlist[] | null} */ (null))
+  const [targets, setTargets] = useState(/** @type {import('../answers').Target[]} */ ([]))
   const [items, setItems] = useState(null)
   const [total, setTotal] = useState(0)          // every card waiting, loaded or not
   const [source, setSource] = useState('')

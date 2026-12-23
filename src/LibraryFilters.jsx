@@ -17,7 +17,7 @@ function focusFilterHeading(el) {
 
 /** One facet's options for the current filters. The last answer stays up while the next one loads. */
 function useFacet(facet, params, find = '') {
-  const [state, setState] = useState({ options: null, total: 0, error: false })
+  const [state, setState] = useState({ options: /** @type {import('./answers').FacetOptions['options'] | null} */ (null), total: 0, error: false })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const request = new AbortController()
@@ -120,6 +120,7 @@ function PickerList({ plural, facet, params, selected, onToggle, nameOf = v => v
   </div>
 }
 
+/** @param {{ targets: import('./answers').Target[], [prop: string]: any }} props */
 function TargetBands({ targets, hues, params, selected, onToggle }) {
   const { options } = useFacet('playlist', params)
   const counts = options && Object.fromEntries(options.map(o => [o.value, o.count]))
@@ -133,6 +134,7 @@ function TargetBands({ targets, hues, params, selected, onToggle }) {
   </div>
 }
 
+/** @param {{ targets: import('./answers').Target[], [prop: string]: any }} props */
 export default function LibraryFilters({ f, set, params, targets, hues, playlistName, total, sortState, thenState, onClear, onDone }) {
   const toggle = key => value => set(key, f[key].includes(value) ? f[key].filter(v => v !== value) : [...f[key], value])
   const list = key => ({ facet: key, params, selected: f[key], onToggle: toggle(key) })

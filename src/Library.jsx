@@ -47,6 +47,7 @@ function Bands({ ids, hues, byId }) {
   </span>
 }
 
+/** @param {{ t: import('./answers').TrackRow, [prop: string]: any }} props */
 function Row({ t, i, on, wide, states, sort, hues, byId, onOpen, onFocus, style }) {
   const analyzed = t.analysis_status === 'analyzed'
   const { show, unit } = SORTS[sort]
@@ -79,7 +80,7 @@ function Figure({ value, unit, label }) {
 }
 
 function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOpen, snippetRef, onAnalysisChange }) {
-  const [data, setData] = useState(null)
+  const [data, setData] = useState(/** @type {import('./answers').TrackDetail | null} */ (null))
   const [away, setAway] = useState(false)  // never opened on this device, and the server cannot be reached
   const [checkVersion, setCheckVersion] = useState(0)
   const receive = useEffectEvent(next => {
@@ -204,9 +205,10 @@ export default function Library({ notify, syncVersion }) {
     ? { sort: second.sort, dir: second.dir === 'desc' ? 'desc' : 'asc' } : { sort: '', dir: 'asc' }), [second, sort])
   const setThen = key => setSecond(key && key === then.sort ? { sort: key, dir: then.dir === 'asc' ? 'desc' : 'asc' } : { sort: key, dir: SORTS[key]?.dir || 'asc' })
   const thenState = { ...then, setSort: setThen, flip: then.sort ? () => setThen(then.sort) : undefined }
-  const [playlists, setPlaylists] = useState([])
-  const [targets, setTargets] = useState([])
-  const [result, setResult] = useState(null)
+  const [playlists, setPlaylists] = useState(/** @type {import('./answers').Playlist[]} */ ([]))
+  const [targets, setTargets] = useState(/** @type {import('./answers').Target[]} */ ([]))
+  /** @typedef {import('./answers').TrackPage & { query: string, syncVersion: any, analysisVersion: number }} Result */
+  const [result, setResult] = useState(/** @type {Result | null} */ (null))
   const [failure, setFailure] = useState(null) // { query, message }: the request that failed; rows already loaded stay up
   const [attempt, setAttempt] = useState(0)
   const [analysisVersion, setAnalysisVersion] = useState(0)
