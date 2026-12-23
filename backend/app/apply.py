@@ -14,6 +14,7 @@ addition that asks for it, so an apply cut short finishes it the next time.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from collections import defaultdict
@@ -55,6 +56,18 @@ def plan(db: sqlite3.Connection, user_id: str) -> Plan:
     leaving -= landing
     staying = {place for place, keeps in overrides.items() if 1 in keeps} | landing
     return Plan(approved, unfinished, playlists, leaving, rejects, staying)
+
+
+class PlanChanged(Exception):
+    """The plan is no longer the one that was previewed: nothing has been written."""
+
+
+def fingerprint(todo: Plan) -> str:
+    """Names exactly what this plan writes (D060): the same additions and removals give the same value, anything else another."""
+    writes = [[[r["id"], *_place(r), r["target_playlist_id"], _place(r) in todo.leaving] for r in todo.approved],
+              [[r["id"], *_place(r)] for r in todo.unfinished],
+              [[r["id"], *_place(r), _place(r) in todo.staying] for r in todo.rejects]]
+    return hashlib.sha256(json.dumps(writes).encode()).hexdigest()[:32]
 
 
 def _place(row: sqlite3.Row) -> tuple[str, int]:
@@ -99,10 +112,13 @@ def _can_modify(playlist: sqlite3.Row) -> bool:
     return bool(playlist["is_owned"] or playlist["collaborative"])
 
 
-def apply_approved(database: Database, client: SpotifyClient, user_id: str) -> dict:
+def apply_approved(database: Database, client: SpotifyClient, user_id: str, expected: str | None = None) -> dict:
+    """``expected`` is the fingerprint of the previewed plan: with it, a plan that has changed since is refused."""
     summary = {"applied": 0, "skipped": 0, "removed_from_source": 0, "conflicts": 0, "targets": 0, "removals_waiting": 0}
     with database.session() as db:
         todo = plan(db, user_id)
+    if expected is not None and expected != fingerprint(todo):
+        raise PlanChanged
     playlists, leaving = todo.playlists, todo.leaving
     by_target: dict[int, list[sqlite3.Row]] = defaultdict(list)
     for row in todo.approved:
