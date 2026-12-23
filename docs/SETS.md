@@ -125,7 +125,7 @@ Each part runs from 0 (easy) to 1 (hard).
 The weighted sum `c` is counted as `c + c²/2`, so one bad join costs more than two halfway ones. The same artist twice in
 a row adds 0.5, with one track between them 0.15.
 
-Loudness is left out of the join because Spotify normalizes volume by default. The weights are a starting point chosen by
+Loudness is left out of the join: Spotify has a volume normalization setting, assumed to be on. The weights are a starting point chosen by
 hand. No evidence supports them beyond section 6.
 
 ### The cost of a set
@@ -259,7 +259,7 @@ from tracks already in the library, and never at the expense of the Deck. Findin
 
 - Engine: pins stay put, hard limits hold, no recording twice, artist spacing, same seed gives the same set, unknown
   signals, too few tracks, every track pinned, one and two tracks, 100 tracks inside the time budget.
-- Regression: on a synthetic library, the search must beat greedy and stay within 3% of the exact order at 12 tracks.
+- Regression: on a synthetic library, the search must beat greedy and stay within 3% of the exact order at 12 tracks, on average.
 - Creation against the fake Spotify: lost reply on create, rate limit and quota between batches, a refused track, an edit
   halfway, resume, a stale hash, 101 tracks.
 - End to end at 390, 320 and 1440 px: brief, fix, pin, rebuild, create, report; the same by keyboard only.
