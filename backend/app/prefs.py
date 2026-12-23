@@ -9,6 +9,8 @@ MOVE_BY_DEFAULT = "move_by_default"
 CHOICES = "choices_per_track"
 DEFAULT_CHOICES = 3
 MAX_CHOICES = 5
+REJECT_SCOPE = "reject_scope"    # proposal | track
+REJECT_SOURCE = "reject_source"  # keep | remove
 
 
 def get(db: sqlite3.Connection, key: str, default: str) -> str:
@@ -30,6 +32,11 @@ def move_by_default(db: sqlite3.Connection) -> bool:
 def choices_per_track(db: sqlite3.Connection) -> int:
     """How many Targets, best first, each track is proposed for (D053)."""
     return min(MAX_CHOICES, max(1, int(get(db, CHOICES, str(DEFAULT_CHOICES)))))
+
+
+def reject_defaults(db: sqlite3.Connection) -> dict:
+    """What a rejection covers and what happens to the track in its source, unless the rejection itself says (D055)."""
+    return {"reject_scope": get(db, REJECT_SCOPE, "proposal"), "reject_source": get(db, REJECT_SOURCE, "keep")}
 
 
 def editable_source(playlist) -> bool:

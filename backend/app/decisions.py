@@ -6,11 +6,19 @@ the card's own as ``replaced``. The two are linked, so taking the choice back re
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 
-from . import decision_events, prefs
+from . import decision_events, prefs, suppression
 from .db import now
 
 UNSET = object()
+
+
+@dataclass(frozen=True)
+class Reject:
+    """What one rejection covers (D055). None follows what the rejection already says, then the Settings default."""
+    scope: str | None = None   # proposal | track
+    source: str | None = None  # keep | remove: removing waits for the apply, like every other write
 
 
 class DecisionError(Exception):
@@ -25,7 +33,8 @@ def _row(db: sqlite3.Connection, user_id: str, proposal_id: int) -> sqlite3.Row 
 
 
 def decide(db: sqlite3.Connection, user_id: str, proposal_id: int, status: str | None = None,
-           target_id: int | None = None, keep_in_source=UNSET, origin: str = "deck", revision: int | None = None) -> int:
+           target_id: int | None = None, keep_in_source=UNSET, origin: str = "deck", revision: int | None = None,
+           reject: Reject = Reject()) -> int:
     """Apply one decision and return the id of the proposal that now carries it.
 
     ``revision`` is the one the caller was looking at: if the proposal has been decided again since, nothing changes.
@@ -54,6 +63,9 @@ def decide(db: sqlite3.Connection, user_id: str, proposal_id: int, status: str |
         _restore_replacement(db, row, origin)
     if status == "approved" and target_id not in (None, row["target_playlist_id"]):
         return _replace(db, row, target_id, origin)
+    if status == "rejected":
+        _reject(db, row, reject, origin)
+        return proposal_id
     _set(db, row, status, origin)
     if status == "pending" and row["status"] == "approved":
         return _reopen_replaced(db, row, origin)
@@ -68,11 +80,29 @@ def _keep(db: sqlite3.Connection, row: sqlite3.Row, keep: bool | None) -> None:
                (None if keep is None else int(keep), now(), row["id"]))
 
 
+def _reject(db: sqlite3.Connection, row: sqlite3.Row, reject: Reject, origin: str) -> None:
+    default = prefs.reject_defaults(db)
+    if row["status"] == "rejected":
+        default = {"reject_scope": row["reject_scope"] or "proposal", "reject_source": "remove" if row["removal"] == "queued" else "keep"}
+    scope, source = reject.scope or default["reject_scope"], reject.source or default["reject_source"]
+    if source == "remove" and not prefs.editable_source(
+            db.execute("SELECT * FROM playlists WHERE id=?", (row["source_playlist_id"],)).fetchone()):
+        if reject.source:
+            raise DecisionError(422, "Not your playlist: Spotify does not let Stub remove tracks from it")
+        source = "keep"  # a default cannot promise what this source does not allow
+    _set(db, row, "rejected", origin, scope=scope, source=source)
+    db.execute("UPDATE proposals SET reject_scope=?, removal=? WHERE id=?",
+               (scope, "queued" if source == "remove" else None, row["id"]))
+    suppression.follow(db, row["spotify_user_id"], row["track_id"])
+
+
 def _set(db: sqlite3.Connection, row: sqlite3.Row, status: str, origin: str, **detail) -> None:
     decision_events.record(db, row, status, origin, **detail)
     stamp = now()
-    db.execute("""UPDATE proposals SET status=?, decided_at=?, updated_at=?, replaced_by=NULL, replaced_was=NULL, apply_note=NULL
-                  WHERE id=?""", (status, None if status == "pending" else stamp, stamp, row["id"]))
+    db.execute("""UPDATE proposals SET status=?, decided_at=?, updated_at=?, replaced_by=NULL, replaced_was=NULL, apply_note=NULL,
+                  reject_scope=NULL, removal=NULL WHERE id=?""", (status, None if status == "pending" else stamp, stamp, row["id"]))
+    if row["reject_scope"] == "track" and status != "rejected":
+        suppression.follow(db, row["spotify_user_id"], row["track_id"])
     if row["target_playlist_id"] is None:
         return
     pair = (row["spotify_user_id"], row["track_id"], row["target_playlist_id"])

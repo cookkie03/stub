@@ -47,7 +47,8 @@ def history(db: sqlite3.Connection, user_id: str, state: str = "all", q: str = "
         base += " AND e.id < ?"
         params.append(before)
     rows = db.execute(f"""
-        SELECT e.*, t.title, t.artists, t.album_artwork_url, p.id AS live_id, p.status AS live_status, p.removal, p.apply_note,
+        SELECT e.*, t.title, t.artists, t.album_artwork_url, p.id AS live_id, p.status AS live_status, p.removal, p.apply_note, p.reject_scope,
+               EXISTS (SELECT 1 FROM track_suppressions x WHERE x.spotify_user_id = e.spotify_user_id AND x.track_id = e.track_id) AS ignored,
                s.name AS source_name, s.kind AS source_kind, g.name AS target_name
         FROM (SELECT e.id AS event_id{base} ORDER BY e.id DESC LIMIT ?) page JOIN decision_events e ON e.id = page.event_id
         JOIN tracks t ON t.id = e.track_id
@@ -68,6 +69,7 @@ def _entry(db: sqlite3.Connection, r: sqlite3.Row) -> dict:
     reopen = r["live_id"] is not None and not locked(r["live_status"], r["removal"])
     return {"event_id": r["id"], "proposal_id": r["live_id"], "track_id": r["track_id"], "title": r["title"], "artists": r["artists"],
             "album_artwork_url": r["album_artwork_url"], "status": r["status"], "decided_at": r["created_at"], "reopen": reopen,
+            "ignored": bool(r["ignored"]), "removal": r["removal"], "reject_scope": r["reject_scope"],
             "apply_note": r["apply_note"], "source": "Liked Songs" if r["source_kind"] == "liked" else r["source_name"],
             "target": r["target_name"], "source_playlist_id": r["source_playlist_id"], "target_playlist_id": r["target_playlist_id"],
             "events": [{**dict(e), "detail": json.loads(e["detail"]), "by_user": e["origin"] in USER_ORIGINS} for e in trail]}
@@ -75,4 +77,4 @@ def _entry(db: sqlite3.Connection, r: sqlite3.Row) -> dict:
 
 def locked(status: str, removal: str | None) -> bool:
     """Spotify already has the outcome, so changing it here would only pretend to undo it."""
-    return status in ("applied", "skipped") or removal is not None
+    return status in ("applied", "skipped") or removal == "done"
