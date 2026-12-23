@@ -13,8 +13,9 @@ const clamp01 = v => Math.min(1, Math.max(0, v))
 
 function BandText({ band, snapped }) {
   return <>
-    <span className="band-label">{snapped ? <IconCheck size={22} /> : null}<b>{band.name || 'Pick a Target'}</b></span>
-    <span className="band-fit num">{band.fit === undefined || band.fit === null ? '' : fmt.pct(band.fit)}</span>
+    <span className="band-label">{snapped ? <IconCheck size={22} /> : null}
+      <span className="band-text">{band.note ? <small>{band.note}</small> : null}<b>{band.name || 'Pick a Target'}</b></span></span>
+    <span className="band-fit num">{fmt.fit(band.fit)}</span>
   </>
 }
 
@@ -24,19 +25,16 @@ function Artwork({ src }) {
   return <img src={src} alt="" draggable="false" onError={() => setFailed(true)} />
 }
 
-const names = list => list.length > 1 ? `${list[0].name} +${list.length - 1}` : list[0]?.name || ''
-
-/* Where the track waits, and whether the apply takes it out of there (D041, D042). Tap flips move/copy for this track. */
-export function FromInbox({ sources = [], onToggle, interactive = true }) {
-  if (!sources.length) return null
-  const editable = sources.filter(s => s.editable)
-  if (!editable.length) return <span className="from" title="Not your playlist: Spotify only lets Stub copy from it">From {names(sources)}</span>
-  const moves = editable.some(s => s.moves)
-  const label = `${moves ? 'Leaves' : 'Stays in'} ${names(editable)}`
+/* The Inbox this card comes from, and whether the apply takes the track out of there (D041, D053). Tap flips move/copy
+   for this card alone. */
+export function FromInbox({ source, onToggle, interactive = true }) {
+  if (!source) return null
+  if (!source.editable) return <span className="from" title="Not your playlist: Spotify only lets Stub copy from it">From {source.name}</span>
+  const label = `${source.moves ? 'Leaves' : 'Stays in'} ${source.name}`
   if (!interactive) return <span className="from">{label}</span>
-  return <button type="button" data-nodrag className={`from toggle-from ${moves ? 'moves' : 'copies'}`} onClick={onToggle} aria-pressed={!moves}
-    aria-label={moves ? `${label} on apply. Tap to keep a copy there` : `${label} on apply. Tap to move it out`}>
-    {moves ? <IconLeave size={15} /> : <IconCopy size={15} />}<span>{label}</span></button>
+  return <button type="button" data-nodrag className={`from toggle-from ${source.moves ? 'moves' : 'copies'}`} onClick={onToggle} aria-pressed={!source.moves}
+    aria-label={source.moves ? `${label} on apply. Tap to keep a copy there` : `${label} on apply. Tap to move it out`}>
+    {source.moves ? <IconLeave size={15} /> : <IconCopy size={15} />}<span>{label}</span></button>
 }
 
 const soundLabel = snippet => {
@@ -73,14 +71,15 @@ export function CardFace({ item, band, alternatives, clip, voidOpacity, upOpacit
         <span>{item.bpm ? Math.round(item.bpm) : '—'}<small>bpm</small></span>
         <span>{item.camelot_key || '—'}</span>
         <span>{fmt.duration(item.duration_ms)}</span>
-        <FromInbox sources={item.sources} onToggle={onKeep} interactive={interactive} />
+        {item.kind === 'review' && item.target_playlist_id === item.source_playlist_id ? <span className="from">Nothing changes</span>
+          : <FromInbox source={item.source} onToggle={onKeep} interactive={interactive} />}
       </p>
     </div>
 
     {interactive && alternatives.length > 0 && <div className="alts" data-nodrag>
-      {alternatives.map(a => <button type="button" key={a.id} className="alt" style={{ '--hue': a.bg, '--hue-ink': a.ink }}
-        onClick={() => onSendTo(a.id)} aria-label={`Send to ${a.name}, fit ${fmt.pct(a.fit)}`}>
-        <i aria-hidden="true" /><span className="alt-text"><span className="alt-name">{a.name}</span><span className="alt-fit num">{fmt.pct(a.fit)}</span></span>
+      {alternatives.map(a => <button type="button" key={a.id} className={`alt ${a.keep ? 'keep' : ''}`} style={{ '--hue': a.bg, '--hue-ink': a.ink }}
+        onClick={() => onSendTo(a.id)} aria-label={`${a.keep ? 'Keep in' : 'Send to'} ${a.name}, fit ${fmt.fit(a.fit)}`}>
+        <i aria-hidden="true" /><span className="alt-text"><span className="alt-name">{a.keep ? 'Keep here' : a.name}</span><span className="alt-fit num">{fmt.fit(a.fit)}</span></span>
       </button>)}
       <button type="button" className="alt more" onClick={onMore} aria-label="All Targets"><IconMore size={20} /></button>
     </div>}
@@ -135,7 +134,7 @@ export function SwipeCard({ item, band, alternatives, x, y, onCommit, onDetails,
       else settle(v.x, v.y)
     }}
     aria-roledescription="track card"
-    aria-label={`${item.title}, ${item.artists}. Proposed: ${band.name || 'none'}`}>
+    aria-label={`${item.title}, ${item.artists}. Proposed: ${band.name || 'none'}${band.note ? `, ${band.note}` : ''}`}>
     <CardFace item={item} band={band} alternatives={alternatives} clip={clip} voidOpacity={voidOpacity}
       upOpacity={upOpacity} downOpacity={downOpacity} onListen={onListen} onSendTo={onSendTo} onMore={onMore} onKeep={onKeep} snippet={snippet} />
   </motion.article>

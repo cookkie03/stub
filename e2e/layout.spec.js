@@ -41,7 +41,7 @@ test('desktop: no sideways scrolling or blocks cut off on any page, with very lo
       ['library', async () => { await page.goto('/#library'); await page.reload(); await page.locator('.trow').first().waitFor() }],
       ['library detail', async () => { await page.locator('.trow').first().click(); await page.locator('.detail').waitFor() }],
       ['library filters', async () => { await page.goto('/#library'); await page.reload(); await page.locator('.trow').first().waitFor(); await page.keyboard.press('f'); await page.getByRole('dialog', { name: 'Filters' }).waitFor() }],
-      ...['Playlists', 'Tags', 'Feedback', 'Jobs', 'Account'].map(t => [`settings ${t}`, async () => { await page.goto('/#settings'); await page.reload(); await page.getByRole('tab', { name: t }).click() }]),
+      ...['Playlists', 'Tags', 'Jobs', 'Account'].map(t => [`settings ${t}`, async () => { await page.goto('/#settings'); await page.reload(); await page.getByRole('tab', { name: t }).click() }]),
     ]
     for (const [label, open] of views) {
       await open()
@@ -65,7 +65,7 @@ test('deck toolbar: source menu, Shuffle and counter stay inside the bar and apa
   for (const [w, h] of [[390, 844], ...SIZES]) {
     await page.setViewportSize({ width: w, height: h })
     await page.goto('/#board'); await page.reload(); await page.locator('.deck-bar .shuffle').waitFor()
-    const boxes = await page.evaluate(() => ['.deck-bar', '.source select', '.shuffle', '.stubs'].map(s => {
+    const boxes = await page.evaluate(() => ['.deck-bar', '.source select', '.history-open', '.shuffle', '.stubs'].map(s => {
       const r = document.querySelector(`.deck-bar ${s}`)?.getBoundingClientRect() ?? document.querySelector(s).getBoundingClientRect()
       return [s, r.left, r.right]
     }))

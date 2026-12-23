@@ -36,6 +36,7 @@ and merges need no change here.
 | Tag judged, then analyzed again | The answer holds; `analysis_changed` marks it as worth a look |
 | Target changed since | The event stores how many tracks the Target had |
 | Rejected in the Deck and `fit: yes` | The rejection wins for that proposal |
+| Said not to fit a Target it is already in | The next review asks about it, if another Target is likely enough |
 | Fit answered for a track already in the Target | "No" stops it from teaching the profile. Spotify is not touched |
 
 ## From feedback to ranking
@@ -77,10 +78,10 @@ Sorting uses the fit alone. A playlist generator (#15) can combine `preference` 
 
 - **Library detail**: liking and familiarity in one tap; tags, Targets, reasons and a note one step further. A second tap takes
   an answer back.
-- **Settings > Feedback**: the switch, totals by Target and the history.
-- **Deck** (not built yet): after a rejection, optional reason chips on the slip that is already there (`reason: against`), and a
-  "Not sure" that records `fit: unsure`. The Deck must work the same when they are ignored. It uses the same endpoint with
-  `origin: deck`.
+- **Settings > Deck**: the switch, totals by Target and the history.
+- **Deck**: "Why?" on the slip shown after a rejection: the reasons (`reason: against`), "I don't like it" (`liking: dislike`) and "Not sure it
+  doesn't fit" (`fit: unsure`). Nothing is recorded unless it is tapped, and the Deck works the same without it. Undoing the
+  rejection keeps what was said.
 
 ## What happens next
 
