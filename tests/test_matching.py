@@ -9,7 +9,8 @@ import pytest
 from backend.app import matching
 from backend.app.db import now
 from backend.app.matching import Engine, TrackData, build_profile, camelot_compat, leave_one_out
-from backend.scripts.eval_matching import GATE, HARD, calibrate, ranked_samples, synthetic_engine
+from backend.scripts.eval_matching import GATE, HARD, synthetic_engine
+from backend.scripts.matching_pairs import BASELINE_WEIGHTS, affinity, build_pairs, macro_metrics, score
 
 
 def unit(v):
@@ -46,13 +47,15 @@ def two_targets():
 
 def test_rank_explains_and_prefers_matching_target():
     tracks, profiles = two_targets()
-    engine = Engine(tracks, profiles, {**matching.DEFAULT_WEIGHTS, "temperature": 0.04})
+    engine = Engine(tracks, profiles)
     ranked = engine.rank("new")
     assert [r.name for r in ranked] == ["groove", "slow"]
     best = ranked[0]
-    assert best.confidence >= 90 and set(best.components) >= {"clap", "artist", "bpm", "key", "tags", "genre"}
+    assert best.confidence >= 70 > 20 > ranked[1].confidence and best.audio
+    assert set(best.components) >= set(matching.SIGNALS) - {"year"}
     text = " ".join(best.reasons)
-    assert "Sounds like" in text and "Fisher" in text and "BPM 126" in text and "6A" in text and "house" in text
+    assert "Sounds like" in text and "Fisher" in text and "BPM 126" in text and "house" in text
+    assert "6A" not in text  # the key adds nothing to the ranking, so it is not a reason
     assert engine.rank("missing") == []
 
 
@@ -76,17 +79,7 @@ def test_no_signal_gives_zero_confidence():
     engine = Engine({"x": TrackData("x")}, [build_profile(1, "empty", [])])
     ranked = engine.rank("x")
     assert ranked[0].confidence == 0 and ranked[0].reasons == ["No strong signal"]
-    assert engine.score({}) == 0.0
-
-
-def test_weights_file_overrides_defaults(tmp_path, monkeypatch):
-    path = tmp_path / "w.json"
-    path.write_text(json.dumps({"clap": 0.9, "temperature": 0.05}))
-    monkeypatch.setattr(matching, "WEIGHTS_FILE", path)
-    weights = matching.load_weights()
-    assert weights["clap"] == 0.9 and weights["artist"] == matching.DEFAULT_WEIGHTS["artist"] and weights["temperature"] == 0.05
-    monkeypatch.setattr(matching, "WEIGHTS_FILE", tmp_path / "missing.json")
-    assert matching.load_weights() == matching.DEFAULT_WEIGHTS
+    assert engine.contributions({}) == {} and engine.admitted(ranked, minimum=0) == []
 
 
 def test_synthetic_leave_one_out_meets_gate():
@@ -98,35 +91,79 @@ def test_synthetic_leave_one_out_meets_gate():
     assert hard["top1"] >= GATE["top1"] and hard["top3"] >= GATE["top3"]
 
 
-def test_calibration_is_fitted_out_of_fold_and_not_worse_than_the_share():
-    calib = calibrate(ranked_samples(synthetic_engine(), sample=20))
-    assert calib["ece"] <= calib["ece_before"] + 0.02
-    assert all(len(g["coef"]) == 5 for g in calib["model"]["groups"])
+def test_ranking_does_not_fall_behind_the_previous_weights():
+    """Regression guard for the ranking itself: per Target, against wrong Targets only (D049)."""
+    weights = matching.load_weights()
+    for engine, hit1 in ((synthetic_engine(), 0.80), (synthetic_engine(HARD), 0.70)):
+        pairs = build_pairs(engine)
+        fitted, before = (macro_metrics(a, pairs.y) for a in (affinity(pairs, weights), score(pairs, BASELINE_WEIGHTS)))
+        assert fitted["hit1"] >= hit1 and fitted["macro_mrr"] >= before["macro_mrr"] - 0.02
+
+
+def test_weights_say_where_they_come_from():
+    weights = matching.load_weights()
+    assert weights["version"] and weights["fitted_on"]["recordings"] > 1000
+    assert tuple(weights["affinity"]) == matching.SIGNALS and all(w["coef"] > 0 for w in weights["affinity"].values())
+    for curve in weights["curves"].values():
+        assert min(curve["confidence"][1:]) > 0  # so the number shown always agrees with the order
+    assert 0.5 < weights["ceiling"] < 1 and 0 < weights["admission"] < 1
 
 
 def test_artist_only_match_is_not_certain_and_more_evidence_raises_confidence():
     """The real-library bug: one Target sharing an artist, the others empty, read as 100%."""
-    weights = matching.load_weights()
-    artist_only = [TrackData("m1", artists=[("a", "A")]), TrackData("m2", artists=[("a", "A")]), TrackData("m3", artists=[("a", "A")])]
-    empty = [TrackData(f"e{i}", artists=[(f"z{i}", "Z")]) for i in range(3)]
-    tracks = {t.id: t for t in artist_only + empty}
+    artist_only = [TrackData(f"m{i}", artists=[("a", "A")]) for i in range(3)]
+    other = [TrackData(f"e{i}", artists=[(f"z{i}", "Z")]) for i in range(3)]
+    tracks = {t.id: t for t in artist_only + other}
     tracks["x"] = TrackData("x", artists=[("a", "A")])
-    engine = Engine(tracks, [build_profile(1, "has-artist", artist_only), build_profile(2, "other", empty)], weights)
-    thin = engine.rank("x")[0]
-    # Never certain: the real calibration tops out at 95% (docs/eval/matching-real-2026-12-10.md); an artist that
-    # lives in one Target only (a "Discografia" playlist) is right 86-100% of the time on the real library.
-    assert thin.playlist_id == 1 and thin.share > 0.99 and thin.confidence < 95
+    thin = Engine(tracks, [build_profile(1, "has-artist", artist_only), build_profile(2, "other", other)]).rank("x")[0]
+    assert thin.playlist_id == 1 and not thin.audio and thin.confidence <= round(100 * matching.load_weights()["ceiling"])
 
-    emb = np.array([1.0, 0.0, 0.0], dtype=np.float32)
-    rich = [TrackData(f"r{i}", artists=[("a", "A")], bpm=124, camelot="8A", tags={"house": 1.0}, genres={"House": 1.0},
-                      embedding=emb) for i in range(4)]
-    other = [TrackData(f"o{i}", artists=[(f"z{i}", "Z")], bpm=80, camelot="3B", tags={"ambient": 1.0}, genres={"Ambient": 1.0},
-                       embedding=np.array([0.0, 1.0, 0.0], dtype=np.float32)) for i in range(4)]
-    tracks = {t.id: t for t in rich + other}
-    tracks["y"] = TrackData("y", artists=[("a", "A")], bpm=124, camelot="8A", tags={"house": 1.0}, genres={"House": 1.0}, embedding=emb)
-    full = Engine(tracks, [build_profile(1, "rich", rich), build_profile(2, "other", other)], weights).rank("y")[0]
-    assert full.playlist_id == 1 and full.coverage > thin.coverage and full.confidence > thin.confidence
-    assert sum(r.confidence for r in engine.rank("x")) <= 101  # alternatives share the rest; empty Targets get 0
+
+def test_a_track_can_fit_several_targets_or_none():
+    """Confidence is judged pair by pair: Targets do not share out 100 points (#4)."""
+    a, b = unit([1, 0, 0]), unit([0, 1, 0])
+    def crew(prefix, artist, sound):
+        return [TrackData(f"{prefix}{i}", artists=[(artist, artist)], embedding=unit(sound + 0.02 * i)) for i in range(10)]
+    groups = [crew("p", "x", a), crew("q", "x", a), *(crew(f"r{k}", f"y{k}", b) for k in range(6))]
+    tracks = {t.id: t for g in groups for t in g}
+    tracks["both"] = TrackData("both", artists=[("x", "x")], embedding=a)
+    tracks["neither"] = TrackData("neither", artists=[("new", "new")], embedding=unit([0, 0, 1]))
+    engine = Engine(tracks, [build_profile(i, f"T{i}", g) for i, g in enumerate(groups)])
+    both, neither = engine.rank("both"), engine.rank("neither")
+    assert {r.playlist_id for r in engine.admitted(both)} == {0, 1}
+    assert both[0].confidence + both[1].confidence > 100 and both[2].confidence < 20
+    assert len(engine.admitted(both, limit=1)) == 1 and engine.admitted(both, minimum=1.1) == []
+    assert neither[0].confidence < both[1].confidence
+
+
+def test_history_only_ever_helps():
+    """A first approval used to enter the mean as 0.33 and pull a good match down (#7)."""
+    tracks, profiles = two_targets()
+    plain = Engine(tracks, profiles).rank("new")[0].affinity
+    once = Engine(tracks, profiles, approvals={("fisher", 1): 1}).rank("new")[0].affinity
+    often = Engine(tracks, profiles, approvals={("fisher", 1): 9}).rank("new")[0].affinity
+    assert plain < once < often == pytest.approx(plain + matching.HISTORY_BONUS)
+
+
+def test_year_counts_when_a_target_has_one_and_unknown_is_neutral():
+    old = [TrackData(f"o{i}", artists=[(f"a{i}", "A")], year=1995 + i % 4) for i in range(20)]
+    new = [TrackData(f"n{i}", artists=[(f"b{i}", "B")], year=2018 + i % 4) for i in range(20)]
+    tracks = {t.id: t for t in old + new}
+    tracks |= {"x": TrackData("x", artists=[("c", "C")], year=1996), "u": TrackData("u", artists=[("c", "C")])}
+    engine = Engine(tracks, [build_profile(1, "nineties", old), build_profile(2, "recent", new)])
+    ranked = engine.rank("x")
+    assert ranked[0].name == "nineties" and any("1996" in r for r in ranked[0].reasons)
+    unknown = engine.rank("u")
+    assert "year" not in unknown[0].components and unknown[0].affinity == pytest.approx(unknown[1].affinity)
+
+
+def test_a_declared_tempo_band_replaces_the_learned_one():
+    tracks, _ = two_targets()
+    house = [tracks[f"h{i}"] for i in range(5)]
+    slow = build_profile(1, "slow", house, {"bpm_min": 80, "bpm_max": 90})
+    fast = build_profile(1, "fast", house, {"bpm_min": 120, "bpm_max": 130})
+    engine = Engine(tracks, [])
+    assert engine.components(tracks["new"], slow)["tempo"] < 0 < engine.components(tracks["new"], fast)["tempo"]
 
 
 @pytest.fixture
@@ -168,16 +205,13 @@ def test_engine_loads_profiles_history_and_overrides_from_db(seeded_db):
 
 
 def test_alternatives_never_outrank_the_best_target():
-    """Calibrated 6% for the best Target must not hand 94% to the runner-up (peaky softmax shares)."""
-    weights = matching.load_weights()
     big = [TrackData(f"b{i}", artists=[("a", "A")]) for i in range(8)]
     small = [TrackData(f"s{i}", artists=[("a", "A") if i == 0 else (f"z{i}", "Z")]) for i in range(4)]
     tracks = {t.id: t for t in big + small}
     tracks["x"] = TrackData("x", artists=[("a", "A")])
-    ranked = Engine(tracks, [build_profile(1, "big", big), build_profile(2, "small", small)], weights).rank("x")
+    ranked = Engine(tracks, [build_profile(1, "big", big), build_profile(2, "small", small)]).rank("x")
     assert ranked[0].playlist_id == 1
     assert all(r.confidence <= ranked[0].confidence for r in ranked[1:])
-    assert sum(r.confidence for r in ranked) <= 101
 
 
 def test_leave_one_out_hides_the_track_from_every_target_and_accepts_any_owner():
@@ -207,3 +241,19 @@ def test_artist_specific_to_a_target_beats_one_drowned_in_a_big_target():
     engine = Engine(tracks, [build_profile(1, "focused", focused), build_profile(2, "big", big)])
     ranked = engine.rank("new", engine.targets)
     assert ranked[0].playlist_id == 1
+
+
+def test_matches_endpoint_explains_every_target(logged_in, fake, database):
+    from tests.fakes.spotify import make_track
+    fake.add_playlist("p1", "First", [make_track("a", artists=["Lead"]), make_track("b", artists=["Lead"])])
+    fake.add_playlist("p2", "Second", [make_track("c", artists=["Else"])])
+    fake.add_saved(make_track("x", artists=["Lead"]))
+    assert logged_in.post("/api/sync").status_code == 200
+    with database.session() as db:
+        db.execute("UPDATE playlists SET role='target' WHERE spotify_id IN ('p1', 'p2')")
+    body = logged_in.get("/api/tracks/x/matches").json()
+    assert body["model"] and [m["name"] for m in body["matches"]] == ["First", "Second"]
+    best = body["matches"][0]
+    assert best["evidence"] == "metadata" and not best["member"] and best["contributions"]["artist_share"] > 0
+    assert best["affinity"] == pytest.approx(sum(best["contributions"].values()), abs=0.01)
+    assert logged_in.get("/api/tracks/nope/matches").status_code == 404

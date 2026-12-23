@@ -1,0 +1,10 @@
+/* The optional reasons on the reject slip (D052): one row that scrolls, so the card keeps its height. */
+.slip:has(.slip-why) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.slip:has(.slip-why) .slip-close { grid-area: 1 / 3; }
+.slip-why { position: relative; min-height: 32px; padding: 0 10px; border: 0; background: none; color: var(--text); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.slip-why::before { content: ''; position: absolute; inset: -6px 0; } /* 44px hit area */
+.slip-why:focus-visible, .why-picks .chip:focus-visible { outline: 2.5px solid var(--text); outline-offset: -2px; }
+.why-picks { grid-column: 1 / -1; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.why-picks::-webkit-scrollbar { display: none; }
+.why-picks .chip { flex: none; min-height: 44px; cursor: pointer; }
+.why-picks .chip.on { background: var(--text); color: var(--bg); }

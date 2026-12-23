@@ -12,6 +12,7 @@ import multiprocessing as mp
 import time
 from datetime import UTC, datetime, timedelta
 
+from .. import taxonomy
 from ..config import Settings
 from ..db import Database, now
 
@@ -114,10 +115,6 @@ def next_job(database: Database) -> dict | None:
             "vocabulary": vocabulary}
 
 
-def _genre_tag(label: str) -> str:
-    return label.split("---")[-1].strip().lower().replace(" ", "-").replace("&", "and")
-
-
 def store(database: Database, job: dict, result: dict) -> str:
     track_id, run_id, stamp = job["track"]["id"], job["run_id"], now()
     status = result.get("status", "failed")
@@ -139,17 +136,27 @@ def store(database: Database, job: dict, result: dict) -> str:
                  result.get("video_id"), result.get("video_title"), result.get("analyzer_version", "test"), stamp,
                  "manual" if job["track"].get("manual_video_id") else "automatic"))
             db.execute("DELETE FROM track_tags WHERE track_id=? AND is_manual=0", (track_id,))
-            tags = [(t["tag"], t["category"], t["confidence"], "clap_zero_shot") for t in result.get("clap_tags", [])]
-            tags += [(_genre_tag(g["label"]), "genre", g["score"], "essentia_effnet") for g in result.get("genres", []) if g["score"] >= 0.1]
-            tags += [(m, "mood", p, "essentia_effnet") for m, p in result.get("moods", {}).items() if p >= 0.6]
+            known, version = taxonomy.aliases(db), result.get("analyzer_version", "test")
+            tags = [(t["tag"], t["category"], t["confidence"], "clap_zero_shot", t.get("similarity")) for t in result.get("clap_tags", [])]
+            for g in result.get("genres", []):
+                if g["score"] >= 0.1:
+                    name, parent = taxonomy.split_genre(g["label"])
+                    taxonomy.register(db, known.get(name, name), "genre", parent)
+                    tags.append((name, "genre", g["score"], "essentia_effnet", None))
+            for m, p in result.get("moods", {}).items():
+                if p >= 0.6:
+                    taxonomy.register(db, m, "mood")
+                    tags.append((m, "mood", p, "essentia_effnet", None))
             inst = result.get("instrumentalness")
             if inst is not None and (inst >= 0.7 or inst <= 0.3):
-                tags.append(("instrumental" if inst >= 0.7 else "vocal-heavy", "technical", max(inst, 1 - inst), "essentia_effnet"))
+                tags.append(("instrumental" if inst >= 0.7 else "vocal-heavy", "technical", max(inst, 1 - inst), "essentia_effnet", None))
             if f.get("bpm"):
-                tags.append((f"{int(round(f['bpm']))}bpm", "technical", 1.0, "essentia"))
+                tags.append((f"{int(round(f['bpm']))}bpm", "technical", 1.0, "essentia", None))
+            category = {r[0]: r[1] for r in db.execute("SELECT tag_name, category FROM tags")}  # the user may have moved a tag
             db.executemany(
-                "INSERT OR IGNORE INTO track_tags(track_id, tag_name, category, confidence, model_source, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                [(track_id, n, c, conf, src, stamp) for n, c, conf, src in tags])
+                """INSERT OR IGNORE INTO track_tags(track_id, tag_name, category, confidence, model_source, similarity, model_version, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                [(track_id, known.get(n, n), category.get(known.get(n, n), c), conf, src, sim, version, stamp) for n, c, conf, src, sim in tags])
             from ..matching import EMBEDDING_MODEL
 
             if result.get("embedding"):

@@ -24,3 +24,4 @@ export const IconSync = p => <Svg {...p}><path d="M19.5 9A8 8 0 0 0 5 8" /><path
 export const IconMore = p => <Svg {...p}><circle cx="5.5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18.5" cy="12" r="1.2" /></Svg>
 export const IconSearch = p => <Svg {...p}><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l4.5 4.5" /></Svg>
 export const IconSliders = p => <Svg {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Svg>
+export const IconLock = p => <Svg {...p}><rect x="5.5" y="11" width="13" height="8.5" rx="2" /><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" /></Svg>

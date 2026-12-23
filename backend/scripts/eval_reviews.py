@@ -65,12 +65,12 @@ def main() -> None:
     for name, gen in (("Standard", GENERATOR), ("Hard", HARD)):
         lines += [f"## {name} library", "", "| Margin | Confidence | Profile | Asked | Moves | Right Target | Misplaced found | Well placed, move proposed |",
                   "|---|---|---|---|---|---|---|---|"]
-        for margin in (0.0, 0.05, 0.10, 0.15):
-            for confidence in (0, 60, 75):
+        for margin in (0.0, 0.5, 1.0, 1.5, 2.0):
+            for confidence in (0, 30, 50):
                 for trim in (False, True):
                     c = run(gen, margin, confidence, trim)
                     kept = c["members"] - c["misplaced"]
-                    lines.append(f"| {margin:.2f} | {confidence} | {'trimmed' if trim else 'all members'} | {c['asked'] / c['members']:.1%} | {c['moves']} | "
+                    lines.append(f"| {margin:.1f} | {confidence} | {'trimmed' if trim else 'all members'} | {c['asked'] / c['members']:.1%} | {c['moves']} | "
                                  f"{c['right'] / max(1, c['moves']):.0%} | {c['right'] / c['misplaced']:.0%} | {c['disturbed'] / kept:.1%} |")
         lines.append("")
     print("\n".join(lines))
