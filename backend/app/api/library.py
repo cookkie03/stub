@@ -51,7 +51,7 @@ def overview(request: Request) -> dict:
         last = db.execute("SELECT * FROM sync_runs WHERE spotify_user_id=? ORDER BY started_at DESC LIMIT 1", (uid,)).fetchone()
         queue = {r[0]: r[1] for r in db.execute("SELECT status, COUNT(*) FROM audio_analysis_runs GROUP BY status")}
         counts = {r[0]: r[1] for r in db.execute(
-            "SELECT status, COUNT(*) FROM proposals WHERE spotify_user_id=? GROUP BY status", (uid,))}
+            "SELECT status, COUNT(*) FROM proposals WHERE spotify_user_id=? AND kind='intake' GROUP BY status", (uid,))}
         tracks = db.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
     return {"last_sync": dict(last) if last else None, "audio_queue": queue, "proposals": counts, "tracks": tracks}
 
@@ -66,7 +66,7 @@ def playlists(request: Request) -> dict:
                       p.remove_after_move, p.profile_override, p.item_total, p.removed_remotely_at,
                       (SELECT COUNT(DISTINCT q.track_id) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending,
                       (SELECT COUNT(*) FROM proposals q WHERE q.source_playlist_id=p.id AND q.status='pending') AS pending_cards,
-                      (SELECT COUNT(*) FROM proposals q WHERE q.target_playlist_id=p.id AND q.status IN ('pending','approved')) AS incoming
+                      (SELECT COUNT(*) FROM proposals q WHERE q.target_playlist_id=p.id AND (q.status='approved' OR (q.status='pending' AND q.kind='intake'))) AS incoming
                FROM playlists p WHERE p.spotify_user_id=? ORDER BY p.role, p.kind DESC, p.name COLLATE NOCASE""",
             (uid,)).fetchall()
         user = db.execute("SELECT display_name FROM spotify_users WHERE spotify_id=?", (uid,)).fetchone()

@@ -32,6 +32,8 @@ Captured from the real app running against a fake Spotify library (`node scripts
   plays as each card arrives. Keys: ← → ↑ ↓, Enter, X, 1–9, Space for sound, U to undo, A to apply, H for history.
 - **Reject options**: after a rejection, choose whether it covers this match or the whole track, and whether the track
   leaves its Inbox on the next apply. The defaults are in Settings > Deck.
+- **Review Targets**: pick it from the Deck's source menu to go through tracks that may be in the wrong Target. Keep them
+  or move them; what you decide is not asked again until the time set in Settings > Deck.
 - **Decision history**: every decision stays on record with its corrections. Reopen one in the deck to change it,
   until it has been written to Spotify.
 - **Apply**: approved decisions are written to Spotify in one reviewed batch. By default a track moves: it is

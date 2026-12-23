@@ -5,7 +5,7 @@ import json
 import sqlite3
 import threading
 
-from . import matching, prefs, suppression
+from . import matching, prefs, reviews, suppression
 from .db import Database, now
 
 MIN_CONFIDENCE = 1
@@ -27,7 +27,7 @@ def intake_candidates(db: sqlite3.Connection, user_id: str) -> list[sqlite3.Row]
                                AND t.role = 'target' AND t.removed_remotely_at IS NULL
                                AND NOT EXISTS (SELECT 1 FROM proposals a
                                                WHERE a.spotify_user_id = s.spotify_user_id AND a.track_id = i.track_id
-                                                 AND a.target_playlist_id = t.id AND a.status = 'applied'))""",
+                                                 AND a.target_playlist_id = t.id AND a.status = 'applied' AND a.kind = 'intake'))""",
         (user_id,),
     ).fetchall()
 
@@ -80,7 +80,7 @@ def regenerate(database: Database, user_id: str) -> int:
         engine.rejected = set()  # a rejection belongs to one source: it is applied to pairs below, not to the ranking
         limit = prefs.choices_per_track(db)
         existing = {(r["track_id"], r["source_playlist_id"], r["target_playlist_id"]): r for r in db.execute(
-            """SELECT id, track_id, source_playlist_id, target_playlist_id, status, choice, confidence, match_reasons, alternatives
+            """SELECT id, track_id, source_playlist_id, target_playlist_id, status, kind, choice, confidence, match_reasons, alternatives
                FROM proposals WHERE spotify_user_id=?""", (user_id,))}
         rejected = {(r["track_id"], r["source_playlist_id"], r["target_playlist_id"]) for r in db.execute(
             """SELECT track_id, source_playlist_id, target_playlist_id FROM decisions
@@ -110,7 +110,7 @@ def regenerate(database: Database, user_id: str) -> int:
                     inserts.append((track_id, source_id, *values))
                 elif (row["choice"], row["confidence"], row["match_reasons"], row["alternatives"]) != values[1:]:
                     updates.append((*values[1:], row["id"]))
-    deletes = [row["id"] for key, row in existing.items() if row["status"] == "pending" and key not in live]
+    deletes = [row["id"] for key, row in existing.items() if row["status"] == "pending" and row["kind"] == "intake" and key not in live]
     stamp = now()
     with database.session() as db:
         db.executemany("DELETE FROM proposals WHERE id=? AND status='pending'", [(i,) for i in deletes])
@@ -123,6 +123,7 @@ def regenerate(database: Database, user_id: str) -> int:
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
             [(user_id, *i, stamp, stamp) for i in inserts])
         created = db.total_changes - before
+        reviews.drop_departed(db, user_id)
         suppression.enforce(db, user_id)
         return created
 
