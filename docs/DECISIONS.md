@@ -324,3 +324,21 @@ source, is attached to the proposals it matches; with no match it keeps a NULL s
 
 **Measured** on a synthetic library of 10,700 waiting tracks, 26 Targets and 32,100 cards: 0.1 s to open or shuffle the
 deck, 6 ms per decision, 15 to 17 s to regenerate in the background, nearly all of it spent ranking each track once.
+
+## D054 — Decisions are kept as an append-only history, and corrected in the Deck itself
+
+**Context**: undo lived in the page and was gone after a reload, and `decisions` kept only the latest outcome (#21).
+**Decision**:
+- `decision_events` records every status change of a (track, source, Target): who made it (deck, history, undo, apply or
+  migration), from what, to what and when. Database triggers refuse updates and deletes. `proposals.status` stays the
+  current state and `decisions` stays what the engine reads. Undo is one more event, never a deletion.
+- `proposals.revision` counts status changes. The client sends the one it was looking at; a stale correction gets a 409
+  and the Deck reloads instead of overwriting the newer decision.
+- History is a sheet in the Deck (`H`), one row per pair with its full trail. Review opens the pair as the usual card on
+  top of the queue, which does not move. Closing it changes nothing; "Undecide" returns it to the deck.
+- Undo restores the previous status, which for a reviewed card may be approved or rejected rather than undecided.
+- Undeciding a pair that was picked from another card also reopens that card, so the track is not lost.
+- Once Spotify has the outcome (applied, skipped, or a removal under way) the decision is locked and says so. Moving a
+  track that is already in a Target is a new, separately confirmed review (#18), not an undo.
+**Migration 012** fills the history from the decisions already made. Earlier corrections were overwritten and cannot be
+recovered, so each of those pairs starts from its latest known outcome.
