@@ -108,6 +108,7 @@ class Profile:
     tempos: np.ndarray  # as positions inside an octave: half and double time coincide
     years: np.ndarray
     tempo_declared: bool = False  # the band was set by hand
+    tags_declared: dict[str, float] = field(default_factory=dict)  # so were these tags
 
 
 @dataclass
@@ -158,7 +159,8 @@ def build_profile(playlist_id: int, name: str, members: list[TrackData], overrid
         if override.get("camelot"):
             profile.camelot = Counter({k: 1 for k in override["camelot"]})
         if override.get("tags"):
-            profile.tags = {**profile.tags, **{k: float(v) for k, v in override["tags"].items()}}
+            profile.tags_declared = {k: float(v) for k, v in override["tags"].items()}
+            profile.tags = {**profile.tags, **profile.tags_declared}
     return profile
 
 
@@ -212,6 +214,16 @@ class Engine:
     def _library(self) -> tuple[np.ndarray, np.ndarray]:
         return (np.array([math.log2(t.bpm) % 1 for t in self.tracks.values() if t.bpm]),
                 np.array([t.year for t in self.tracks.values() if t.year], dtype=float))
+
+    @cached_property
+    def places(self) -> dict[str, dict[int, list[TrackData]]]:
+        """Where each recording is learned from: recording -> Target -> its copies there."""
+        found: dict[str, dict[int, list[TrackData]]] = defaultdict(lambda: defaultdict(list))
+        for p in self.targets:
+            for m in p.members:
+                if m in self.tracks:
+                    found[self.tracks[m].recording][p.playlist_id].append(self.tracks[m])
+        return found
 
     @cached_property
     def _filed(self) -> int:

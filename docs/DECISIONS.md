@@ -208,6 +208,9 @@ without a snippet is gone (changes D038).
 
 ## D042 — One card per track; move or copy at three levels
 
+> **Changed by D053**: a card is one track, Inbox and Target, and a decision no longer spreads to the track's other
+> proposals. The three levels of move or copy still hold; the narrowest one is now the card's.
+
 **Context**: a track waiting in two Inboxes showed up twice on the deck, and the user wants to choose move or copy
 both as a setting and for a single track.
 **Decision**: the deck lists one card per track; the card names its Inboxes and a decision applies to every open
@@ -327,7 +330,7 @@ its meaning changes with the source. Artists were matched by name, and only the 
 - *Dates*: the original value and its precision are kept. `recording_year` is the ISRC year when that is earlier than the release,
   otherwise the release year; the source is stored and unknown stays unknown. A decade is computed, never stored. The `era` tag
   category means a sound that recalls a period, which is a different thing.
-**Consequence**: migration `012` derives everything from stored data; no track needs a new analysis. Matching does not change
+**Consequence**: migration `016` derives everything from stored data; no track needs a new analysis. Matching does not change
 here: artist roles and years are weighed in #4. MusicBrainz and Discogs could give a first release date; that is left out until
 #4 shows a signal that deserves a rate-limited external lookup.
 
@@ -347,4 +350,114 @@ score (D049).
 - Weights, curves and the date they were fitted live in `matching_weights.json`, written by `backend/scripts/fit_matching.py --write`.
 **Consequence**: hit@1 per Target goes from 0.568 to 0.630, MRR from 0.698 to 0.745. The numbers on proposals change meaning:
 alternatives can score as high as the first choice, and nothing reads above 83. Pending proposals are recomputed at the next regeneration.
+**In the Deck** (changes D053): the first choice is always offered, so no track is silently left out. The other cards need a
+`probability` of at least 0.20, so **a track can get fewer cards than the number in Settings**, which is now a maximum. On a copy of the real library, with a
+maximum of 3, 66% of the track and Inbox pairs get 3 cards, 33% get 2 and 1% get one.
+**In reviews** (changes D056): the margin is on `affinity` and both thresholds were measured again (`docs/eval/membership-review.md`). A
+track's other Spotify ids are left out of the profiles too, and a Target that already holds the recording is never a better place.
 Supersedes the scoring of D023 and the calibration of D033.
+
+## D053 — A proposal is one track, one source and one Target, decided on its own (changes D042)
+
+> **Changed by D051**: N is a maximum, second and later choices must be likely enough, and percentages are no longer shared out.
+
+**Context**: a track got a single proposal per Inbox and D042 spread one decision over all of them. A song that belongs
+in two Targets could not be approved for both, and a rejection in one Inbox silently settled the others (#22).
+**Decision**:
+- `proposals` is unique per (user, track, source, Target). The engine's ranking is unchanged: its first N Targets each
+  become a card, `choice` holding the place (1 to N). N is `choices_per_track` in Settings > Deck, 3 by default, 1 to 5.
+  Admission thresholds and calibrated per-pair figures are left to #4 and #17, which can replace "first N" in
+  `proposals._choices` without touching the rest.
+- A decision touches its own card only. One gesture names two: sending a card to another Target approves that pair and
+  closes the card as `replaced`; undo restores both.
+- The deck shows every track's first choice before any second one. A later choice says so on its band and names the
+  Targets the track is already approved for. The figure shown is the card's own share of the ranking, never copied from
+  the first choice: second and third choices are often a few percent even when their raw match is nearly as good.
+- Changing N, or regenerating, only adds and removes undecided cards. A decided pair keeps its place among the N.
+- A track in a Target is settled there. Its other choices from the same Inbox stay open until it leaves that Inbox.
+- Two cards may disagree on moving or copying out of the same Inbox. An explicit copy wins, then an explicit move, then
+  the Inbox's switch. The apply adds to every Target first and removes from the source last, once, and only if the
+  additions landed. A removal that fails is kept (`removal='queued'`) and finished by the next apply.
+- The apply preview says how many undecided choices close because their track leaves its Inbox.
+**Migration 011** rebuilds `proposals` and `decisions` keeping ids, statuses and dates. An old decision, which had no
+source, is attached to the proposals it matches; with no match it keeps a NULL source and holds for every Inbox.
+
+**Measured** on a synthetic library of 10,700 waiting tracks, 26 Targets and 32,100 cards: 0.1 s to open or shuffle the
+deck, 6 ms per decision, 15 to 17 s to regenerate in the background, nearly all of it spent ranking each track once.
+
+## D054 — Decisions are kept as an append-only history, and corrected in the Deck itself
+
+**Context**: undo lived in the page and was gone after a reload, and `decisions` kept only the latest outcome (#21).
+**Decision**:
+- `decision_events` records every status change of a (track, source, Target): who made it (deck, history, undo, apply or
+  migration), from what, to what and when. Database triggers refuse updates and deletes. `proposals.status` stays the
+  current state and `decisions` stays what the engine reads. Undo is one more event, never a deletion.
+- `proposals.revision` counts status changes. The client sends the one it was looking at; a stale correction gets a 409
+  and the Deck reloads instead of overwriting the newer decision.
+- History is a sheet in the Deck (`H`), one row per pair with its full trail. Review opens the pair as the usual card on
+  top of the queue, which does not move. Closing it changes nothing; "Undecide" returns it to the deck.
+- Undo restores the previous status, which for a reviewed card may be approved or rejected rather than undecided.
+- Undeciding a pair that was picked from another card also reopens that card, so the track is not lost.
+- Once Spotify has the outcome (applied, skipped, or a removal under way) the decision is locked and says so. Moving a
+  track that is already in a Target is a new, separately confirmed review (#18), not an undo.
+**Migration 012** fills the history from the decisions already made. Earlier corrections were overwritten and cannot be
+recovered, so each of those pairs starts from its latest known outcome.
+
+## D055 — A rejection says what it covers and what happens to the source
+
+**Context**: every rejection meant the same thing, and never touched the source (#24).
+**Decision**:
+- Two independent choices, each with a default in Settings > Deck: `reject_scope` (this proposal only, or the whole track)
+  and `reject_source` (keep the track in its source, or remove it on apply). Both start from the choice that loses nothing.
+- After a rejection the Deck shows a slip with both, prefilled. It does not ask: the decision is already saved, and
+  changing the slip edits that one decision. The defaults do not move.
+- Ignoring a track is its own fact, `track_suppressions`, not a set of rejections. "Not here" is not "I dislike it", which
+  matters for #17. Undecided cards of an ignored track become `ignored`: hidden, same ids, back when it is taken back.
+  Approvals already made stay.
+- A removal is only queued. It has its own section in the Apply summary, where it can be cancelled without cancelling the
+  rejection. The apply reads the source again before removing, like every other write.
+- An approval that explicitly keeps the track in the same source wins over the removal. If an approval of the track could
+  not be written, the removal waits, because the source may be its only place.
+- A source that is not yours offers no removal. If the default asks for one, the rejection keeps the track.
+- A completed removal locks the decision (D054). Undo never claims to reverse something Spotify already did.
+**Migration 013** adds `proposals.reject_scope` and `track_suppressions`. Rejections already made read as "this proposal
+only, kept in source", which is what they did.
+
+## D056 — A track in a Target can be reviewed, and what the user decided about it holds
+
+**Context**: Targets were destinations and learning material only. A Target can grow tracks that do not represent it, and
+nothing asked about them (#18). Until now every member counted the same, however it got there.
+
+**What a membership is.** `target_memberships` (a view) derives one state per track and Target from Spotify and the
+decisions. No second copy can drift from them:
+
+| State | Meaning | Reviewed? |
+|---|---|---|
+| `imported` | Spotify has it there. Never read as a choice | Yes |
+| `assigned` | The user approved it into this Target | No, it is stable |
+| `confirmed` | The user was asked and kept it | No, it is stable |
+
+**The advice.** `reviews.advise` scores each track with the track itself left out of every profile:
+- *at home*: nothing fits better by at least 2 points of affinity, or the better Target already has it too. Nothing is asked.
+- *move*: a Target it is not in fits better by that margin, with confidence of 30 or more.
+- *doubt*: the margin is there, the confidence is not. The advice is to keep it, and the user can say so for good.
+
+**The decisions.**
+- A review is a proposal of `kind` `review` whose source is the Target. The Deck, history, undo, reject options and apply
+  are the same ones. Keeping it is that proposal with the Target equal to the source: `confirmed`, nothing to write.
+- A move takes the track out of the old Target, because that is what the card asks. One tap makes it a copy.
+- Rejecting a move is not a confirmation. That move does not come back, and the state stays `imported`.
+- Putting it off records nothing. Choosing another Target by hand is recorded with `instead_of`.
+- The reject defaults of D055 are about Inboxes: a review always starts from "this match only, stays".
+- Confirmations do not feed the matching engine yet. That is a choice for #17.
+- After `review_after_months` (12, or never) a decision can be looked at again, only for a clear move. The old decision
+  stays on record, the card shows its date, and nothing moves by itself.
+- Two crossed moves never remove a track from both Targets: a track that is landing somewhere does not leave from there.
+- Only Targets you own are reviewed, since Spotify lets Stub remove from no others.
+
+**When it runs.** When "Review Targets" is opened and the last look is over 24 hours old, or on request. It runs in the
+background without holding the write lock: 24 s for 7,200 synthetic memberships in 24 Targets.
+
+**Profile strategies compared** in `docs/eval/membership-review.md`: learning a Target only from its undoubted members
+found a few more misplaced tracks but roughly doubled the wrong moves, so profiles keep using every member.
+**Migration 014** adds `proposals.kind` and the view. No existing row changes.
