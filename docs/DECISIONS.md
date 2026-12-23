@@ -500,6 +500,30 @@ purpose (#14). Spotify documents removal by track only: every copy of it in the 
   rejection that also removes) does not count as the one that stays, and copies in a decision not yet applied wait.
   When a track leaves a playlist altogether, its undecided cards and reviews from there go too. Decisions stay.
 
+## D059 — Keep Python and React, and type the contract between them (proposed)
+
+**Status**: proposed on 2026-12-23, waiting for the user's decision. Nothing has been migrated.
+**Context**: #23 asks whether Stub should converge on one language. The full study is in `docs/STACK_STUDY.md`. No API operation
+declares what it returns, so nothing checks what the frontend reads. The history shows no bug caused by it so far.
+**Proposed decision**:
+- The backend stays in Python and the frontend in React and JavaScript. No second backend runtime.
+- FastAPI routes declare their answers. Types for the frontend are generated from that and checked in CI through JSDoc.
+- It is done in four phases, each its own pull request with no change in behaviour. It can stop after the second.
+
+**Why**: on one Library slice, declared answers caught the same renamed field and removed state as a TypeScript backend, with 45
+lines instead of a rewrite. They also refused a missing column that the TypeScript version let through.
+
+**Alternatives set aside**:
+- *TypeScript backend*: about 3,170 lines to rewrite, including sync, apply and login, and Python stays for Essentia and CLAP.
+  Its lists took about 30 to 50% less time, mostly thanks to a newer SQLite, which Python can use too.
+- *Python frontend*: 6.3 MB of runtime in the browser, or a rebuild of the Deck on another UI framework.
+- *Go, Rust, RPC layers*: one more language or protocol with no problem found that they would solve.
+
+**Costs and risks**: a response model for each JSON route and 58 type errors to clear. A wrong model can turn a working answer into
+an error or drop a field, so tests compare answers before and after. Rollback is removing the models or the CI step.
+**Reconsider when**: the audio models run in JavaScript at the recorded accuracy, the audio worker becomes a separate service, or
+contract bugs still reach `main` after the last phase.
+
 ## D060 — Agents use Stub through an MCP server inside the app
 
 **Context**: Claude Code and other agents should be able to search, decide and apply (#2) without a second set of rules and
