@@ -51,6 +51,9 @@ It moves past the "random playlist generator" paradigm: its core is the **ongoin
                                          +-----------------------+
 ```
 
+Agents such as Claude Code are a second client of the same HTTP API, through the MCP server at `/mcp`
+(`backend/app/mcp_server.py`, D060, `docs/MCP.md`).
+
 ---
 
 ## 2. Spotify Authentication (pattern unified from `syncer`)

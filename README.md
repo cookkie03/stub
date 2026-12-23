@@ -49,6 +49,8 @@ Captured from the real app running against a fake Spotify library (`node scripts
   similar tracks, with the snippet on the artwork.
 - **Settings**: playlist roles (Inbox, Target, Archive), the tag vocabulary,
   syncs, audio analyses and the account.
+- **Agents**: Claude Code and other MCP clients can search, decide and prepare an apply. Writing to Spotify takes a
+  preview and a confirmation of that exact plan. Off until you create a token: [`docs/MCP.md`](docs/MCP.md).
 
 ## How it works
 
@@ -100,6 +102,7 @@ and `scripts/verify-golive.sh` on the server. To refresh the README screenshots:
 - `docs/ARCHITECTURE.md`: topology, data flow and the three pipelines.
 - `docs/AUTH.md`: Spotify PKCE authentication, web and headless.
 - `docs/SCHEMA.md`: the SQLite schema.
+- `docs/MCP.md`: connecting Claude Code and other agents.
 - `docs/DECISIONS.md`: architecture decision record.
 - `docs/AUDIO_MODELS_STUDY.md`: the audio model study (Essentia, CLAP, MERT, PENN).
 - `docs/audio-intelligence-roadmap.md`: experimental directions (MERT-v2, MuQ,
