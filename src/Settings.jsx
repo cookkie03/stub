@@ -11,7 +11,7 @@ const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom
 const ROLE_ORDER = { target: 0, intake: 1, archive: 2 }
 // Built from the id Spotify itself returned, never from a name; Liked Songs has a fixed address.
 const spotifyUrl = p => (p.kind === 'liked' ? 'https://open.spotify.com/collection/tracks' : /^[A-Za-z0-9_-]+$/.test(p.spotify_id || '') ? `https://open.spotify.com/playlist/${p.spotify_id}` : null)
-const SETTINGS_TABS = [['playlists', 'Playlists'], ['tags', 'Tags'], ['jobs', 'Jobs'], ['account', 'Account']]
+const SETTINGS_TABS = [['playlists', 'Playlists'], ['deck', 'Deck'], ['tags', 'Tags'], ['jobs', 'Jobs'], ['account', 'Account']]
 const plName = p => (p.kind === 'liked' ? 'Liked Songs' : p.name)
 const ORIGINS = ['mine', 'spotify', 'others']
 const ORIGIN_ORDER = { mine: 0, spotify: 1, others: 2 }
@@ -70,7 +70,7 @@ const AUDIO_FILTERS = {
 const JOB_NAMES = { sync: 'Library sync', audio: 'Audio analysis', backup: 'Daily backup', proposals: 'Proposals' }
 const AUDIO_STATES = { analyzed: 'Analyzed', unmatched: 'Not found', failed: 'Failed', streaming: 'Analyzing', queued: 'Queued' }
 const CONFLICTS = { ALREADY_IN_TARGET: 'Already in Target', SNAPSHOT_CHANGED: 'Playlist changed', NOT_OWNED: 'Not your playlist',
-  REMOTE_ERROR: 'Spotify error', REMOVED_FROM_SOURCE: 'Gone from source', SKIPPED: 'Skipped', RETRY: 'Retried' }
+  REMOTE_ERROR: 'Spotify error', KEPT_BY_APPROVAL: 'Kept in source', REMOVED_FROM_SOURCE: 'Gone from source', SKIPPED: 'Skipped', RETRY: 'Retried' }
 const conflictLine = c => {
   const where = c.playlist_name || c.detail?.target || 'the Target'
   return {
@@ -79,6 +79,7 @@ const conflictLine = c => {
     NOT_OWNED: `${where} isn’t yours, so nothing was written`,
     REMOTE_ERROR: `Spotify answered with an error${c.detail?.status ? ` (${c.detail.status})` : ''}; try the apply again`,
     REMOVED_FROM_SOURCE: 'Already gone from its Inbox',
+    KEPT_BY_APPROVAL: 'Rejected and due to leave its Inbox, but an approval keeps it there',
   }[c.conflict_type] || 'Skipped during the apply'
 }
 const BROKEN = new Set(['REMOTE_ERROR', 'NOT_OWNED'])
@@ -291,6 +292,71 @@ function Playlists({ notify, onChange, syncVersion }) {
   </>
 }
 
+/* What the Deck offers (D053). Only undecided cards come and go: a decision survives any change here. */
+function DeckSettings({ notify }) {
+  const [prefs, setPrefs] = useState(null)
+  useEffect(() => { api('/api/preferences').then(setPrefs).catch(err => notify(err.message, 'error')) }, [notify])
+  if (!prefs) return <div className="skeleton" style={{ height: 80 }} />
+  async function pick(choices) {
+    if (choices === prefs.choices_per_track) return
+    const before = prefs
+    setPrefs({ ...prefs, choices_per_track: choices })
+    try {
+      await api('/api/preferences/choices', { method: 'PUT', body: { choices } })
+      notify('Saved: the deck updates in the background')
+    } catch (err) { setPrefs(before); notify(err.message, 'error') }
+  }
+  async function reject(change) {
+    const next = { scope: prefs.reject_scope, source: prefs.reject_source, ...change }
+    const before = prefs
+    setPrefs({ ...prefs, reject_scope: next.scope, reject_source: next.source })
+    try { await api('/api/preferences/reject', { method: 'PUT', body: next }); notify('Saved for the next rejections') } catch (err) { setPrefs(before); notify(err.message, 'error') }
+  }
+  async function askAgain(months) {
+    if (months === prefs.review_after_months) return
+    const before = prefs
+    setPrefs({ ...prefs, review_after_months: months })
+    try { await api('/api/preferences/review-after', { method: 'PUT', body: { months } }); notify('Saved for the next look through your Targets') } catch (err) { setPrefs(before); notify(err.message, 'error') }
+  }
+  const choice = (key, value, label) => <button type="button" className={prefs[`reject_${key}`] === value ? 'on' : ''}
+    aria-pressed={prefs[`reject_${key}`] === value} onClick={() => prefs[`reject_${key}`] !== value && reject({ [key]: value })}>{label}</button>
+  return <div className="deck-prefs">
+    <div className="pref">
+      <span className="ad-label" id="choices-label">Targets proposed for each track</span>
+      <div className="seg" role="group" aria-labelledby="choices-label">
+        {Array.from({ length: prefs.max_choices }, (_, i) => i + 1).map(n => <button type="button" key={n} className={prefs.choices_per_track === n ? 'on' : ''}
+          aria-pressed={prefs.choices_per_track === n} onClick={() => pick(n)}>{n}</button>)}
+      </div>
+      <p className="muted">Each one is its own card, decided on its own. The deck shows every track’s first choice before any second one.
+        Changing this never touches what you have already decided.</p>
+    </div>
+    <div className="pref">
+      <span className="ad-label" id="reject-scope-label">When you reject</span>
+      <div className="seg" role="group" aria-labelledby="reject-scope-label">
+        {choice('scope', 'proposal', 'This match only')}{choice('scope', 'track', 'Ignore the track')}
+      </div>
+      <p className="muted">{prefs.reject_scope === 'track' ? 'Stub stops proposing the track, from any Inbox to any Target, until you undo it from the history.'
+        : 'The track is not proposed again from that Inbox for that Target. Its other matches stay in the deck.'}</p>
+    </div>
+    <div className="pref">
+      <span className="ad-label" id="reject-source-label">A rejected track</span>
+      <div className="seg" role="group" aria-labelledby="reject-source-label">
+        {choice('source', 'keep', 'Stays in its Inbox')}{choice('source', 'remove', 'Leaves on apply')}
+      </div>
+      <p className="muted">{prefs.reject_source === 'remove' ? 'The removal waits in the Apply summary, where you can still cancel it. Playlists that are not yours are never changed.'
+        : 'Nothing changes on Spotify.'} You can change both for a single rejection, right after it.</p>
+    </div>
+    <div className="pref">
+      <span className="ad-label" id="review-after-label">Ask again about tracks you placed yourself</span>
+      <div className="seg" role="group" aria-labelledby="review-after-label">
+        {[[0, 'Never'], [6, '6 months'], [12, '1 year'], [24, '2 years']].map(([n, label]) => <button type="button" key={n}
+          className={prefs.review_after_months === n ? 'on' : ''} aria-pressed={prefs.review_after_months === n} onClick={() => askAgain(n)}>{label}</button>)}
+      </div>
+      <p className="muted">Reviewing a Target skips what you put or confirmed there.{prefs.review_after_months ? ' After this long a track can come up again, only if another Target clearly fits it better. Nothing moves by itself.' : ''}</p>
+    </div>
+  </div>
+}
+
 function Vocabulary({ notify }) {
   const [tags, setTags] = useState(null)
   const [name, setName] = useState('')
@@ -436,6 +502,11 @@ export default function Settings({ notify, session, onChange, syncVersion }) {
       <h2>Playlists and roles</h2>
       <p className="lede">Inboxes get sorted, Targets receive the tracks. Spotify lets Stub take tracks out of your own playlists and Liked Songs only; from the rest it copies.</p>
       <Playlists notify={notify} onChange={onChange} syncVersion={syncVersion} />
+    </section> : null}
+    {tab === 'deck' ? <section id="spanel-deck" role="tabpanel" aria-labelledby="stab-deck">
+      <h2>Deck</h2>
+      <p className="lede">How many Targets Stub suggests for a track, what a rejection does, and when a track you placed can come up again.</p>
+      <DeckSettings notify={notify} />
     </section> : null}
     {tab === 'tags' ? <section id="spanel-tags" role="tabpanel" aria-labelledby="stab-tags">
       <h2>Tag vocabulary</h2>
