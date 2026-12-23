@@ -40,8 +40,9 @@ oauth_pending (PKCE in progress)   tag_vocabulary (CLAP prompts)   job_locks
 | `track_embeddings` | Normalized little-endian float32 embeddings | PK (`track_id`, `model_name`); v1: `clap-laion-music`, 512 dimensions | worker |
 | `audio_analysis_runs` | Analysis queue and log | UNIQUE `track_id`; `status` queued/streaming/analyzed/failed/unmatched, `priority` (Intake 10), `attempts`, `next_attempt_at`, `peak_rss_mb` | sync (enqueues), worker |
 | `tag_vocabulary` | Zero-shot vocabulary: tag, category, CLAP prompt | PK `tag_name`; `source` preset/user | seed, `PUT /api/vocabulary` |
-| `proposals` | Triage queue | One row per track, source and Target (D053). UNIQUE (user, track, source, Target); `choice` place in the ranking, NULL if the user picked the Target; `status` pending/approved/rejected/applied/skipped/replaced (with `replaced_by`); `confidence` 0–100, `match_reasons`, `alternatives`; `removal` queued/done/skipped | `proposals.regenerate`, UI, apply |
+| `proposals` | Triage queue | One row per track, source and Target (D053). UNIQUE (user, track, source, Target); `choice` place in the ranking, NULL if the user picked the Target; `status` pending/approved/rejected/applied/skipped/replaced (with `replaced_by`); `confidence` 0–100, `match_reasons`, `alternatives`; `removal` queued/done/skipped; `revision` guards against stale corrections | `proposals.regenerate`, UI, apply |
 | `decisions` | Current decision per (track, source, Target): rejected pairs don't come back | UNIQUE (user, track, source, Target); a NULL source, from before migration 011, holds for every Inbox | `PATCH /api/proposals` |
+| `decision_events` | Append-only decision history (D054): origin, previous and new status, time. No foreign keys; triggers refuse UPDATE and DELETE | index on (user, track, source, Target) | `decision_events.record` |
 | `sync_conflicts_log` | Apply audit: ALREADY_IN_TARGET, REMOVED_FROM_SOURCE, SNAPSHOT_CHANGED, NOT_OWNED, REMOTE_ERROR | `resolution` SKIPPED/APPLIED/RETRY, `detail` JSON | `apply.apply_approved` |
 | `job_locks` | Cross-process locks with expiry | PK `name` | scheduler |
 
