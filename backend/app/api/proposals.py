@@ -25,6 +25,7 @@ class ProposalPatch(BaseModel):
     reject_scope: Literal["proposal", "track"] | None = None  # for a rejection; missing follows the default (D055)
     reject_source: Literal["keep", "remove"] | None = None
     revision: int | None = None  # the one on the card; a decision made elsewhere since then is not overwritten (D054)
+    op_id: str | None = Field(None, min_length=8, max_length=64)  # sent again with the same id, a decision lands once (D061)
 
 
 class ApplyDefault(BaseModel):
@@ -190,18 +191,21 @@ def patch_proposal(proposal_id: int, body: ProposalPatch, request: Request, back
     keep = body.keep_in_source if "keep_in_source" in body.model_fields_set else decisions.UNSET
     try:
         with db_of(request).session() as db:
+            if body.op_id and (landed := decisions.replay(db, uid, proposal_id, body.op_id)):
+                return landed
             was_ignored = _ignored(db, uid, proposal_id)
+            before = decisions.revisions(db, uid, proposal_id)
             decided = decisions.decide(db, uid, proposal_id, body.status, body.target_playlist_id, keep, body.origin, body.revision,
-                                       decisions.Reject(body.reject_scope, body.reject_source))
+                                       decisions.Reject(body.reject_scope, body.reject_source),
+                                       {"id": body.op_id, "was": before} if body.op_id else None)
             resumed = was_ignored and not _ignored(db, uid, proposal_id)
-            revisions = {r["id"]: r["revision"] for r in db.execute(  # one gesture can move several of the track's cards
-                """SELECT w.id, w.revision FROM proposals q JOIN proposals w ON w.spotify_user_id=q.spotify_user_id
-                   AND w.track_id=q.track_id WHERE q.id=?""", (decided,))}
+            revisions = decisions.revisions(db, uid, decided)
+            moved = {i: [before[i], r] for i, r in revisions.items() if i in before and before[i] != r}
     except decisions.DecisionError as error:
         raise HTTPException(error.status, error.detail) from error
     if resumed:  # its Inboxes may have changed while it was ignored
         background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
-    return {"ok": True, "proposal_id": decided, "revisions": revisions}
+    return {"ok": True, "proposal_id": decided, "revisions": revisions, "moved": moved}
 
 
 @router.get("/proposals/apply/preview")

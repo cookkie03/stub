@@ -79,6 +79,7 @@ function Figure({ value, unit, label }) {
 
 function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOpen, snippetRef, onAnalysisChange }) {
   const [data, setData] = useState(null)
+  const [away, setAway] = useState(false)  // never opened on this device, and the server cannot be reached
   const [checkVersion, setCheckVersion] = useState(0)
   const receive = useEffectEvent(next => {
     if (data && (data.track.analysis_status !== next.track.analysis_status ||
@@ -92,13 +93,15 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
       try {
         const next = await api(`/api/tracks/${encodeURIComponent(id)}`, { signal: request.signal })
         if (request.signal.aborted) return
+        setAway(false)
         receive(next)
         const { analysis_status: status, next_attempt_at: retry } = next.track
         if (status === 'queued' || status === 'streaming') timer = setTimeout(refresh, 2000)
         if (status === 'failed' && retry) timer = setTimeout(refresh, Math.max(2000, Date.parse(retry) - Date.now()))
       } catch (err) {
         if (!request.signal.aborted) {
-          notify(err.message, 'error')
+          if (err.status === 0) setAway(true)
+          else notify(err.message, 'error')
           timer = setTimeout(refresh, 5000)
         }
       }
@@ -111,6 +114,7 @@ function Detail({ id, hues, onOpen, onClose, notify, wide, embedOpen, setEmbedOp
   const listen = useCallback(() => { if (!snippet.toggle()) setEmbedOpen(v => !v) }, [snippet, setEmbedOpen])
   snippetRef.current = listen
 
+  if (!t && away) return <div className="detail-body"><p className="muted">The details of this track are not on this device. They open when the connection is back.</p></div>
   if (!t) return <div className="detail-body" aria-busy="true">
     <div className="d-head"><div className="skeleton" style={{ width: 112, height: 112 }} /><div style={{ flex: 1 }}>
       <div className="skeleton" style={{ height: 22, width: '70%' }} /><div className="skeleton" style={{ height: 14, width: '45%', marginTop: 10 }} /></div></div>

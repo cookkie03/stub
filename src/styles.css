@@ -138,6 +138,10 @@ kbd {
   display: flex; justify-content: space-between; gap: 12px; align-items: center;
 }
 .banner.info { border-color: var(--line-strong); background: var(--panel); color: var(--text); }
+/* It can stay for the whole session, so it takes as little of the card as it can. */
+.banner.slim { min-height: 36px; margin: 0 16px 4px; padding: 3px 12px; font-size: 14px; }
+.banner.slim .btn { position: relative; min-height: 28px; padding: 0 6px; border-color: transparent; text-decoration: underline; }
+.banner.slim .btn::before { content: ''; position: absolute; inset: -8px; } /* 44px hit area */
 .toast {
   position: fixed; display: flex; align-items: center; gap: 12px; cursor: pointer; left: 50%; top: calc(env(safe-area-inset-top) + 66px); z-index: 60; transform: translateX(-50%);
   width: max-content; max-width: min(92vw, 420px); padding: 12px 18px; border-radius: 999px;
