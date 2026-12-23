@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from backend.app.api.library_facets import FACETS
-from backend.app.track_query import SORTS
+from backend.app.track_query import CURATION, SORTS
 from tests.fakes.spotify import make_track
 
 # id: (title, artists, album, ms, bpm, key, genres, moods, other tags)
@@ -186,3 +186,10 @@ def test_facet_search_and_limit(facet, logged_in):
     assert facet("artist", find="olafur") == {"Ólafur Arnalds": 1}
     first = logged_in.get("/api/library/facets/album", params={"limit": 1}).json()
     assert first == {"total": 3, "options": [{"value": "Migration", "label": "Migration", "detail": "Several artists", "count": 2}]}
+
+
+def test_the_curation_of_a_track_is_looked_up_by_track(database):
+    """With an index on the user alone, each track reads every proposal: minutes on a real library."""
+    with database.session() as db:
+        plan = [r["detail"] for r in db.execute(f"EXPLAIN QUERY PLAN SELECT {CURATION} FROM tracks t", ("me",))]
+    assert any("SEARCH c " in step and "track_id=?" in step for step in plan), plan
