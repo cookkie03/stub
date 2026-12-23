@@ -12,7 +12,7 @@ from .deps import active_user_id, db_of
 
 router = APIRouter(prefix="/api/library")
 
-Facet = Literal["artist", "album", "genre", "mood", "tag", "playlist", "camelot", "analysis", "curation"]
+Facet = Literal["artist", "album", "genre", "mood", "tag", "playlist", "camelot", "analysis", "curation", "decade"]
 TAGS = "JOIN track_tags g ON g.track_id=t.id"
 
 # facet -> (value, label, detail, extra join, extra condition). CURATION takes the user id, and so does the playlist join.
@@ -25,6 +25,7 @@ FACETS: dict[str, tuple[str, str, str, str, str]] = {
     "tag": ("g.tag_name", "NULL", "NULL", TAGS, "g.category NOT IN ('genre', 'mood') AND g.model_source != 'essentia'"),
     "playlist": ("p.id", "CASE p.kind WHEN 'liked' THEN 'Liked Songs' ELSE p.name END", "NULL",
                  "JOIN playlist_items i ON i.track_id=t.id JOIN playlists p ON p.id=i.playlist_id AND p.spotify_user_id=?", ""),
+    "decade": ("t.recording_year / 10 * 10", "(t.recording_year / 10 * 10) || 's'", "NULL", "", ""),
     "camelot": ("f.camelot_key", "NULL", "NULL", "", ""),
     "analysis": ("COALESCE(r.status, 'none')", "NULL", "NULL", "", ""),
     "curation": (CURATION, "NULL", "NULL", "", ""),

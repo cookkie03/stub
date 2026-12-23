@@ -152,10 +152,11 @@ def store(database: Database, job: dict, result: dict) -> str:
                 tags.append(("instrumental" if inst >= 0.7 else "vocal-heavy", "technical", max(inst, 1 - inst), "essentia_effnet", None))
             if f.get("bpm"):
                 tags.append((f"{int(round(f['bpm']))}bpm", "technical", 1.0, "essentia", None))
+            category = {r[0]: r[1] for r in db.execute("SELECT tag_name, category FROM tags")}  # the user may have moved a tag
             db.executemany(
                 """INSERT OR IGNORE INTO track_tags(track_id, tag_name, category, confidence, model_source, similarity, model_version, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                [(track_id, known.get(n, n), c, conf, src, sim, version, stamp) for n, c, conf, src, sim in tags])
+                [(track_id, known.get(n, n), category.get(known.get(n, n), c), conf, src, sim, version, stamp) for n, c, conf, src, sim in tags])
             from ..matching import EMBEDDING_MODEL
 
             if result.get("embedding"):

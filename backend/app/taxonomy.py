@@ -66,14 +66,17 @@ def aliases(db: sqlite3.Connection) -> dict[str, str]:
 def register(db: sqlite3.Connection, name: str, category: str, parent: str | None = None, source: str = "model") -> None:
     """Make sure a tag exists. What is already known, a user's edit above all, is never overwritten."""
     if parent and parent != name:
-        db.execute("INSERT OR IGNORE INTO tags(tag_name, category, source) VALUES (?, ?, ?)", (parent, category, source))
+        register(db, parent, category, PARENTS.get(parent), source)
     db.execute("INSERT OR IGNORE INTO tags(tag_name, category, parent, source) VALUES (?, ?, ?, ?)",
                (name, category, parent if parent != name else None, source))
 
 
 def seed(db: sqlite3.Connection) -> None:
     """Presets, vocabulary and the genres already found. Safe to run at every start."""
+    known = aliases(db)
     for r in db.execute("SELECT tag_name, category, source FROM tag_vocabulary").fetchall():
+        if r["tag_name"] in known:  # merged into another tag
+            continue
         register(db, r["tag_name"], r["category"], PARENTS.get(r["tag_name"]), "user" if r["source"] == "user" else "preset")
     for name, tag in ALIASES.items():
         if not db.execute("SELECT 1 FROM tags WHERE tag_name=? AND source='user'", (name,)).fetchone():

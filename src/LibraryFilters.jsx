@@ -143,6 +143,7 @@ export default function LibraryFilters({ f, set, params, targets, hues, playlist
       <Picker label="Mood" plural="moods" {...list('mood')} />
       <Picker label="Other tags" plural="tags" {...list('tag')} />
       <Picker label="Artist" plural="artists" {...list('artist')} />
+      <Picker label="Decade" plural="decades" {...list('decade')} />
       <Picker label="Album" plural="albums" {...list('album')} />
     </div>
     <Group label="Playlist role">

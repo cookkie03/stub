@@ -152,3 +152,32 @@ test('desktop: Shift-click on a column sorts by it second', async ({ page }) => 
   await page.locator('.thead button', { hasText: 'Key' }).click({ modifiers: ['Shift'] })
   await expect(page.getByRole('button', { name: 'Sorted by BPM, ascending, then Key, ascending. Change' })).toBeVisible()
 })
+
+for (const width of [390, 1280]) {
+  test(`the detail tells numbers, tags and metadata apart, and a decade filters at ${width}px`, async ({ page }) => {
+    await openLibrary(page, width)
+    await page.locator('.trow').first().click()
+    const detail = page.getByRole(width >= 1000 ? 'complementary' : 'dialog', { name: 'Track detail' })
+    await expect(detail.getByRole('group', { name: 'Artists' })).toBeVisible()
+    await expect(detail.locator('.facts')).toContainText('Released')
+    await expect(detail.locator('.estimates li', { hasText: 'Danceability' })).toContainText(/[01]\.\d\d/)
+    await expect(detail.locator('.tag-groups dt').first()).toBeVisible()
+    await expect(detail.locator('.tag-groups')).not.toContainText(/\d+ ?(bpm|%)/)
+    const block = detail.locator('.classification')
+    expect(await block.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/top-${width}.png` })
+    await block.evaluate(el => el.scrollIntoView())
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/class-${width}.png` })
+    await page.keyboard.press('Escape')
+
+    await page.getByRole('button', { name: 'Filters (F)' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Filters' })
+    await sheet.getByRole('button', { name: /^Decade/ }).click()
+    const option = sheet.getByRole('group', { name: 'decades' }).getByRole('button').first()
+    const decade = parseInt(await option.locator('.opt-name').textContent(), 10)
+    await option.click()
+    await sheet.locator('.cta').click()
+    await expect(page.locator('.fchip')).toHaveText(new RegExp(`${decade}s`))
+    await expect(page.locator('.lib-meta .total .num')).toHaveText(String((await list(page, { decade })).total))
+  })
+}
