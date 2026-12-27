@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Annotated, Literal
 
 import numpy as np
@@ -32,6 +33,28 @@ class VocabularyItem(BaseModel):
     category: str = "custom"
     prompt: str | None = None
     enabled: bool = True
+
+
+# The ids Spotify generates for an account. Old usernames are ids too, but read as names.
+OPAQUE_ID = re.compile(r"31[a-z0-9]{26}|[a-z0-9]{25}")
+
+
+def credited(people: list[tuple[str | None, str | None]]) -> list[str]:
+    """Names for (id, name) pairs. Somebody Spotify gives no name for is counted, never shown as an opaque id."""
+    names, unnamed = [], {}
+    for person, name in people:
+        label = name or person
+        if not label:
+            continue
+        if label == person and OPAQUE_ID.fullmatch(person):
+            unnamed.setdefault(person, len(names))  # where the first of them would have stood
+        else:
+            names.append(label)
+    names = list(dict.fromkeys(names))
+    if unnamed:
+        count = len(unnamed)
+        names.insert(min(unnamed.values()), "Unnamed user" if count == 1 else f"{count} unnamed users")
+    return names
 
 
 def track_row(row) -> dict:
@@ -83,12 +106,13 @@ def playlists(request: Request) -> dict:
             adders.setdefault(r[0], []).append(r[1])
     out = []
     for r in rows:
-        owner = user_name if r["is_owned"] or r["kind"] == "liked" else (names.get(r["owner_id"]) or r["owner_name"] or r["owner_id"])
+        me = r["is_owned"] or r["kind"] == "liked"
+        owner = (uid, user_name) if me else (r["owner_id"], names.get(r["owner_id"]) or r["owner_name"])
         # The people behind it, named as Spotify names them: the owner first, then everyone else who added tracks.
-        people = [owner] + [names.get(i) or i for i in adders.get(r["id"], []) if i != r["owner_id"] and not (r["is_owned"] and i == uid)]
+        authors = credited([owner] + [(i, names.get(i)) for i in adders.get(r["id"], []) if i != r["owner_id"] and not (r["is_owned"] and i == uid)])
         out.append({**{k: v for k, v in dict(r).items() if k != "owner_id"},
                     "profile_override": json.loads(r["profile_override"] or "null"),
-                    "owner": owner, "authors": list(dict.fromkeys(people)),
+                    "owner": next(iter(credited([owner])), None), "authors": authors,
                     "made_for_you": bool(sync_mod.MADE_FOR_YOU_ONLY.match((r["name"] or "").strip()))})
     return {"user_name": user_name, "playlists": out}
 

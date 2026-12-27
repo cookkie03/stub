@@ -81,3 +81,19 @@ for (const width of [390, 1440]) {
     }).toBeLessThanOrEqual(10)
   })
 }
+
+test('a long list of names wraps instead of being cut off', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const authors = ['Owner One', 'Collaborator Two', 'Collaborator Three 💫', 'Collaborator.Number.Four', 'Collaborator Five']
+  await page.route('**/api/playlists', route => route.fulfill({ json: { user_name: 'Owner One', playlists: [
+    { id: 1, name: 'Shared', kind: 'playlist', origin: 'mine', role: 'intake', role_source: 'manual', owner: 'Owner One', is_owned: true, authors },
+  ] } }))
+  await page.goto('/__e2e/login')
+  await page.goto('/#settings')
+  const shown = page.locator('.origin-shown')
+  await expect(shown).toHaveText(authors.join(', '))
+  const box = await shown.evaluate(e => ({ cut: e.scrollWidth > e.clientWidth, height: e.getBoundingClientRect().height, right: e.getBoundingClientRect().right }))
+  expect(box.cut).toBe(false)
+  expect(box.height).toBeGreaterThan(44)  // more than one line
+  expect(box.right).toBeLessThanOrEqual(390)
+})

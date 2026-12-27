@@ -19,7 +19,6 @@ import sqlite3
 import time
 import uuid
 from collections.abc import Callable
-from urllib.parse import quote
 
 from . import catalog, prefs
 from .db import Database, now
@@ -84,8 +83,6 @@ MADE_FOR_YOU_ONLY = re.compile(
     r"^(daily mix \d+|discover weekly|scopri ogni settimana|release radar|radar delle novit[aà]|on repeat|in repeat|"
     r"repeat rewind|time capsule|capsula del tempo|daylist|your top songs \d{4}|i tuoi brani preferiti( del)? \d{4}|"
     r"my playlist in a bottle( \d{4})?|la mia playlist futuristica( \d{4})?|brani piaciuti mix)$", re.IGNORECASE)
-PROFILE_LOOKUPS = 10      # people resolved per sync: a few calls, never a burst that earns a 429
-PROFILE_RETRY_DAYS = 7
 
 
 def detect_origin(kind: str, owner_id: str | None, is_owned: bool, name: str, added_days: int) -> str:
@@ -238,7 +235,6 @@ def sync_playlists(database: Database, client: SpotifyClient, user_id: str, sync
         for row in rows:
             if row["spotify_id"] not in seen:
                 db.execute("UPDATE playlists SET removed_remotely_at=?, snapshot_id=NULL WHERE id=?", (now(), row["id"]))
-    resolve_profiles(database, client, user_id)
 
 
 def pick_cover(images: list[dict] | None) -> str | None:
@@ -246,33 +242,6 @@ def pick_cover(images: list[dict] | None) -> str | None:
     usable = [i for i in images or [] if i.get("url")]
     sized = sorted((i for i in usable if (i.get("width") or 0) >= 160), key=lambda i: i["width"])
     return (sized or usable or [{}])[0].get("url")
-
-
-def resolve_profiles(database: Database, client: SpotifyClient, user_id: str) -> int:
-    """Learn the display name of collaborators (``added_by`` is only an id). Best effort, a few lookups per sync:
-    the first rate limit or outage ends the pass, and a name Spotify won't give is not asked again for a week."""
-    cutoff = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - PROFILE_RETRY_DAYS * 86400))
-    with database.session() as db:
-        ids = [r[0] for r in db.execute(
-            """SELECT DISTINCT i.added_by FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
-               WHERE p.spotify_user_id=? AND i.added_by != '' AND i.added_by NOT IN (?, 'spotify')
-                 AND NOT EXISTS (SELECT 1 FROM spotify_profiles s WHERE s.spotify_id = i.added_by
-                                 AND (s.display_name IS NOT NULL OR s.fetched_at > ?)) LIMIT ?""",
-            (user_id, user_id, cutoff, PROFILE_LOOKUPS))]
-    learned = 0
-    for person in ids:
-        try:
-            name = client.get(f"/users/{quote(person, safe='')}").get("display_name")
-        except SpotifyError as error:
-            if error.status not in (403, 404):
-                break
-            name = None
-        with database.session() as db:
-            db.execute("INSERT INTO spotify_profiles(spotify_id, display_name, fetched_at) VALUES (?, ?, ?) "
-                       "ON CONFLICT(spotify_id) DO UPDATE SET display_name=excluded.display_name, fetched_at=excluded.fetched_at",
-                       (person, name, now()))
-        learned += bool(name)
-    return learned
 
 
 def enqueue_audio(db: sqlite3.Connection) -> int:
