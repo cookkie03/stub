@@ -298,7 +298,7 @@ def test_shuffle_draws_a_new_order_keeps_decisions_and_defers_recent_tracks(logg
 
 def test_playlists_name_their_people_as_spotify_does(logged_in, fake):
     """Settings shows who is behind a playlist by display name: you, Spotify, 'Made for you', other owners, collaborators."""
-    fake.people["mati"] = "Mati"
+    fake.add_playlist("by-mati", "By Mati", [make_track("b1")], owner_id="mati", owner_name="Mati")  # where the name comes from
     fake.add_playlist("mine", "Mine", [make_track("m1")])
     fake.add_playlist("shared", "Shared", [make_track("s1"), make_track("s2")], added_by=[fake.user_id, "mati"], days_apart=True)
     fake.add_playlist("theirs", "Theirs", [make_track("t1")], owner_id="friend-1", owner_name="Giulia")
@@ -313,6 +313,20 @@ def test_playlists_name_their_people_as_spotify_does(logged_in, fake):
     assert by["Theirs"]["owner"] == "Giulia" and by["Theirs"]["authors"] == ["Giulia"]
     assert by["This Is Fisher"]["owner"] == "Spotify" and not by["This Is Fisher"]["made_for_you"]  # Spotify's own list
     assert by["Daily Mix 1"]["owner"] == "Spotify" and by["Daily Mix 1"]["made_for_you"]            # made for you, by Spotify
+
+
+def test_an_opaque_account_id_is_never_shown_as_a_name(logged_in, fake):
+    """Spotify gives no name for other people (GET /users/{id} is gone): count them, keep old usernames."""
+    first, second = "31aaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbb"
+    fake.add_playlist("shared", "Shared", [make_track("s1"), make_track("s2")], added_by=[first, second],
+                      owner_id="ccccccccccccccccccccccccc", owner_name="ccccccccccccccccccccccccc", days_apart=True)
+    fake.add_playlist("legacy", "Legacy", [make_track("l1")], owner_id="oldusername7", owner_name="oldusername7")
+    logged_in.post("/api/sync")
+    by = {p["name"]: p for p in logged_in.get("/api/playlists").json()["playlists"]}
+    assert by["Shared"]["owner"] == "Unnamed user"
+    assert by["Shared"]["authors"] == ["3 unnamed users"]
+    assert by["Legacy"]["authors"] == ["oldusername7"]
+    assert not [c for c in fake.calls if c[1].startswith("/v1/users/")]
 
 
 def test_playlist_covers_are_stored_from_the_list_and_missing_ones_stay_empty(logged_in, fake):

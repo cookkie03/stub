@@ -440,7 +440,7 @@ test('sorting and filters on library and settings lists, persisted across reload
   const credit = row => row.locator('.origin-select option:checked')
   await expect(credit(mixRow)).toHaveText('Made for Luca · Spotify')
   await expect(mixRow.getByRole('button', { name: 'Inbox', pressed: true })).toBeVisible()
-  await expect(credit(roles.locator('.pl', { hasText: 'x Nico' }))).toHaveText('Luca, Mati')
+  await expect(credit(roles.locator('.pl', { hasText: 'x Nico' }))).toHaveText('Luca, mati')
   await roles.getByRole('button', { name: 'Filters' }).click()
   await roles.getByRole('group', { name: 'Authors' }).getByRole('button', { name: 'Several authors' }).click()
   await expect(roles.locator('.pls .pl')).toHaveCount(1)

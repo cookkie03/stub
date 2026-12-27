@@ -237,10 +237,11 @@ was only a new order. Nothing is written: no playlist, role or proposal changes.
 **Decision**: a playlist's credit is its people's display names. Yours: your name; collaborative: the owner first, then
 everyone who added tracks ("Luca, Mati"); someone else's: the owner's name; Spotify's own lists: "Spotify"; the ones it
 builds for you (Daily Mix, Discover Weekly, Release Radar…, a narrower list than the origin heuristic, so editorial
-"This Is …" lists stay plain "Spotify"): "Made for <you> · Spotify". `added_by` is only an id, so names are resolved with
-`GET /users/{id}` into `spotify_profiles`: at most 10 lookups per sync, stopped by the first rate limit or outage, a
-refused one retried after a week; until then the id is shown. The origin override (mine / Spotify / someone else) is the
-same select, now labelled with the credit it would show.
+"This Is …" lists stay plain "Spotify"): "Made for <you> · Spotify". `added_by` is only an id, and Spotify removed
+`GET /users/{id}` in February 2026: a person has a name only if they also own a playlist in the library. Public profile
+pages are not read (Spotify's terms forbid scraping; the owner decided against it). An opaque account id is never
+shown: it reads "Unnamed user". A collaborator who never added a track is not listed by any Spotify API. The origin
+override (mine / Spotify / someone else) is the same select, its text drawn outside it so a long list of names wraps.
 
 ## D045 — Playlist covers where a name is a choice
 
