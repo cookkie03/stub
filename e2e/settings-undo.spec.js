@@ -111,3 +111,23 @@ test('an Undo that fails says so and shows what the server has', async ({ page }
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await group.getByRole('button', { name: was, exact: true }).click()
 })
+
+test('an Undo that only half works does not say nothing was undone', async ({ page }) => {
+  const inbox = (await playlists(page)).find(p => p.role === 'intake' && (p.is_owned || p.kind === 'liked'))
+  await page.goto('/#settings')
+  const group = page.getByRole('group', { name: 'On apply, a track' })
+  const was = await group.locator('button[aria-pressed="true"]').textContent()
+  const before = was === 'Moves'
+  // One Inbox set differently from the default, so that the Undo has to write it back on its own.
+  const differs = await page.request.patch(`/api/playlists/${inbox.id}`, { headers: CSRF, data: { remove_after_move: !before } })
+  expect(differs.ok()).toBeTruthy()
+  await page.reload()
+  await group.locator('button[aria-pressed="false"]').click()
+  await expect(toast(page)).toContainText('Tracks now')
+  await page.route(`**/api/playlists/${inbox.id}`, route => route.fulfill({ status: 500, json: { detail: 'Broken on purpose' } }))
+  await undo(page).click()
+  await expect(toast(page)).toHaveText('Not everything was undone. Broken on purpose')
+  await expect(group.locator('button[aria-pressed="true"]')).toHaveText(was)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.request.patch(`/api/playlists/${inbox.id}`, { headers: CSRF, data: { remove_after_move: Boolean(inbox.remove_after_move) } })
+})

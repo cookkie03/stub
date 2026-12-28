@@ -4,9 +4,9 @@ const UNDONE = 'stub:undone'
 
 /** A toast that says what changed and takes it back. `revert` writes the previous value to the server.
     It still works after the screen that made the change is gone: whatever is on screen then reads the server again. */
-export function undoable(notify, message, revert, done = 'Undone') {
+export function undoable(notify, message, revert, done = 'Undone', failed = 'Not undone') {
   notify(message, 'info', { label: 'Undo', run: async () => {
-    try { await revert(); notify(done) } catch (err) { notify(`Not undone. ${err.message}`, 'error') }
+    try { await revert(); notify(done) } catch (err) { notify(`${failed}. ${err.message}`, 'error') }
     window.dispatchEvent(new Event(UNDONE))
   } })
 }

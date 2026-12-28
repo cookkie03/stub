@@ -190,7 +190,7 @@ function ApplyDefault({ notify, onSaved, move, setMove, rows }) {
       const n = r.playlists === 1 ? '1 Inbox' : `${r.playlists} Inboxes`
       const said = value ? `Tracks now leave ${n} on apply` : `Tracks now stay in ${n} too`
       if (before === null) notify(said)
-      else undoable(notify, said, () => undo(before, inboxes), 'Undone: every Inbox is as it was')
+      else undoable(notify, said, () => undo(before, inboxes), 'Undone: every Inbox is as it was', 'Not everything was undone')
       onSaved?.()
     } catch (err) { setMove(before); notify(err.message, 'error') }
   }

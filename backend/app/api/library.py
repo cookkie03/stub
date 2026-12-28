@@ -9,9 +9,9 @@ import numpy as np
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from .. import prefs, reviews, taxonomy
 from .. import proposals as proposals_mod
 from .. import sync as sync_mod
-from .. import taxonomy
 from ..db import now
 from ..matching import EMBEDDING_MODEL
 from ..track_query import ADDED_AT, BASE, CURATION, TrackQuery, order_by
@@ -129,6 +129,9 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request, back
             raise HTTPException(404, "Playlist not found")
         if body.role == "target" and row["kind"] == "liked":
             raise HTTPException(422, "Liked Songs cannot be a Target")
+        # Leaving the Targets dropped the open questions about their tracks: an Undo that brings one back asks them again.
+        ask_again = (body.role_source is not None and body.role == "target" and row["role"] != "target"
+                     and prefs.get(db, reviews.SUMMARY, "") != "")
         if body.origin:
             if row["kind"] == "liked" and body.origin != "mine":
                 raise HTTPException(422, "Liked Songs is always yours")
@@ -147,6 +150,8 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request, back
                        (json.dumps(body.profile_override) if body.profile_override else None, now(), playlist_id))
     # Ranking a real library takes seconds: answer now, rank after the response (and one pass at a time).
     background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
+    if ask_again:
+        background.add_task(reviews.refresh, db_of(request), uid)
     return {"ok": True}
 
 
