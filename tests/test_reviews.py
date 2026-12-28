@@ -206,3 +206,15 @@ def test_what_the_user_said_of_the_fit_guides_the_review():
     ask = lambda track, home, said, margin: reviews.advise(Engine(tracks, profiles, said=said), track, {home}, margin, 0)[home].kind  # noqa: E731
     assert ask("h0", 1, {}, 0) == "home" and ask("h0", 1, {("h0", 1): "no"}, 99) == "move"
     assert ask("h0", 2, {}, 0) == "move" and ask("h0", 2, {("h0", 2): "yes"}, 0) == "home"
+
+
+@pytest.mark.parametrize("change", [{"role": "archive"}, {"origin": "others"}])
+def test_undoing_a_playlist_change_brings_its_open_question_back(targets, change):
+    path = f"/api/playlists/{targets.ids['Alpha']}"
+    before = next(p for p in targets.client.get("/api/playlists").json()["playlists"] if p["name"] == "Alpha")
+    asked = queue(targets)
+    assert targets.client.patch(path, json=change).status_code == 200
+    assert queue(targets) == []
+    undo = {k: before[k] for k in ("role", "role_source", "origin", "origin_source")}
+    assert targets.client.patch(path, json=undo).status_code == 200
+    assert queue(targets) == asked == [("stray", "Alpha", "Beta")]

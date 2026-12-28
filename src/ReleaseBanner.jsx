@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { IconX } from './icons.jsx'
 
 const RELEASE = {
-  id: '2026-12-27-author-names',
-  date: '2026-12-27',
-  label: 'Dec 27',
+  id: '2026-12-28-settings-undo',
+  date: '2026-12-28',
+  label: 'Dec 28',
   notes: [
+    'Changed something in Settings by mistake? The message that confirms it now has an Undo button.',
     'Settings no longer shows account codes as author names, and long lists of authors are no longer cut off.',
     'Sets builds a playlist from your analyzed library, in an order meant to mix well. Say what it should sound like with playlists, tags or a sentence.',
     'Doubles finds tracks that sit in more than one playlist, or twice in the same one. You choose which copies stay, and removed ones can be put back.',

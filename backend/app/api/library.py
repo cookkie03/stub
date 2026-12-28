@@ -9,9 +9,9 @@ import numpy as np
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from .. import prefs, reviews, taxonomy
 from .. import proposals as proposals_mod
 from .. import sync as sync_mod
-from .. import taxonomy
 from ..db import now
 from ..matching import EMBEDDING_MODEL
 from ..track_query import ADDED_AT, BASE, CURATION, TrackQuery, order_by
@@ -26,6 +26,9 @@ class PlaylistPatch(BaseModel):
     remove_after_move: bool | None = None
     profile_override: dict | None = None
     origin: Literal["mine", "spotify", "others"] | None = None
+    # Only Undo sends these, to hand a role or a credit back to what it was: "auto" lets later syncs decide again.
+    role_source: Literal["auto", "manual"] | None = None
+    origin_source: Literal["auto", "manual"] | None = None
 
 
 class VocabularyItem(BaseModel):
@@ -124,15 +127,19 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request, back
         row = db.execute("SELECT * FROM playlists WHERE id=? AND spotify_user_id=?", (playlist_id, uid)).fetchone()
         if not row:
             raise HTTPException(404, "Playlist not found")
-        if body.role:
-            if body.role == "target" and row["kind"] == "liked":
-                raise HTTPException(422, "Liked Songs cannot be a Target")
-            db.execute("UPDATE playlists SET role=?, role_source='manual', updated_at=? WHERE id=?", (body.role, now(), playlist_id))
+        if body.role == "target" and row["kind"] == "liked":
+            raise HTTPException(422, "Liked Songs cannot be a Target")
+        # Leaving the Targets dropped the open questions about their tracks: an Undo that brings one back asks them again.
+        ask_again = (body.role_source is not None and body.role == "target" and row["role"] != "target"
+                     and prefs.get(db, reviews.SUMMARY, "") != "")
         if body.origin:
             if row["kind"] == "liked" and body.origin != "mine":
                 raise HTTPException(422, "Liked Songs is always yours")
-            db.execute("UPDATE playlists SET origin=?, origin_source='manual', updated_at=? WHERE id=?", (body.origin, now(), playlist_id))
+            db.execute("UPDATE playlists SET origin=?, origin_source=?, updated_at=? WHERE id=?", (body.origin, body.origin_source or "manual", now(), playlist_id))
             sync_mod.classify(db, playlist_id)  # an automatic role follows: made for you / others never become Targets
+        if body.role:  # after the credit, so that a role sent with it is the one that stays
+            db.execute("UPDATE playlists SET role=?, role_source=?, updated_at=? WHERE id=?",
+                       (body.role, body.role_source or "manual", now(), playlist_id))
         if body.remove_after_move is not None:
             if body.remove_after_move and not (row["is_owned"] or row["kind"] == "liked"):
                 raise HTTPException(422, "Other people's playlists are never modified (D017)")
@@ -143,6 +150,8 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request, back
                        (json.dumps(body.profile_override) if body.profile_override else None, now(), playlist_id))
     # Ranking a real library takes seconds: answer now, rank after the response (and one pass at a time).
     background.add_task(proposals_mod.regenerate_soon, db_of(request), uid)
+    if ask_again:
+        background.add_task(reviews.refresh, db_of(request), uid)
     return {"ok": True}
 
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, fmt } from './api.js'
+import { undoable, useReloadOnUndo } from './undo.js'
 
 const WORDS = { like: 'Like', neutral: 'Neutral', dislike: 'Dislike', known: 'I know it', new: 'New to me', yes: 'Fits', unsure: 'Not sure',
   no: 'Doesn’t fit', right: 'Right tag', wrong: 'Wrong tag', for: 'Reason for', against: 'Reason against' }
@@ -13,16 +14,21 @@ function describe(event) {
 
 export default function FeedbackSettings({ notify }) {
   const [data, setData] = useState(null)
-  const load = useCallback(signal => api('/api/feedback', { signal }).then(setData, err => { if (!signal?.aborted) notify(err.message, 'error') }), [notify])
+  const load = useCallback((signal, { live = false, quiet = false } = {}) => api('/api/feedback', { signal, live }).then(setData, err => { if (!signal?.aborted && !quiet) notify(err.message, 'error') }), [notify])
   useEffect(() => {
     const request = new AbortController()
     load(request.signal)
     return () => request.abort()
   }, [load])
+  useReloadOnUndo(() => load(undefined, { live: true, quiet: true }))
 
   async function toggle(use) {
     setData(d => ({ ...d, use }))
-    try { await api('/api/feedback/use', { method: 'PUT', body: { use } }) } catch (err) { notify(err.message, 'error'); load() }
+    const put = value => api('/api/feedback/use', { method: 'PUT', body: { use: value } })
+    try {
+      await put(use)
+      undoable(notify, use ? 'Feedback now ranks the Targets' : 'Feedback no longer ranks the Targets', () => put(!use))
+    } catch (err) { notify(err.message, 'error'); load() }
   }
 
   if (!data) return <div className="skeleton" style={{ height: 160 }} aria-busy="true" />

@@ -343,3 +343,39 @@ def test_playlist_covers_are_stored_from_the_list_and_missing_ones_stay_empty(lo
     assert by["With cover"]["image_url"] == "https://img.example/pl-with.jpg"
     liked = next(p for p in by.values() if p["kind"] == "liked")
     assert by["Without cover"]["image_url"] is None and liked["image_url"] is None
+
+
+def test_a_playlist_change_can_be_taken_back_whole(logged_in, fake):
+    """Undo in Settings: role and credit return with their "automatic or set by you", and so do the proposals (issue #52)."""
+    setup_library(fake)
+    logged_in.post("/api/sync")
+
+    def playlist(name="big target"):
+        return next(p for p in logged_in.get("/api/playlists").json()["playlists"] if p["name"] == name)
+
+    def state():
+        return {k: playlist()[k] for k in ("role", "role_source", "origin", "origin_source")}
+
+    def cards():
+        return sorted((p["track_id"], p["source_playlist_id"], p["target_playlist_id"]) for p in logged_in.get("/api/proposals").json()["proposals"])
+
+    decided = logged_in.get("/api/proposals").json()["proposals"][0]["id"]
+    assert logged_in.patch(f"/api/proposals/{decided}", json={"status": "approved"}).status_code == 200
+
+    def approved():
+        return [p["id"] for p in logged_in.get("/api/proposals?status=approved").json()["proposals"]]
+
+    before, proposed = state(), cards()
+    assert (before["role"], before["role_source"], before["origin_source"]) == ("target", "auto", "auto") and proposed
+    path = f"/api/playlists/{playlist()['id']}"
+
+    for change in ({"role": "archive"}, {"origin": "others"}):
+        assert logged_in.patch(path, json=change).status_code == 200
+        assert state() != before
+        assert logged_in.patch(path, json=before).status_code == 200
+        assert state() == before
+        assert cards() == proposed
+        assert approved() == [decided]
+
+    logged_in.post("/api/sync")  # still automatic, so a sync goes on deciding it
+    assert state() == before

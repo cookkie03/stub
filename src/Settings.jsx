@@ -10,6 +10,7 @@ import { PlaylistCover } from './PlaylistCover.jsx'
 import { flush, look } from './offline/outbox.js'
 import { decisions } from './offline/overlay.js'
 import { wipe } from './offline/store.js'
+import { undoable, useReloadOnUndo } from './undo.js'
 
 const ROLES = [['target', 'Target'], ['intake', 'Inbox'], ['archive', 'Archive']]
 const CATEGORIES = ['genre', 'mood', 'instrument', 'vocal', 'technical', 'custom']
@@ -176,13 +177,8 @@ export function Connect({ session, onConnected, notify }) {
 function ApplyDefault({ notify, onSaved, move, setMove, rows }) {
   // The tap overwrites each Inbox's own switch, so it can be taken back whole: the default, and every Inbox that differed.
   async function undo(before, inboxes) {
-    try {
-      await api('/api/preferences/apply', { method: 'PUT', body: { move: before } })
-      setMove(before)
-      for (const p of inboxes) if (Boolean(p.remove_after_move) !== before) await api(`/api/playlists/${p.id}`, { method: 'PATCH', body: { remove_after_move: Boolean(p.remove_after_move) } })
-      notify('Undone: every Inbox is as it was')
-    } catch (err) { notify(`Not everything was undone. ${err.message}`, 'error') }
-    onSaved?.()
+    await api('/api/preferences/apply', { method: 'PUT', body: { move: before } })
+    for (const p of inboxes) if (Boolean(p.remove_after_move) !== before) await api(`/api/playlists/${p.id}`, { method: 'PATCH', body: { remove_after_move: Boolean(p.remove_after_move) } })
   }
   async function pick(value) {
     if (value === move) return
@@ -192,7 +188,9 @@ function ApplyDefault({ notify, onSaved, move, setMove, rows }) {
     try {
       const r = await api('/api/preferences/apply', { method: 'PUT', body: { move: value } })
       const n = r.playlists === 1 ? '1 Inbox' : `${r.playlists} Inboxes`
-      notify(value ? `Tracks now leave ${n} on apply` : `Tracks now stay in ${n} too`, 'info', before === null ? null : { label: 'Undo', run: () => undo(before, inboxes) })
+      const said = value ? `Tracks now leave ${n} on apply` : `Tracks now stay in ${n} too`
+      if (before === null) notify(said)
+      else undoable(notify, said, () => undo(before, inboxes), 'Undone: every Inbox is as it was', 'Not everything was undone')
       onSaved?.()
     } catch (err) { setMove(before); notify(err.message, 'error') }
   }
@@ -216,19 +214,23 @@ function Playlists({ notify, onChange, syncVersion }) {
   const loaded = useRef(false)  // once the list is up, a failed refresh is only a note
   loaded.current = Boolean(rows)
   useEffect(() => { api('/api/preferences').then(d => setMove(d.move_by_default)).catch(() => setMove(true)) }, [])
-  const load = useCallback(async signal => {
+  const load = useCallback(async (signal, { live = false, quiet = false } = {}) => {
     const version = ++loadVersion.current
     setFailure(null)
     try {
-      const data = await api('/api/playlists', { signal })
+      const data = await api('/api/playlists', { signal, live })
       if (version === loadVersion.current) { setUser(data.user_name); setRows(data.playlists) }
-    } catch (err) { if (!signal?.aborted && version === loadVersion.current) { setFailure(err.message); if (loaded.current) notify(err.message, 'error') } }
+    } catch (err) { if (!signal?.aborted && version === loadVersion.current) { setFailure(err.message); if (loaded.current && !quiet) notify(err.message, 'error') } }
   }, [notify])
   useEffect(() => {
     const request = new AbortController()
     load(request.signal)
     return () => request.abort()
   }, [load, syncVersion])
+  useReloadOnUndo(() => {
+    load(undefined, { live: true, quiet: true })
+    api('/api/preferences', { live: true }).then(d => setMove(d.move_by_default)).catch(() => {})
+  })
 
   // Keep the card under the user's finger after a change. A new sync or list control reapplies the sort.
   const [pin, setPin] = useState(null)
@@ -253,7 +255,15 @@ function Playlists({ notify, onChange, syncVersion }) {
       await api(`/api/playlists/${p.id}`, { method: 'PATCH', body })
       await load()
       onChange?.()
-      if (body.role) notify(`${plName(p)} is now ${ROLES.find(([v]) => v === body.role)[1]}`)
+      // The values before the tap, with "automatic or set by you". A new credit can move an automatic role with it.
+      const role = { role: p.role, role_source: p.role_source }
+      const [said, before] = body.role ? [`${plName(p)} is now ${ROLES.find(([v]) => v === body.role)[1]}`, role]
+        : body.origin ? [`${plName(p)} is now credited to ${credit(p, body.origin, user)}`, { ...role, origin: p.origin, origin_source: p.origin_source }]
+          : [`${plName(p)}: tracks are ${body.remove_after_move ? 'moved out' : 'copied'} on apply`, { remove_after_move: Boolean(p.remove_after_move) }]
+      undoable(notify, said, async () => {
+        await api(`/api/playlists/${p.id}`, { method: 'PATCH', body: before })
+        onChange?.()
+      })
     } catch (err) { notify(err.message, 'error') } finally { setSaving(null) }
   }
 
@@ -325,9 +335,10 @@ function Playlists({ notify, onChange, syncVersion }) {
 function DeckSettings({ notify }) {
   const [prefs, setPrefs] = useState(null)
   const [failure, setFailure] = useState(null)
-  const load = useCallback(() => { setFailure(null); api('/api/preferences').then(setPrefs).catch(err => setFailure(err.message)) }, [])
+  const load = useCallback(live => { setFailure(null); api('/api/preferences', { live }).then(setPrefs).catch(err => setFailure(err.message)) }, [])
   useEffect(() => { load() }, [load])
-  if (!prefs && failure) return <LoadError what="the Deck settings" message={failure} onRetry={load} />
+  useReloadOnUndo(() => load(true))
+  if (!prefs && failure) return <LoadError what="the Deck settings" message={failure} onRetry={() => load()} />
   if (!prefs) return <div className="skeleton" style={{ height: 80 }} />
   async function pick(choices) {
     if (choices === prefs.choices_per_track) return
@@ -335,20 +346,30 @@ function DeckSettings({ notify }) {
     setPrefs({ ...prefs, choices_per_track: choices })
     try {
       await api('/api/preferences/choices', { method: 'PUT', body: { choices } })
-      notify('Saved: the deck updates in the background')
+      undoable(notify, `${choices} ${choices === 1 ? 'Target' : 'Targets'} per track: the deck updates in the background`,
+        () => api('/api/preferences/choices', { method: 'PUT', body: { choices: before.choices_per_track } }))
     } catch (err) { setPrefs(before); notify(err.message, 'error') }
   }
   async function reject(change) {
     const next = { scope: prefs.reject_scope, source: prefs.reject_source, ...change }
     const before = prefs
     setPrefs({ ...prefs, reject_scope: next.scope, reject_source: next.source })
-    try { await api('/api/preferences/reject', { method: 'PUT', body: next }); notify('Saved for the next rejections') } catch (err) { setPrefs(before); notify(err.message, 'error') }
+    const said = change.scope ? (next.scope === 'track' ? 'Next rejections ignore the track' : 'Next rejections apply to this match only')
+      : next.source === 'remove' ? 'A rejected track now leaves its Inbox on apply' : 'A rejected track now stays in its Inbox'
+    try {
+      await api('/api/preferences/reject', { method: 'PUT', body: next })
+      undoable(notify, said, () => api('/api/preferences/reject', { method: 'PUT', body: { scope: before.reject_scope, source: before.reject_source } }))
+    } catch (err) { setPrefs(before); notify(err.message, 'error') }
   }
   async function askAgain(months) {
     if (months === prefs.review_after_months) return
     const before = prefs
     setPrefs({ ...prefs, review_after_months: months })
-    try { await api('/api/preferences/review-after', { method: 'PUT', body: { months } }); notify('Saved for the next look through your Targets') } catch (err) { setPrefs(before); notify(err.message, 'error') }
+    try {
+      await api('/api/preferences/review-after', { method: 'PUT', body: { months } })
+      undoable(notify, months ? `Ask again after ${{ 6: '6 months', 12: '1 year', 24: '2 years' }[months]}` : 'Never ask again about tracks you placed',
+        () => api('/api/preferences/review-after', { method: 'PUT', body: { months: before.review_after_months } }))
+    } catch (err) { setPrefs(before); notify(err.message, 'error') }
   }
   const choice = (key, value, label) => <button type="button" className={prefs[`reject_${key}`] === value ? 'on' : ''}
     aria-pressed={prefs[`reject_${key}`] === value} onClick={() => prefs[`reject_${key}`] !== value && reject({ [key]: value })}>{label}</button>
@@ -398,13 +419,20 @@ function Vocabulary({ notify }) {
   const [failure, setFailure] = useState(null)
   const loaded = useRef(false)
   loaded.current = Boolean(tags)
-  const load = useCallback(() => { setFailure(null); return api('/api/vocabulary').then(d => setTags(d.tags)).catch(err => { setFailure(err.message); if (loaded.current) notify(err.message, 'error') }) }, [notify])
+  const load = useCallback(({ live = false, quiet = false } = {}) => { setFailure(null); return api('/api/vocabulary', { live }).then(d => setTags(d.tags)).catch(err => { setFailure(err.message); if (loaded.current && !quiet) notify(err.message, 'error') }) }, [notify])
   const list = useListView('settings.vocabulary', tags, { sorts: TAG_SORTS, defaultSort: 'name', filters: TAG_FILTERS,
     text: t => `${t.tag_name} ${t.prompt || ''}` })
   useEffect(() => { load() }, [load])
+  useReloadOnUndo(() => load({ live: true, quiet: true }))
 
   async function save(item) {
-    try { await api('/api/vocabulary', { method: 'PUT', body: item }); await load() } catch (err) { notify(err.message, 'error') }
+    try { await api('/api/vocabulary', { method: 'PUT', body: item }); await load(); return true } catch (err) { notify(err.message, 'error'); return false }
+  }
+  async function toggle({ tag_name, category, prompt, enabled }) {
+    const item = { tag_name, category, prompt, enabled: Boolean(enabled) }
+    if (await save({ ...item, enabled: !enabled })) {
+      undoable(notify, `${tag_name} is now ${enabled ? 'off' : 'on'}`, () => api('/api/vocabulary', { method: 'PUT', body: item }))
+    }
   }
   async function add(e) {
     e.preventDefault()
@@ -413,7 +441,7 @@ function Vocabulary({ notify }) {
     notify('Tag added: the next analyses will use it')
   }
 
-  if (!tags && failure) return <LoadError what="the tags" message={failure} onRetry={load} />
+  if (!tags && failure) return <LoadError what="the tags" message={failure} onRetry={() => load()} />
   if (!tags) return <div className="skeleton" style={{ height: 120 }} />
   // grouped by category unless sorted by category itself (then one flat, ordered list reads better)
   const groups = list.sort === 'category'
@@ -425,7 +453,7 @@ function Vocabulary({ notify }) {
     {Object.entries(groups).map(([cat, items]) => <div key={cat || 'all'}>
       {cat ? <h3 className="cat">{cat[0].toUpperCase() + cat.slice(1)}</h3> : null}
       <div className="vocab">{items.map(t => <button key={t.tag_name} className={`chip ${t.enabled ? '' : 'off'}`} title={t.prompt}
-        aria-pressed={Boolean(t.enabled)} onClick={() => save({ tag_name: t.tag_name, category: t.category, prompt: t.prompt, enabled: !t.enabled })}>{t.tag_name}</button>)}</div>
+        aria-pressed={Boolean(t.enabled)} onClick={() => toggle(t)}>{t.tag_name}</button>)}</div>
     </div>)}
     <form className="add-tag" onSubmit={add}>
       <input className="field" placeholder="New tag" value={name} onChange={e => setName(e.target.value)} aria-label="Tag name" />
