@@ -26,6 +26,9 @@ class PlaylistPatch(BaseModel):
     remove_after_move: bool | None = None
     profile_override: dict | None = None
     origin: Literal["mine", "spotify", "others"] | None = None
+    # Only Undo sends these, to hand a role or a credit back to what it was: "auto" lets later syncs decide again.
+    role_source: Literal["auto", "manual"] | None = None
+    origin_source: Literal["auto", "manual"] | None = None
 
 
 class VocabularyItem(BaseModel):
@@ -124,15 +127,16 @@ def patch_playlist(playlist_id: int, body: PlaylistPatch, request: Request, back
         row = db.execute("SELECT * FROM playlists WHERE id=? AND spotify_user_id=?", (playlist_id, uid)).fetchone()
         if not row:
             raise HTTPException(404, "Playlist not found")
-        if body.role:
-            if body.role == "target" and row["kind"] == "liked":
-                raise HTTPException(422, "Liked Songs cannot be a Target")
-            db.execute("UPDATE playlists SET role=?, role_source='manual', updated_at=? WHERE id=?", (body.role, now(), playlist_id))
+        if body.role == "target" and row["kind"] == "liked":
+            raise HTTPException(422, "Liked Songs cannot be a Target")
         if body.origin:
             if row["kind"] == "liked" and body.origin != "mine":
                 raise HTTPException(422, "Liked Songs is always yours")
-            db.execute("UPDATE playlists SET origin=?, origin_source='manual', updated_at=? WHERE id=?", (body.origin, now(), playlist_id))
+            db.execute("UPDATE playlists SET origin=?, origin_source=?, updated_at=? WHERE id=?", (body.origin, body.origin_source or "manual", now(), playlist_id))
             sync_mod.classify(db, playlist_id)  # an automatic role follows: made for you / others never become Targets
+        if body.role:  # after the credit, so that a role sent with it is the one that stays
+            db.execute("UPDATE playlists SET role=?, role_source=?, updated_at=? WHERE id=?",
+                       (body.role, body.role_source or "manual", now(), playlist_id))
         if body.remove_after_move is not None:
             if body.remove_after_move and not (row["is_owned"] or row["kind"] == "liked"):
                 raise HTTPException(422, "Other people's playlists are never modified (D017)")

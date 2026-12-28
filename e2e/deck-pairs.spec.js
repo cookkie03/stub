@@ -112,7 +112,7 @@ for (const width of [390, 1280]) {
     const choices = page.getByRole('group', { name: 'Targets proposed for each track' })
     await expect(choices.getByRole('button', { name: '3' })).toHaveAttribute('aria-pressed', 'true')
     await choices.getByRole('button', { name: '1' }).click()
-    await expect(page.locator('.toast')).toContainText('Saved')
+    await expect(page.locator('.toast')).toContainText('1 Target per track')
     await expect.poll(async () => (await cards(page)).length).toBeLessThan(waiting.length / 2)
     expect((await cards(page, 'approved')).map(c => c.id)).toContain(third.id)
     await choices.getByRole('button', { name: '3' }).click()

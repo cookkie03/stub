@@ -638,3 +638,14 @@ lost by asking again).
 **Limits**: decisions are sent when the app is open. Logging out needs the connection, clears both stores, and asks first if
 decisions would be lost.
 No migration.
+
+---
+
+## D062 — Settings changes can be taken back from the toast
+
+Every setting changed with one tap says what changed and offers Undo while the message is up; a newer message replaces it,
+so only the latest change can be undone. Undo writes the previous value through the same endpoint that changed it. A
+playlist's role and credit go back with their "automatic or set by you" mark (`role_source`, `origin_source` on
+`PATCH /api/playlists/{id}`), so later syncs keep deciding the ones that were automatic. Deck decisions keep their own
+history, and there is no redo or log of settings changes.
+No migration.
